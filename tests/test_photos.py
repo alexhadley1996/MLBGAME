@@ -540,3 +540,24 @@ def test_lookup_includes_openverse_when_wikimedia_is_empty(monkeypatch, tmp_path
         db.URL = old_url
 
 
+
+
+def test_skips_scanned_baseball_cards_but_keeps_cardinals_photos():
+    from webapp import photos
+
+    topps = {
+        "title": "Bob Gibson 1975 Topps baseball card",
+        "width": 1200,
+        "height": 1680,
+        "tags": [{"name": "topps"}, {"name": "baseball card"}],
+    }
+    assert photos._score_open_photo(topps, "Bob Gibson", 1975, "STL") < 0
+
+    cardinals = {
+        "title": "Bob Gibson pitching for the St. Louis Cardinals 1968",
+        "width": 1600,
+        "height": 1200,
+        "tags": [{"name": "st louis cardinals"}, {"name": "pitching"}],
+    }
+    got = photos._score_open_photo(cardinals, "Bob Gibson", 1968, "STL")
+    assert isinstance(got, tuple) and got[0] > 0

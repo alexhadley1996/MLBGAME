@@ -66,6 +66,15 @@ SKIP_WORDS = (
     "logo", "signature", "autograph", "map", "jersey", "cap", "hat",
     "stadium", "ballpark only", "wordmark", "facade", "façade", "signage",
     "statue", "ticket", "program cover",
+    # Reject scanned baseball/trading cards and printed memorabilia graphics
+    # (avoid bare "card" so St. Louis Cardinals photos are never excluded).
+    "baseball card", "trading card", "rookie card", "sports card",
+    "player card", "tobacco card", "cabinet card", "card front", "card back",
+    "postcard", "topps", "bowman", "fleer", "donruss", "upper deck",
+    "goudey", "t206", "t205", "t202", "o-pee-chee", "panini",
+    "magazine cover", "book cover", "plaque", "bobblehead", "memorabilia",
+    "caricature", "cartoon", "illustration", "comic", "postage stamp",
+    "beckett", "psa 10", "psa 9", "psa 8", "psa 7",
 )
 GROUP_WORDS = (
     " with ", " and ", " vs ", " versus ", "teammates", "group photo",
