@@ -691,7 +691,7 @@ async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = 
             try:
                 fx = max(0.0, min(100.0, float(focus_x)))
                 fy = max(0.0, min(100.0, float(focus_y)))
-                zm = max(1.0, min(2.5, float(zoom or 1.0)))
+                zm = max(1.0, min(3.0, float(zoom or 1.0)))
             except (TypeError, ValueError):
                 raise ValueError("Invalid framing values.")
             db.save_photo_framing(mlbam, year, kind, round(fx, 1), round(fy, 1), round(zm, 2), focus="custom")

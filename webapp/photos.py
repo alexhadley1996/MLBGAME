@@ -1288,7 +1288,7 @@ def card_framing(mlbam, year, kind, team=None):
     if mode == "custom" and row.get("focus_x") is not None:
         fx = max(0.0, min(100.0, float(row.get("focus_x"))))
         fy = max(0.0, min(100.0, float(row.get("focus_y") if row.get("focus_y") is not None else 34.0)))
-        zm = max(1.0, min(2.5, float(row.get("zoom") if row.get("zoom") is not None else 1.0)))
+        zm = max(1.0, min(3.0, float(row.get("zoom") if row.get("zoom") is not None else 1.0)))
         return {"mode": "custom", "focus_x": round(fx, 1), "focus_y": round(fy, 1), "zoom": round(zm, 2)}
     if row.get("focus_x") is not None and row.get("source") in ("url", "upload"):
         return {"mode": "auto", **photoframe.framing_from_mapping(row)}
