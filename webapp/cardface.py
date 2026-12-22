@@ -312,6 +312,16 @@ def season_icons(mlbam, year):
     return tuple(found[:4])
 
 
+def _logos(card):
+    """Logo for each team he played for that season (most time first, at most two)."""
+    abbrs = [a for a in (card.get("teams") or []) if a][:2] or [card.get("team") or ""]
+    out = []
+    for a in abbrs:
+        t = team_info(a)
+        out.append({"abbr": (a or "MLB")[:3], "url": logo_url(t), "name": t.get("name", a)})
+    return out
+
+
 def card_face(card, mlbam=None):
     team = team_info(card.get("team"))
     name = (card.get("name") or "").upper()
@@ -349,6 +359,7 @@ def card_face(card, mlbam=None):
         "photo_style": photo_style,
         "logo": logo_url(team),
         "team": team,
+        "logos": _logos(card),
         "attrs": _attr_tokens(card),
         "attr_groups": attr_groups(card),
         "traits": _traits(card),

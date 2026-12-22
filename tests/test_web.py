@@ -1,3 +1,4 @@
+import json
 import os
 os.environ["DATA_MODE"] = "fixtures"
 os.environ["SETUP_CODE"] = "batter-up"
@@ -381,3 +382,26 @@ def test_fast_mode_skips_bref_only_for_that_build():
                                       "regression": "small_sample", "speed": "fast"})
     assert "built fast" in r.text.lower() or r.status_code == 200
     assert "Rebuild fast" in c.get("/card?mlbam=683002&year=2026&kind=hitter").text
+
+
+def test_two_team_logos(monkeypatch):
+    from webapp import app as appmod, cardstore, db
+    from showdown.sources import mlb_statsapi as mlb
+    monkeypatch.setattr(appmod.assemble, "fixtures_mode", lambda: False)
+    monkeypatch.setattr(mlb, "season_splits", lambda *a: [
+        {"stat": {"plateAppearances": 600}},                               # season total
+        {"team": {"id": 147}, "stat": {"plateAppearances": 250}},
+        {"team": {"id": 110}, "stat": {"plateAppearances": 350}},
+        {"team": {"id": 111}, "stat": {"plateAppearances": 20}}])
+    monkeypatch.setattr(mlb, "teams", lambda y: {110: {"abbr": "BAL"}, 147: {"abbr": "NYY"},
+                                                 111: {"abbr": "BOS"}})
+    assert appmod._teams(1, 2026, "hitter") == ["BAL", "NYY"]            # most time first, max 2
+    monkeypatch.undo()
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    saved = json.loads(db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION)
+                       or c.get("/card?mlbam=683002&year=2026&kind=hitter") and
+                       db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION))
+    saved["teams"] = ["BAL", "NYY"]
+    db.put_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION, json.dumps(saved))
+    page = c.get("/card?mlbam=683002&year=2026&kind=hitter").text
+    assert page.count('class="sd-logo') >= 2 and "sd-logo-2" in page and "BAL / NYY" in page

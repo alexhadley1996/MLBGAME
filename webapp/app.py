@@ -274,6 +274,34 @@ def home(request: Request, q: str = ""):
                 regressions=REGRESSIONS)
 
 
+def _teams(mlbam, year, kind):
+    """Up to two team abbreviations he played for that season, most playing time first."""
+    if assemble.fixtures_mode():
+        return []
+    from showdown.sources import mlb_statsapi as mlb
+    group = "pitching" if kind == "pitcher" else "hitting"
+    key = "battersFaced" if kind == "pitcher" else "plateAppearances"
+    rows = [sp for sp in mlb.season_splits(mlbam, year, group) if "team" in sp]
+    names = mlb.teams(year)
+    rows.sort(key=lambda sp: -(sp.get("stat", {}).get(key) or 0))
+    out = []
+    for sp in rows:
+        abbr = (names.get(sp["team"]["id"]) or {}).get("abbr", "")
+        if abbr and abbr not in out:
+            out.append(abbr)
+    return out[:2]
+
+
+def _with_teams(card, mlbam, kind):
+    if "teams" not in card:
+        try:
+            card["teams"] = _teams(mlbam, card.get("year"), kind) or [card.get("team")]
+        except Exception:
+            return card, False
+        return card, True
+    return card, False
+
+
 @lru_cache(maxsize=256)
 def _build(kind, mlbam, year, regression, fast=False):
     store = db.Store()
@@ -291,6 +319,7 @@ def _build(kind, mlbam, year, regression, fast=False):
             if fast and not had_league:
                 assemble._LEAGUES.pop(int(year), None)   # don't leave a fast league for full builds
     card["league_notes"] = lg_notes
+    card, _ = _with_teams(card, mlbam, kind)
     if fast and C.BREF_ENABLED:
         card["fast"] = True
         card.setdefault("flags", []).append(
@@ -306,7 +335,13 @@ def build(kind, mlbam, year, regression, fresh=False, fast=False):
     if not fresh:
         saved = db.get_built(kind, mlbam, year, regression, cardstore.VERSION)
         if saved:
-            return json.loads(saved)
+            card, changed = _with_teams(json.loads(saved), mlbam, kind)   # older saved cards
+            if changed:
+                try:
+                    db.put_built(kind, mlbam, year, regression, cardstore.VERSION, json.dumps(card))
+                except Exception:
+                    pass
+            return card
         j = _build(kind, mlbam, year, regression, fast)
     else:
         j = _build.__wrapped__(kind, mlbam, year, regression, fast)

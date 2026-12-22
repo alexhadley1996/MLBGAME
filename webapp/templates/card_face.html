@@ -16,15 +16,17 @@
        onerror="sdPhotoFail(this)" onload="sdPhotoReady(this)">
   {% endif %}
 
-  <div class="sd-logo">
-    {% if face.logo %}
-    <img src="{{ face.logo }}" alt="{{ t.name }} logo"
+  {% for lg in face.logos %}
+  <div class="sd-logo{% if loop.index > 1 %} sd-logo-2{% endif %}"{% if face.logos|length > 1 %} title="{{ face.logos|map(attribute='abbr')|join(' / ') }}"{% endif %}>
+    {% if lg.url %}
+    <img src="{{ lg.url }}" alt="{{ lg.name }} logo"
          onerror="this.style.display='none'; this.nextElementSibling.hidden=false;">
-    <span class="sd-logo-fallback" hidden>{{ (card.team or 'MLB')[:3] }}</span>
+    <span class="sd-logo-fallback" hidden>{{ lg.abbr }}</span>
     {% else %}
-    <span class="sd-logo-fallback">{{ (card.team or 'MLB')[:3] }}</span>
+    <span class="sd-logo-fallback">{{ lg.abbr }}</span>
     {% endif %}
   </div>
+  {% endfor %}
 
   <div class="sd-medallion" title="{{ 'On-Base' if face.hitter else 'Control' }}">
     <svg viewBox="0 0 48 48" aria-hidden="true">

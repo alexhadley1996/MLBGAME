@@ -880,3 +880,6 @@ input[type=text], input[type=password], input[type=search], input[type=url], inp
   .print-slot.print-slot-rot-ccw .sd-card { transform: translate(0, 2.5in) rotate(-90deg) scale(0.75); transform-origin: top left; }
   .print-slot.print-slot-rot-cw .sd-card { transform: translate(3.5in, 0) rotate(90deg) scale(0.75); transform-origin: top left; }
 }
+
+/* second team logo for players who changed teams mid-season */
+.sd-logo.sd-logo-2 { left: 48px; }
