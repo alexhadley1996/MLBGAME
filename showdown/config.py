@@ -222,10 +222,8 @@ DP_RUNS_PER_TURN = 1.2
 
 
 # ------------------------------------------------------- data sources ---
-# Baseball Reference refused plain requests from the hosted site (403 Forbidden).
-# Card building leaves it off unless BREF_ENABLED=1, so a still-blocked host
-# cannot break cards: positions come from the MLB Stats API, OPS+/ERA+ are
-# replaced by the site's own wRC+/FIP-, ROE uses the league rate, and RUNNING
-# uses sprint speed alone. After a deploy, /admin/diagnostics still probes
-# Baseball Reference so the owner can flip BREF_ENABLED=1 if it answers.
-BREF_ENABLED = os.environ.get("BREF_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+# Baseball Reference is on for cards by default (curl_cffi Chrome impersonation
+# answered from the hosted site). Set BREF_ENABLED=0 to turn it off: positions
+# still come from the MLB Stats API, OPS+/ERA+ fall back to the site's own
+# wRC+/FIP-, ROE uses the league rate, and RUNNING uses sprint speed alone.
+BREF_ENABLED = os.environ.get("BREF_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}

@@ -6,8 +6,8 @@ JavaScript, which is why a plain page read can miss them (the Baserunning &
 Misc. table with ROE is one). This parser un-comments the page and reads every
 table, then looks columns up by their data-stat names.
 
-STATUS: not yet run live (this build environment can't reach
-baseball-reference.com). Requests are spaced 4+ seconds apart and cached.
+Requests go through curl_cffi Chrome impersonation, spaced 4+ seconds
+apart and cached. Set BREF_ENABLED=0 to skip Baseball Reference.
 """
 import re
 from bs4 import BeautifulSoup, Comment
