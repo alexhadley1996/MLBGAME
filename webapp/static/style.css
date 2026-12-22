@@ -782,6 +782,7 @@ input[type=text], input[type=password], input[type=search], input[type=url], inp
 @media (max-width: 480px) {
   .board .brand-card { height: 3.8rem; }
   .board .brand-plate { font-size: 1.25rem; }
+}
 
 /* Print sheets (9-up Letter & 19-up Tabloid) */
 .collection-toolbar {
