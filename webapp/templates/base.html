@@ -67,6 +67,62 @@ function sdPhotoFail(img) {
 function sdPhotoCheck(img) {
   if (sdLooksGeneric(img)) sdPhotoFail(img);
 }
+function sdApplyPhotoFrame(img, frame) {
+  if (!img || !frame) return;
+  const mode = frame.mode || img.dataset.focus || "auto";
+  img.dataset.focus = mode;
+  img.classList.remove("sd-photo-top", "sd-photo-center", "sd-photo-auto");
+  if (mode === "center") {
+    img.classList.add("sd-photo-center");
+    img.style.objectPosition = "center center";
+    img.style.transform = "none";
+    img.style.width = "";
+    img.style.height = "";
+    img.style.left = "";
+    img.style.top = "";
+    return;
+  }
+  if (mode === "top") {
+    img.classList.add("sd-photo-top");
+    img.style.objectPosition = "center top";
+    img.style.transform = "none";
+    img.style.width = "";
+    img.style.height = "";
+    img.style.left = "";
+    img.style.top = "";
+    return;
+  }
+  const x = frame.focus_x != null ? frame.focus_x : 50;
+  const y = frame.focus_y != null ? frame.focus_y : 34;
+  const z = frame.zoom != null ? frame.zoom : 1;
+  img.classList.add("sd-photo-auto");
+  img.style.setProperty("--photo-x", x + "%");
+  img.style.setProperty("--photo-y", y + "%");
+  img.style.setProperty("--photo-xn", String(x / 100));
+  img.style.setProperty("--photo-yn", String(y / 100));
+  img.style.setProperty("--photo-zoom", String(z));
+  img.style.objectPosition = x + "% " + y + "%";
+  img.style.transform = "none";
+}
+function sdPhotoReady(img) {
+  sdPhotoCheck(img);
+  if (!img || img.dataset.framed === "1") return;
+  const card = img.closest(".sd-card");
+  const mlbam = img.dataset.mlbam;
+  const year = img.dataset.year;
+  const kind = img.dataset.kind;
+  if (!mlbam || !year || !kind) return;
+  const params = new URLSearchParams({
+    mlbam: mlbam, year: year, kind: kind, team: img.dataset.team || "",
+  });
+  fetch("/card/photo/framing?" + params.toString(), {credentials: "same-origin"})
+    .then((r) => r.ok ? r.json() : Promise.reject())
+    .then((frame) => {
+      img.dataset.framed = "1";
+      sdApplyPhotoFrame(img, frame);
+    })
+    .catch(() => {});
+}
 (function () {
   const toggle = document.querySelector(".face-toggle");
   if (!toggle) return;

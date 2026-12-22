@@ -4,10 +4,16 @@
          aria-label="{{ face.name }} card">
   <div class="sd-photo-fallback" aria-hidden="true"></div>
   {% if face.photo %}
-  <img class="sd-photo{% if face.photo_focus == 'center' %} sd-photo-center{% else %} sd-photo-top{% endif %}"
+  <img class="sd-photo{% if face.photo_focus == 'center' %} sd-photo-center{% elif face.photo_focus == 'top' %} sd-photo-top{% else %} sd-photo-auto{% endif %}"
        src="{{ face.photo }}" alt=""
+       {% if face.photo_style %}style="{{ face.photo_style }}"{% endif %}
+       data-mlbam="{{ face.photo_mlbam or '' }}"
+       data-year="{{ face.photo_year or card.year or '' }}"
+       data-kind="{{ face.photo_kind or card.kind or '' }}"
+       data-team="{{ face.photo_team or card.team or '' }}"
+       data-focus="{{ face.photo_focus or 'auto' }}"
        {% if face.photo_fallback %}data-fallback="{{ face.photo_fallback }}"{% endif %}
-       onerror="sdPhotoFail(this)" onload="sdPhotoCheck(this)">
+       onerror="sdPhotoFail(this)" onload="sdPhotoReady(this)">
   {% endif %}
 
   <div class="sd-logo">

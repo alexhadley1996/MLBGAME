@@ -325,9 +325,22 @@ select { min-height: 2.5rem; }
     linear-gradient(180deg, rgba(11,18,32,0.12) 0%, rgba(11,18,32,0.28) 55%, rgba(11,18,32,0.62) 100%),
     linear-gradient(165deg, var(--team-primary) 0%, var(--team-banner) 46%, #0B1220 100%);
 }
-.sd-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; }
-.sd-photo-top { object-position: center top; }
-.sd-photo-center { object-position: center center; }
+.sd-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+            object-position: var(--photo-x, 50%) var(--photo-y, 18%);
+            transform: scale(var(--photo-zoom, 1));
+            transform-origin: var(--photo-x, 50%) var(--photo-y, 18%); }
+.sd-photo-top { object-position: center top; --photo-x: 50%; --photo-y: 0%; --photo-zoom: 1; transform: none; }
+.sd-photo-center { object-position: center center; --photo-x: 50%; --photo-y: 50%; --photo-zoom: 1; transform: none; }
+.sd-photo-auto {
+  inset: auto;
+  width: calc(100% * var(--photo-zoom, 1));
+  height: calc(100% * var(--photo-zoom, 1));
+  max-width: none;
+  left: calc((100% - (100% * var(--photo-zoom, 1))) * var(--photo-xn, 0.5));
+  top: calc((100% - (100% * var(--photo-zoom, 1))) * var(--photo-yn, 0.34));
+  object-position: var(--photo-x, 50%) var(--photo-y, 34%);
+  transform: none;
+}
 
 .photo-picker {
   margin-top: 1.1rem; padding: 1rem 1.05rem 1.1rem;
