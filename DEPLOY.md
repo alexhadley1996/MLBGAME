@@ -57,6 +57,11 @@ On the **FanGraphs uploads** page, upload CSV exports from your membership:
 * **The first card from a new season is slow** (up to a minute or two): the
   site downloads that season's league data and is deliberately slow with
   Baseball Reference. After that it's cached and fast.
+* **Baseball Reference stays off for cards** until you set `BREF_ENABLED=1`
+  in Render. After a deploy, open **Diagnostics** as the admin: the Baseball
+  Reference (`curl_cffi`) check always runs and says whether cards currently
+  use it. If that check works, add `BREF_ENABLED=1` and redeploy. If it still
+  shows 403, leave the variable unset so cards keep building without B-Ref.
 * **First live run.** The data connectors were written without being able to
   reach the stats sites, so a few details may need adjusting. If a card shows
   a note like "Baseball Reference unavailable", copy the note (or the error

@@ -6,4 +6,5 @@ itsdangerous
 sqlalchemy>=2
 psycopg[binary]
 requests
+curl_cffi
 beautifulsoup4

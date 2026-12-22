@@ -45,6 +45,26 @@ def need_login(request):
         raise HTTPException(status_code=303, headers={"Location": "/login"})
 
 
+def _bref_diagnostic(ids, year, http_get, bref):
+    """Live Baseball Reference probe via curl_cffi, even when cards leave B-Ref off."""
+    bref_id = ids.get("bbref")
+    if not bref_id:
+        raise RuntimeError("no Baseball Reference id for this player")
+    url = bref.player_url(bref_id, "bat")
+    html = http_get(url, max_age_days=0)
+    tables = bref.tables(html)
+    return {
+        "BREF_ENABLED": C.BREF_ENABLED,
+        "cards": "on" if C.BREF_ENABLED else "off",
+        "bref_id": bref_id,
+        "url": url,
+        "html_bytes": len(html),
+        "tables": sorted(tables),
+        "ops_plus": bref.find(tables, year, "onbase_plus_slugging_plus",
+                              "b_onbase_plus_slugging_plus"),
+    }
+
+
 @app.exception_handler(HTTPException)
 async def redirect_handler(request, exc):
     if exc.status_code == 303:
@@ -126,8 +146,10 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can run diagnostics.")
     import traceback
-    from showdown.sources import mlb_statsapi as mlb, savant
+    from showdown.sources import mlb_statsapi as mlb, savant, bref
+    from showdown.sources.http import get as http_get
     ids = players.by_mlbam(mlbam) or {}
+    bref_status = "on for cards" if C.BREF_ENABLED else "currently off for cards"
     checks = [
         ("MLB season stats", lambda: mlb.season_splits(mlbam, year, "hitting")),
         ("MLB league totals", lambda: mlb.league_totals(year)),
@@ -140,6 +162,8 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
         ("Savant catcher framing", lambda: savant.catcher_framing(year).get(mlbam)),
         ("Savant catcher throwing", lambda: savant.catcher_throwing(year).get(mlbam)),
         ("Savant catcher blocking", lambda: savant.catcher_blocking(year).get(mlbam)),
+        (f"Baseball Reference (curl_cffi) — {bref_status}",
+         lambda: _bref_diagnostic(ids, year, http_get, bref)),
     ]
     results = []
     for name, fn in checks:

@@ -1,4 +1,5 @@
 """Every tunable number in the game lives here, so balance changes are one-line edits."""
+import os
 
 # ---------------------------------------------------------------- dice ---
 ADVANTAGE_DIE = 20          # d20 + Control vs On-Base
@@ -221,8 +222,10 @@ DP_RUNS_PER_TURN = 1.2
 
 
 # ------------------------------------------------------- data sources ---
-# Baseball Reference refuses requests from the hosted site (403 Forbidden), so
-# it is off: positions come from the MLB Stats API, OPS+/ERA+ are replaced by
-# the site's own wRC+/FIP-, ROE uses the league rate, and RUNNING uses sprint
-# speed alone. Turn back on only if it starts answering.
-BREF_ENABLED = False
+# Baseball Reference refused plain requests from the hosted site (403 Forbidden).
+# Card building leaves it off unless BREF_ENABLED=1, so a still-blocked host
+# cannot break cards: positions come from the MLB Stats API, OPS+/ERA+ are
+# replaced by the site's own wRC+/FIP-, ROE uses the league rate, and RUNNING
+# uses sprint speed alone. After a deploy, /admin/diagnostics still probes
+# Baseball Reference so the owner can flip BREF_ENABLED=1 if it answers.
+BREF_ENABLED = os.environ.get("BREF_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
