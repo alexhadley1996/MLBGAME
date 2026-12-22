@@ -13,11 +13,12 @@
 <header class="board">
   <div class="board-inner">
     <a class="wordmark" href="/">
-      <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="" width="512" height="512">
-      <span class="wordmark-text">
-        <span class="wordmark-name">Diamond Dice</span>
-        <span class="wordmark-sub">Manual scoreboard cards</span>
+      <img class="brand-card" src="/static/images/diamond-dice-card-back.png" alt="" width="750" height="1050">
+      <span class="brand-lockup" aria-hidden="true">
+        <span class="brand-plate">Diamond</span>
+        <span class="brand-plate">Dice</span>
       </span>
+      <span class="sr-only">Diamond Dice home</span>
     </a>
     {% if user %}
     <nav aria-label="Main">
@@ -36,8 +37,12 @@
 <main>{% block main %}{% endblock %}</main>
 <footer class="site-footer">
   <div class="site-footer-inner">
-    <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="" width="512" height="512">
-    <p>Diamond Dice: Fenway-green scoreboard, chalk stock, and hand-turned plates. Cards print from the face alone.</p>
+    <img class="brand-card" src="/static/images/diamond-dice-card-back.png" alt="" width="750" height="1050">
+    <span class="brand-lockup" aria-hidden="true">
+      <span class="brand-plate">Diamond</span>
+      <span class="brand-plate">Dice</span>
+    </span>
+    <p>Diamond Dice: manual scoreboard cards with brushed-steel card backs and field-green diamonds. Cards print from the face alone.</p>
   </div>
 </footer>
 <script>

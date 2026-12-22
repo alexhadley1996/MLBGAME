@@ -3,6 +3,7 @@
 {% set active = 'build' %}
 {% block main %}
 <section class="hero-panel">
+  <div class="hero-copy">
   <p class="kicker">Ballpark workshop</p>
   <h1>Build a card</h1>
   <p class="lede">Search a player, pick the season, and turn a real line into a 5:7 scoreboard card.</p>
@@ -16,6 +17,11 @@
       <button class="btn btn-primary">Search</button>
     </div>
   </form>
+  </div>
+  <figure class="hero-brand">
+    <img class="brand-card-lg" src="/static/images/diamond-dice-card-back.png" alt="Diamond Dice card back" width="750" height="1050">
+    <figcaption>Every card prints with the Diamond Dice back</figcaption>
+  </figure>
 </section>
 
 {% if q and not results %}<p class="empty-note">No MLB player matches “{{ q }}”. Try just a last name, or fewer letters.</p>{% endif %}
