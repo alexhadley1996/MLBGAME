@@ -111,20 +111,12 @@ def logo_url(team):
     return f"https://www.mlbstatic.com/team-logos/{tid}.svg" if tid else ""
 
 
-def photo_urls(mlbam):
-    if not mlbam:
+def photo_urls(mlbam, year=None, kind=None, stamp=None, team=None):
+    """Card photos are served through /photo so auto lookup and custom picks match."""
+    if not mlbam or not year or not kind:
         return "", ""
-    # Untransformed official MLB URLs. CSS object-fit:cover fills the 5:7 card.
-    # Headshot is portrait; action/hero is the fallback if the headshot is missing.
-    head = (
-        "https://img.mlbstatic.com/mlb-photos/image/upload/"
-        f"v1/people/{int(mlbam)}/headshot/67/current"
-    )
-    action = (
-        "https://img.mlbstatic.com/mlb-photos/image/upload/"
-        f"v1/people/{int(mlbam)}/action/hero/current"
-    )
-    return head, action
+    from .photos import photo_src
+    return photo_src(mlbam, year, kind, stamp, team), ""
 
 
 def fmt_rating(n):
@@ -266,9 +258,9 @@ def spray_fields(card):
 
 
 def name_size(name, width=320):
-    avail = width - 14 - 3 - 16
-    per = (0.5 + 0.14) * 1.12
-    return max(9, min(14, int((avail - 2) / (max(len(name), 1) * per))))
+    avail = width - 16 - 16
+    per = (0.58 + 0.14) * 1.12
+    return max(8, min(13, int((avail - 2) / (max(len(name), 1) * per))))
 
 
 def _award_icon(name):
@@ -306,7 +298,15 @@ def season_icons(mlbam, year):
 def card_face(card, mlbam=None):
     team = team_info(card.get("team"))
     name = (card.get("name") or "").upper()
-    photo, photo_fallback = photo_urls(mlbam)
+    year, kind = card.get("year"), card.get("kind")
+    stamp, focus = None, "top"
+    if mlbam and year and kind:
+        from . import db
+        row = db.get_card_photo(mlbam, year, kind) or {}
+        focus = "center" if (row.get("focus") or "top") == "center" else "top"
+        if row.get("updated") and hasattr(row["updated"], "timestamp"):
+            stamp = str(int(row["updated"].timestamp()))
+    photo, photo_fallback = photo_urls(mlbam, year, kind, stamp, card.get("team"))
     icons = list(card.get("icons") or season_icons(mlbam, card.get("year")))
     return {
         "hitter": card["kind"] == "hitter",
@@ -316,6 +316,7 @@ def card_face(card, mlbam=None):
         "salary": card.get("salary") or "",
         "photo": photo,
         "photo_fallback": photo_fallback,
+        "photo_focus": focus,
         "logo": logo_url(team),
         "team": team,
         "attrs": [{"text": t, "pos": t in POS_TOKEN} for t in _attr_tokens(card)],

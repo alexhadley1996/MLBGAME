@@ -1,0 +1,300 @@
+import io
+import os
+
+os.environ.setdefault("DATA_MODE", "fixtures")
+
+
+def _jpeg_bytes(color=(20, 80, 40)):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (80, 120), color).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def test_validate_url_rejects_javascript_and_private_hosts():
+    from webapp import photos
+    assert photos.validate_image_url("https://example.com/a.jpg") == "https://example.com/a.jpg"
+    for bad in ("javascript:alert(1)", "data:image/png;base64,xx", "ftp://x/a.jpg",
+                "http://127.0.0.1/a.jpg", "http://localhost/a.jpg", "http://192.168.0.4/x.jpg"):
+        try:
+            photos.validate_image_url(bad)
+            assert False, bad
+        except ValueError:
+            pass
+
+
+def test_generic_mlb_hashes_are_detected():
+    from webapp import photos
+    assert photos.is_generic_image(etag="d1f3f6450c1841bc4f8fd0371b9c907b")
+    assert photos.is_generic_image(etag='"622900d784340b8721a12436d0c71e39"')
+    assert not photos.is_generic_image(etag="not-a-placeholder")
+
+
+def test_upload_rejects_non_images_and_saves_jpeg():
+    from webapp import photos
+    try:
+        photos.process_upload(b"not-an-image", "text/plain")
+        assert False
+    except ValueError:
+        pass
+    data, mime = photos.process_upload(_jpeg_bytes(), "image/jpeg")
+    assert mime == "image/jpeg" and data[:3] == b"\xff\xd8\xff"
+
+
+def test_schema_migration_adds_photo_tables(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    from webapp import db
+    path = tmp_path / "old.sqlite"
+    eng = create_engine(f"sqlite:///{path}", future=True)
+    with eng.begin() as con:
+        con.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, username VARCHAR(40))"))
+    old_engine, old_url = db.engine, db.URL
+    try:
+        db.engine = eng
+        db.URL = f"sqlite:///{path}"
+        db.meta.create_all(eng)
+        db._migrate()
+        names = set(inspect(eng).get_table_names())
+        assert "card_photos" in names and "photo_cache" in names
+        cols = {c["name"] for c in inspect(eng).get_columns("photo_cache")}
+        assert {"mlbam", "year", "team", "payload", "fetched"} <= cols
+    finally:
+        db.engine = old_engine
+        db.URL = old_url
+
+
+def test_schema_migration_rebuilds_old_photo_cache(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    from webapp import db
+    path = tmp_path / "cache.sqlite"
+    eng = create_engine(f"sqlite:///{path}", future=True)
+    with eng.begin() as con:
+        con.execute(text(
+            "CREATE TABLE photo_cache (mlbam INTEGER PRIMARY KEY, payload TEXT, fetched FLOAT)"))
+        con.execute(text("INSERT INTO photo_cache VALUES (1, '{}', 1.0)"))
+    old_engine, old_url = db.engine, db.URL
+    try:
+        db.engine = eng
+        db.URL = f"sqlite:///{path}"
+        db._migrate()
+        cols = {c["name"] for c in inspect(eng).get_columns("photo_cache")}
+        assert {"id", "mlbam", "year", "team", "payload", "fetched"} <= cols
+        db.save_photo_cache(545361, {"auto": None, "candidates": []}, 2019, "LAA")
+        cached = db.get_photo_cache(545361, 2019, "LAA")
+        assert cached and cached["payload"]["candidates"] == []
+        assert db.get_photo_cache(545361, 2024, "LAA") is None
+    finally:
+        db.engine = old_engine
+        db.URL = old_url
+
+
+def test_wikimedia_search_requires_player_name():
+    from webapp import photos
+    stranger = {
+        "title": "File:Zack Collins (52065435817) (cropped).jpg",
+        "imageinfo": [{"mime": "image/jpeg", "width": 1200, "height": 1600,
+                       "thumburl": "https://example.com/zack.jpg"}],
+    }
+    named = {
+        "title": "File:Steven Kwan (52065407487) (cropped).jpg",
+        "imageinfo": [{"mime": "image/jpeg", "width": 1200, "height": 1600,
+                       "thumburl": "https://example.com/kwan.jpg"}],
+    }
+    assert photos._wiki_score(stranger, "Steven Kwan") < 0
+    assert photos._wiki_score(named, "Steven Kwan") > 0
+    assert photos._wiki_score(stranger, "Steven Kwan", from_category=True) < 0
+
+
+def test_fixtures_lookup_stays_offline(monkeypatch):
+    from webapp import photos
+
+    def boom(*a, **k):
+        raise AssertionError("photo lookup tried the network in fixtures mode")
+
+    monkeypatch.setattr(photos, "_fetch_bytes", boom)
+    monkeypatch.setattr(photos, "_wiki_search", boom)
+    monkeypatch.setattr(photos, "_wiki_category", boom)
+    monkeypatch.setattr(photos, "current_team_id", boom)
+    found = photos.lookup(683002, 2026, "BAL")
+    assert found["auto"] is None and found["candidates"] == []
+
+
+def _wiki_page(title, desc="", year=None, width=1200, height=1600):
+    meta = {}
+    if desc:
+        meta["ImageDescription"] = {"value": desc}
+    if year:
+        meta["DateTimeOriginal"] = {"value": f"{year}-06-01"}
+    return {
+        "title": title,
+        "imageinfo": [{
+            "mime": "image/jpeg", "width": width, "height": height,
+            "thumburl": f"https://example.com/{title.split(':')[-1]}",
+            "url": f"https://example.com/{title.split(':')[-1]}",
+            "extmetadata": meta,
+        }],
+    }
+
+
+def test_wikimedia_category_rejects_unrelated_and_group_shots():
+    from webapp import photos
+    stadium = _wiki_page(
+        "File:Angel Stadium Facade.jpg",
+        desc="Angel Stadium facade. Also seen is a sign honoring Mike Trout.",
+    )
+    ceremony = _wiki_page(
+        "File:2026 MLB All-Star Game.jpg",
+        desc="Soldiers stand on the field during the opening ceremonies.",
+    )
+    group = _wiki_page(
+        "File:Mike Trout and teammates.jpg",
+        desc="Mike Trout and teammates in the dugout.",
+    )
+    solo = _wiki_page(
+        "File:Mike Trout 2013 (cropped).jpg",
+        desc="Mike Trout batting in 2013",
+        year=2013,
+    )
+    assert photos._wiki_score(stadium, "Mike Trout", from_category=True) < 0
+    assert photos._wiki_score(ceremony, "Mike Trout", from_category=True) < 0
+    assert photos._wiki_score(group, "Mike Trout", from_category=True) < 0
+    assert photos._wiki_score(solo, "Mike Trout", from_category=True, year=2013, team="LAA") > 0
+
+
+def test_wikimedia_scoring_prefers_card_team_and_year():
+    from webapp import photos
+    padres = _wiki_page("File:Juan Soto 2022 Padres.jpg", desc="Juan Soto of the San Diego Padres", year=2022)
+    mets = _wiki_page("File:Juan Soto 2025 Mets.jpg", desc="Juan Soto of the New York Mets", year=2025)
+    nats = _wiki_page(
+        "File:Juan Soto (52033400780) (cropped).jpg",
+        desc="Washington Nationals right fielder Juan Soto taking a swing in 2022.",
+        year=2022,
+    )
+    padres_score = photos._wiki_score(padres, "Juan Soto", year=2022, team="SD")
+    mets_score = photos._wiki_score(mets, "Juan Soto", year=2022, team="SD")
+    nats_score = photos._wiki_score(nats, "Juan Soto", year=2022, team="SD")
+    assert padres_score > mets_score
+    assert padres_score > nats_score
+
+
+def test_lookup_without_fetch_does_not_hit_network(monkeypatch, tmp_path):
+    from webapp import db, photos
+    monkeypatch.setenv("DATA_MODE", "live")
+    path = tmp_path / "photos.sqlite"
+    from sqlalchemy import create_engine
+    eng = create_engine(f"sqlite:///{path}", future=True)
+    old_engine, old_url = db.engine, db.URL
+    try:
+        db.engine = eng
+        db.URL = f"sqlite:///{path}"
+        db.meta.create_all(eng)
+        db._migrate()
+
+        def boom(*a, **k):
+            raise AssertionError("cache-miss HTML lookup hit the network")
+
+        monkeypatch.setattr(photos, "mlb_photo_if_real", boom)
+        monkeypatch.setattr(photos, "wikimedia_candidates", boom)
+        monkeypatch.setattr(photos, "current_team_id", boom)
+        found = photos.lookup(665742, 2022, "SD", fetch=False)
+        assert found["pending"] is True
+        assert found["candidates"] == []
+    finally:
+        db.engine = old_engine
+        db.URL = old_url
+
+
+def test_historical_lookup_prefers_wikimedia_over_mlb_current(monkeypatch, tmp_path):
+    from datetime import datetime, timezone
+    from sqlalchemy import create_engine
+    from webapp import db, photos
+
+    monkeypatch.setenv("DATA_MODE", "live")
+    path = tmp_path / "hist.sqlite"
+    eng = create_engine(f"sqlite:///{path}", future=True)
+    old_engine, old_url = db.engine, db.URL
+    try:
+        db.engine = eng
+        db.URL = f"sqlite:///{path}"
+        db.meta.create_all(eng)
+        db._migrate()
+        photos._current_team_ids.clear()
+
+        monkeypatch.setattr(photos, "mlb_photo_if_real",
+                            lambda url: "https://img.mlbstatic.com/current-soto.jpg")
+        monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 121)  # Mets
+        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [{
+            "url": "https://example.com/soto-2022.jpg",
+            "thumb": "https://example.com/soto-2022.jpg",
+            "label": "Juan Soto 2022 Padres.jpg",
+            "source": "wikimedia",
+            "score": 20,
+        }])
+        year = 2022
+        assert year < datetime.now(timezone.utc).year
+        found = photos.lookup(665742, year, "SD")
+        assert found["auto"]["source"] == "wikimedia"
+        assert found["auto"]["url"] == "https://example.com/soto-2022.jpg"
+        sources = [c["source"] for c in found["candidates"]]
+        assert "mlb-action" in sources
+        cached = photos.lookup(665742, year, "SD", fetch=False)
+        assert cached["auto"]["url"] == found["auto"]["url"]
+        other = photos.lookup(665742, 2024, "NYY", fetch=False)
+        assert other.get("pending") is True
+    finally:
+        db.engine = old_engine
+        db.URL = old_url
+
+
+def test_current_season_matching_team_can_use_mlb_action(monkeypatch, tmp_path):
+    from datetime import datetime, timezone
+    from sqlalchemy import create_engine
+    from webapp import db, photos
+
+    monkeypatch.setenv("DATA_MODE", "live")
+    path = tmp_path / "current.sqlite"
+    eng = create_engine(f"sqlite:///{path}", future=True)
+    old_engine, old_url = db.engine, db.URL
+    year = datetime.now(timezone.utc).year
+    try:
+        db.engine = eng
+        db.URL = f"sqlite:///{path}"
+        db.meta.create_all(eng)
+        db._migrate()
+        photos._current_team_ids.clear()
+        monkeypatch.setattr(photos, "mlb_photo_if_real",
+                            lambda url: "https://img.mlbstatic.com/current-gunnar.jpg")
+        monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 110)  # Orioles
+        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [{
+            "url": "https://example.com/gunnar.jpg",
+            "thumb": "https://example.com/gunnar.jpg",
+            "label": "Gunnar Henderson.jpg",
+            "source": "wikimedia",
+            "score": 12,
+        }])
+        found = photos.lookup(683002, year, "BAL")
+        assert found["auto"]["source"] == "mlb-action"
+        switched = photos.lookup(683002, year, "NYY")
+        assert switched["auto"]["source"] == "wikimedia"
+    finally:
+        db.engine = old_engine
+        db.URL = old_url
+
+
+def test_card_face_does_not_init_database(monkeypatch):
+    from webapp import db
+    from webapp.cardface import card_face
+    from tests.test_cardface import _cards
+
+    calls = []
+    real = db.init
+
+    def wrapped():
+        calls.append(1)
+        return real()
+
+    monkeypatch.setattr(db, "init", wrapped)
+    face = card_face(_cards()["h"], 683002)
+    assert calls == []
+    assert face["photo"].startswith("/photo/683002/2026/hitter")
+    assert "team=BAL" in face["photo"]
