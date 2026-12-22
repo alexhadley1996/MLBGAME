@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Diamond Dice{% endblock %}</title>
 <link rel="icon" href="/static/diamond-mark.svg" type="image/svg+xml">
+{% block head %}{% endblock %}
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -21,6 +22,7 @@
     {% if user %}
     <nav aria-label="Main">
       <a href="/" {% if active == 'build' %}aria-current="page"{% endif %}>{{ icon('build') }} Build a card</a>
+      <a href="/season" {% if active == 'season' %}aria-current="page"{% endif %}>{{ icon('cards') }} Seasons</a>
       <a href="/collection" {% if active == 'collection' %}aria-current="page"{% endif %}>{{ icon('cards') }} Collection</a>
       <a href="/uploads" {% if active == 'uploads' %}aria-current="page"{% endif %}>{{ icon('upload') }} FanGraphs uploads</a>
       {% if user.is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>{{ icon('accounts') }} Accounts</a>{% endif %}

@@ -15,7 +15,7 @@ from showdown import players, assemble, config as C
 from showdown.engine import build_hitter_card, build_pitcher_card
 from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
-from . import db, auth
+from . import db, auth, cardstore
 from .cardface import card_face
 from . import photos
 
@@ -29,6 +29,10 @@ tpl = Jinja2Templates(directory=HERE / "templates")
 tpl.env.filters["capitalize_first"] = lambda s: s[:1].upper() + s[1:]
 tpl.env.filters["tag"] = lambda name: C.TRAIT_TAGS.get(name, "")
 db.init()
+try:
+    db.clear_built(cardstore.VERSION)        # saved cards from older card math
+except Exception:
+    pass
 
 REGRESSIONS = [("small_sample", "Small sample"), ("as_happened", "As it happened"),
                ("true_talent", "True talent")]
@@ -125,7 +129,31 @@ def admin(request: Request):
     need_login(request)
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can add players to the site.")
-    return page(request, "admin.html", users=auth.all_users(), message=None)
+    return _admin_page(request)
+
+
+def _admin_page(request, message=None):
+    st = dict(cardstore.STATE)
+    year = st["year"] or C_PREBUILD_YEAR
+    return page(request, "admin.html", users=auth.all_users(), message=message, pb=st,
+                pb_year=year, pb_ready=db.built_count(year, cardstore.VERSION))
+
+
+C_PREBUILD_YEAR = 2026
+
+
+@app.post("/admin/prebuild")
+def prebuild(request: Request, year: int = Form(...)):
+    need_login(request)
+    if not user(request)["is_admin"]:
+        raise HTTPException(403, "Only the site admin can build ready-made cards.")
+    reg = C.DEFAULT_REGRESSION
+    started = cardstore.start(
+        year,
+        build=lambda kind, pid, y: build(kind, pid, y, reg),
+        exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None)
+    return RedirectResponse("/admin", status_code=303) if started else _admin_page(
+        request, "The builder is already running.")
 
 
 @app.post("/admin/users")
@@ -138,7 +166,7 @@ def add_user(request: Request, username: str = Form(...), password: str = Form(.
         auth.create_user(username, password)
     except Exception:
         msg = f"{username} already has an account."
-    return page(request, "admin.html", users=auth.all_users(), message=msg)
+    return _admin_page(request, msg)
 
 
 @app.get("/admin/diagnostics", response_class=HTMLResponse)
@@ -214,7 +242,16 @@ def _build(kind, mlbam, year, regression):
 
 
 def build(kind, mlbam, year, regression):
-    return json.loads(_build(kind, mlbam, year, regression))
+    """Saved card if there is one (instant), otherwise build it and save it."""
+    saved = db.get_built(kind, mlbam, year, regression, cardstore.VERSION)
+    if saved:
+        return json.loads(saved)
+    j = _build(kind, mlbam, year, regression)
+    try:
+        db.put_built(kind, mlbam, year, regression, cardstore.VERSION, j)
+    except Exception:
+        pass                                    # saving is a bonus; the card still shows
+    return json.loads(j)
 
 
 @app.get("/card", response_class=HTMLResponse)
@@ -224,7 +261,8 @@ def card_page(request: Request, mlbam: int, year: int, kind: str = "auto",
     if kind not in ("hitter", "pitcher", "auto") or regression not in dict(REGRESSIONS):
         raise HTTPException(400, "Unknown card options.")
     if kind == "auto":
-        kind = assemble.guess_kind(mlbam, year)
+        ready = db.built_kinds(mlbam, year, regression, cardstore.VERSION)
+        kind = ready[0] if len(ready) == 1 else assemble.guess_kind(mlbam, year)
     try:
         card = build(kind, mlbam, year, regression)
     except assemble.NoData as e:
@@ -257,6 +295,61 @@ def save(request: Request, mlbam: int = Form(...), year: int = Form(...),
     cid = db.save_card(user(request)["id"], card, mlbam,
                        {"kind": kind, "regression": regression, "year": year})
     return RedirectResponse(f"/collection/{cid}?saved=1", 303)
+
+
+# ------------------------------------------------------------- seasons ---
+HITTER_POS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
+SEASON_SORTS = [("best", "Best first"), ("name", "Name"), ("team", "Team"), ("pos", "Position")]
+
+
+def _season_row(mlbam, kind, card, regression):
+    tags = [C.TRAIT_TAGS[t] for t in ((card.get("approach"), card.get("power")) if kind == "hitter"
+                                      else (card.get("command"), card.get("gbfb")))
+            if t in C.TRAIT_TAGS]
+    if kind == "hitter":
+        d = sorted(card.get("defense") or [], key=lambda x: -x.get("innings", 0))
+        pos = [x["pos"] for x in d] or ["DH"]
+        rating, label = card.get("onbase"), "On-Base"
+    else:
+        pos = [card.get("role") or "P"]
+        rating, label = card.get("control"), "Control"
+    order = (HITTER_POS + ["SP", "RP", "P"])
+    return {"name": card.get("name", ""), "last": card.get("name", "").split(" ")[-1],
+            "team": card.get("team", ""), "kind": kind, "pos": pos,
+            "pos_order": order.index(pos[0]) if pos[0] in order else 99,
+            "rating": rating, "label": label, "tags": tags, "salary": card.get("salary"),
+            "href": f"/card?mlbam={mlbam}&year={card.get('year')}&kind={kind}&regression={regression}"}
+
+
+@app.get("/season", response_class=HTMLResponse)
+def season(request: Request, year: int = 0, show: str = "all", team: str = "", pos: str = "",
+           sort: str = "best", regression: str = C.DEFAULT_REGRESSION):
+    need_login(request)
+    if regression not in dict(REGRESSIONS):
+        regression = C.DEFAULT_REGRESSION
+    years = db.built_years(cardstore.VERSION)
+    year = year or (years[0] if years else 2026)
+    rows = [_season_row(m, k, c, regression)
+            for m, k, c in db.list_built(year, regression, cardstore.VERSION)]
+    teams = sorted({r["team"] for r in rows if r["team"]})
+    total = len(rows)
+    if show in ("hitter", "pitcher"):
+        rows = [r for r in rows if r["kind"] == show]
+    if team:
+        rows = [r for r in rows if r["team"] == team]
+    if pos:
+        rows = [r for r in rows if pos in r["pos"]]
+    keys = {
+        "best": lambda r: (r["kind"] != "hitter", -(r["rating"] or 0), r["last"]),
+        "name": lambda r: (r["last"], r["name"]),
+        "team": lambda r: (r["team"], r["kind"] != "hitter", r["pos_order"], r["last"]),
+        "pos": lambda r: (r["pos_order"], -(r["rating"] or 0), r["last"]),
+    }
+    rows.sort(key=keys.get(sort, keys["best"]))
+    return page(request, "season.html", rows=rows, total=total, years=years or [year], year=year,
+                show=show, team=team, pos=pos, sort=sort, teams=teams, sorts=SEASON_SORTS,
+                positions=HITTER_POS + ["SP", "RP"], regression=regression,
+                regressions=REGRESSIONS, is_admin=user(request)["is_admin"])
 
 
 @app.get("/collection", response_class=HTMLResponse)
@@ -414,4 +507,5 @@ async def upload(request: Request, files: list[UploadFile] = File(...)):
         msgs.append(f"{f.filename}: {n} {kind} rows saved.")
     _build.cache_clear()
     assemble._LEAGUES.clear()
+    db.clear_built()                            # new uploads can change any saved card
     return page(request, "uploads.html", summary=db.fg_summary(), message=" ".join(msgs))

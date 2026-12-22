@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% set active = 'season' %}
+{% block title %}{{ year }} cards · Diamond Dice{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker">Season ledger</p>
+  <h1>{{ year }} cards</h1>
+</div>
+<form method="get" action="/season" class="filter-bar season-filters">
+  <div><label for="s-year">Season</label>
+  <select id="s-year" name="year" onchange="this.form.submit()">{% for y in years %}<option {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
+  <div><label for="s-show">Show</label>
+  <select id="s-show" name="show" onchange="this.form.submit()">
+    <option value="all" {% if show == 'all' %}selected{% endif %}>Everyone</option>
+    <option value="hitter" {% if show == 'hitter' %}selected{% endif %}>Hitters</option>
+    <option value="pitcher" {% if show == 'pitcher' %}selected{% endif %}>Pitchers</option></select></div>
+  <div><label for="s-team">Team</label>
+  <select id="s-team" name="team" onchange="this.form.submit()"><option value="">All teams</option>
+    {% for t in teams %}<option {% if t == team %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+  <div><label for="s-pos">Position</label>
+  <select id="s-pos" name="pos" onchange="this.form.submit()"><option value="">All</option>
+    {% for p in positions %}<option {% if p == pos %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+  <div><label for="s-sort">Sort</label>
+  <select id="s-sort" name="sort" onchange="this.form.submit()">{% for v, l in sorts %}<option value="{{ v }}" {% if v == sort %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label for="s-reg">Stat version</label>
+  <select id="s-reg" name="regression" onchange="this.form.submit()">{% for v, l in regressions %}<option value="{{ v }}" {% if v == regression %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <noscript><button class="btn">Show</button></noscript>
+</form>
+
+{% if not total %}
+<div class="empty-state">
+  <p>No ready-made cards for {{ year }} yet.{% if is_admin %} Build them from <a href="/admin">Accounts → Ready-made cards</a>.{% else %} Any card someone opens is added here.{% endif %}</p>
+</div>
+{% else %}
+<p class="quiet">{{ rows|length }} of {{ total }} cards. Tap a name to open the card.</p>
+<div class="table-wrap table-scroll">
+<table class="ledger season-list">
+  <thead><tr><th>Player</th><th>Team</th><th>Pos</th><th>Rating</th><th>Traits</th><th>Salary</th></tr></thead>
+  <tbody>{% for r in rows %}
+  <tr><td class="name"><a href="{{ r.href }}">{{ r.name }}</a></td>
+      <td>{{ r.team }}</td>
+      <td>{{ r.pos|join(', ') }}</td>
+      <td><span class="plate-sm">{{ r.rating }}</span> <span class="quiet rating-label">{{ r.label }}</span></td>
+      <td>{% for t in r.tags %}<span class="trait">{{ t }}</span> {% endfor %}</td>
+      <td>{{ r.salary or '' }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

@@ -562,3 +562,12 @@ select { min-height: 2.5rem; }
   .sd-scale { width: 2.5in; height: 3.5in; }
   .sd-scale .sd-card { transform: scale(0.75); width: 320px; height: 448px; }
 }
+
+/* Seasons checklist */
+.season-filters { margin-bottom: 0.5rem; }
+.table-scroll { overflow-x: auto; }
+.season-list .name a { font-size: 1.05rem; }
+.season-list td { white-space: nowrap; }
+.trait { display: inline-block; padding: 0.05rem 0.4rem; border: 1px solid var(--green);
+  border-radius: 3px; font-size: 0.8rem; font-weight: 600; color: var(--green); }
+@media (max-width: 600px) { .season-list .rating-label { display: none; } }
