@@ -111,20 +111,12 @@ def logo_url(team):
     return f"https://www.mlbstatic.com/team-logos/{tid}.svg" if tid else ""
 
 
-def photo_urls(mlbam):
-    if not mlbam:
+def photo_urls(mlbam, year=None, kind=None, stamp=None, team=None):
+    """Card photos are served through /photo so auto lookup and custom picks match."""
+    if not mlbam or not year or not kind:
         return "", ""
-    # Untransformed official MLB URLs. CSS object-fit:cover fills the 5:7 card.
-    # Headshot is portrait; action/hero is the fallback if the headshot is missing.
-    head = (
-        "https://img.mlbstatic.com/mlb-photos/image/upload/"
-        f"v1/people/{int(mlbam)}/headshot/67/current"
-    )
-    action = (
-        "https://img.mlbstatic.com/mlb-photos/image/upload/"
-        f"v1/people/{int(mlbam)}/action/hero/current"
-    )
-    return head, action
+    from .photos import photo_src
+    return photo_src(mlbam, year, kind, stamp, team), ""
 
 
 def fmt_rating(n):
@@ -217,38 +209,55 @@ def _traits(card):
     return out
 
 
+def _attr_item(text, group):
+    return {"text": text, "pos": text in POS_TOKEN, "group": group}
+
+
 def _attr_tokens(card):
-    tokens = []
+    """Rating-line tokens tagged as defense, baserunning, handedness, or year."""
+    items = []
     if card["kind"] == "hitter":
         defense = card.get("defense") or []
         if not defense:
-            tokens.append("DH")
+            items.append(_attr_item("DH", "def"))
         for d in defense:
-            tokens.append(d["pos"])
+            items.append(_attr_item(d["pos"], "def"))
             if "framing" in d:
-                tokens += [f"FRM {fmt_rating(d.get('framing'))}",
-                           f"RG {fmt_rating(d.get('run_game'))}"]
+                items += [_attr_item(f"FRM {fmt_rating(d.get('framing'))}", "def"),
+                          _attr_item(f"RG {fmt_rating(d.get('run_game'))}", "def")]
             if "range" in d:
-                tokens.append(f"RNG {fmt_rating(d.get('range'))}")
+                items.append(_attr_item(f"RNG {fmt_rating(d.get('range'))}", "def"))
             if "turn" in d:
-                tokens.append(f"TRN {fmt_rating(d.get('turn'))}")
+                items.append(_attr_item(f"TRN {fmt_rating(d.get('turn'))}", "def"))
             if "arm" in d:
-                tokens.append(f"ARM {fmt_rating(d.get('arm'))}")
-        tokens += [f"STL {fmt_rating(card.get('steal'))}",
-                   f"RUN {fmt_rating(card.get('running'))}"]
+                items.append(_attr_item(f"ARM {fmt_rating(d.get('arm'))}", "def"))
+        items += [_attr_item(f"STL {fmt_rating(card.get('steal'))}", "run"),
+                  _attr_item(f"RUN {fmt_rating(card.get('running'))}", "run")]
         if card.get("green_light"):
-            tokens.append("GREEN LIGHT")
-        tokens.append(card.get("bats") or "")
+            items.append(_attr_item("GREEN LIGHT", "run"))
+        if card.get("bats"):
+            items.append(_attr_item(card.get("bats"), "bat"))
     else:
-        tokens.append(card.get("role") or "P")
-        tokens.append(card.get("throws") or "")
+        items.append(_attr_item(card.get("role") or "P", "pit"))
         if card.get("ip") is not None:
-            tokens.append(f"{card['ip']} IP")
-        tokens.append(f"HLD {fmt_rating(card.get('hold'))}")
+            items.append(_attr_item(f"{card['ip']} IP", "pit"))
+        items.append(_attr_item(f"HLD {fmt_rating(card.get('hold'))}", "pit"))
+        if card.get("throws"):
+            items.append(_attr_item(card.get("throws"), "bat"))
     year = card.get("year")
     if year:
-        tokens.append(f"'{str(year)[-2:]}")
-    return [t for t in tokens if t]
+        items.append(_attr_item(f"'{str(year)[-2:]}", "year"))
+    return [it for it in items if it["text"]]
+
+
+def attr_groups(card):
+    groups = []
+    for item in _attr_tokens(card):
+        if not groups or groups[-1]["id"] != item["group"]:
+            groups.append({"id": item["group"], "items": [item]})
+        else:
+            groups[-1]["items"].append(item)
+    return groups
 
 
 def spray_fields(card):
@@ -266,9 +275,9 @@ def spray_fields(card):
 
 
 def name_size(name, width=320):
-    avail = width - 14 - 3 - 16
-    per = (0.5 + 0.14) * 1.12
-    return max(9, min(14, int((avail - 2) / (max(len(name), 1) * per))))
+    avail = width - 16 - 16
+    per = (0.58 + 0.14) * 1.12
+    return max(9, min(13, int((avail - 2) / (max(len(name), 1) * per))))
 
 
 def _award_icon(name):
@@ -306,7 +315,15 @@ def season_icons(mlbam, year):
 def card_face(card, mlbam=None):
     team = team_info(card.get("team"))
     name = (card.get("name") or "").upper()
-    photo, photo_fallback = photo_urls(mlbam)
+    year, kind = card.get("year"), card.get("kind")
+    stamp, focus = None, "top"
+    if mlbam and year and kind:
+        from . import db
+        row = db.get_card_photo(mlbam, year, kind) or {}
+        focus = "center" if (row.get("focus") or "top") == "center" else "top"
+        if row.get("updated") and hasattr(row["updated"], "timestamp"):
+            stamp = str(int(row["updated"].timestamp()))
+    photo, photo_fallback = photo_urls(mlbam, year, kind, stamp, card.get("team"))
     icons = list(card.get("icons") or season_icons(mlbam, card.get("year")))
     return {
         "hitter": card["kind"] == "hitter",
@@ -316,9 +333,11 @@ def card_face(card, mlbam=None):
         "salary": card.get("salary") or "",
         "photo": photo,
         "photo_fallback": photo_fallback,
+        "photo_focus": focus,
         "logo": logo_url(team),
         "team": team,
-        "attrs": [{"text": t, "pos": t in POS_TOKEN} for t in _attr_tokens(card)],
+        "attrs": _attr_tokens(card),
+        "attr_groups": attr_groups(card),
         "traits": _traits(card),
         "rows": chart_rows(card),
         "dense": card["kind"] == "pitcher",

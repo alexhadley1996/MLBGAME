@@ -1,4 +1,4 @@
-"""Database: accounts, saved cards, FanGraphs uploads.
+"""Database: accounts, saved cards, FanGraphs uploads, card photos.
 
 DATABASE_URL picks the database (Supabase Postgres in production); without it
 a local SQLite file is used.
@@ -7,7 +7,8 @@ import os
 import json
 from datetime import datetime, timezone
 from sqlalchemy import (create_engine, MetaData, Table, Column, Integer, String, Text,
-                        Boolean, DateTime, ForeignKey, select, insert, delete, and_)
+                        Boolean, DateTime, ForeignKey, LargeBinary, UniqueConstraint,
+                        Float, inspect, select, insert, delete, update, and_)
 
 URL = os.environ.get("DATABASE_URL", "sqlite:///data/mlbgame.sqlite")
 if URL.startswith("postgres://"):                    # some hosts still hand out this form
@@ -45,6 +46,33 @@ fg_rows = Table("fg_rows", meta,
                 Column("uploaded_by", Integer),
                 Column("created", DateTime(timezone=True)))
 
+# Custom photo per player-season-kind, plus framing. Uploads live in the
+# database so they survive a Render restart whenever DATABASE_URL is persistent.
+card_photos = Table("card_photos", meta,
+                    Column("id", Integer, primary_key=True),
+                    Column("mlbam", Integer, nullable=False),
+                    Column("year", Integer, nullable=False),
+                    Column("kind", String(10), nullable=False),
+                    Column("source", String(16), nullable=False, default="auto"),
+                    Column("url", Text),
+                    Column("mime", String(40)),
+                    Column("data", LargeBinary),
+                    Column("focus", String(12), default="top"),
+                    Column("updated", DateTime(timezone=True)),
+                    UniqueConstraint("mlbam", "year", "kind", name="uq_card_photos_player"))
+
+# Cached auto-photo lookup (MLB + Wikimedia) so page loads don't hammer the APIs.
+# Keyed by player + card season + team so a 2019 Padres card does not reuse a
+# current-uniform lookup from another year.
+photo_cache = Table("photo_cache", meta,
+                    Column("id", Integer, primary_key=True),
+                    Column("mlbam", Integer, nullable=False),
+                    Column("year", Integer, nullable=False, default=0),
+                    Column("team", String(8), nullable=False, default=""),
+                    Column("payload", Text, nullable=False),
+                    Column("fetched", Float, nullable=False),
+                    UniqueConstraint("mlbam", "year", "team", name="uq_photo_cache_card"))
+
 
 built = Table("built_cards", meta,
               Column("id", Integer, primary_key=True),
@@ -62,6 +90,43 @@ def init():
     if URL.startswith("sqlite"):
         os.makedirs("data", exist_ok=True)
     meta.create_all(engine)
+    _migrate()
+
+
+def _migrate():
+    """Add photo tables/columns on existing databases with no manual steps."""
+    insp = inspect(engine)
+    names = set(insp.get_table_names())
+    if "card_photos" not in names:
+        card_photos.create(engine, checkfirst=True)
+    else:
+        have = {c["name"] for c in insp.get_columns("card_photos")}
+        alters = []
+        if "focus" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN focus VARCHAR(12) DEFAULT 'top'")
+        if "mime" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN mime VARCHAR(40)")
+        if "data" not in have:
+            blob = "BYTEA" if engine.dialect.name == "postgresql" else "BLOB"
+            alters.append(f"ALTER TABLE card_photos ADD COLUMN data {blob}")
+        if "url" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN url TEXT")
+        if "source" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN source VARCHAR(16) DEFAULT 'auto'")
+        if alters:
+            with engine.begin() as con:
+                for sql in alters:
+                    con.exec_driver_sql(sql)
+    if "photo_cache" not in names:
+        photo_cache.create(engine, checkfirst=True)
+    else:
+        have = {c["name"] for c in insp.get_columns("photo_cache")}
+        # Older caches were keyed only by player. Lookups are disposable, so
+        # rebuild the table when year/team columns are missing.
+        if "year" not in have or "team" not in have or "id" not in have:
+            with engine.begin() as con:
+                con.exec_driver_sql("DROP TABLE photo_cache")
+            photo_cache.create(engine, checkfirst=True)
 
 
 def now():
@@ -210,3 +275,81 @@ def clear_built(version=None):
         if version is not None:
             q = q.where(built.c.version != version)
         con.execute(q)
+
+
+# --------------------------------------------------------------- photos ---
+def get_card_photo(mlbam, year, kind):
+    with engine.connect() as con:
+        r = con.execute(select(card_photos).where(and_(
+            card_photos.c.mlbam == mlbam, card_photos.c.year == year,
+            card_photos.c.kind == kind))).mappings().first()
+    return dict(r) if r else None
+
+
+def save_card_photo(mlbam, year, kind, source, url=None, mime=None, data=None, focus=None):
+    row = get_card_photo(mlbam, year, kind)
+    values = {"source": source, "url": url, "mime": mime, "data": data, "updated": now()}
+    if focus:
+        values["focus"] = focus
+    elif row:
+        values["focus"] = row.get("focus") or "top"
+    else:
+        values["focus"] = "top"
+    with engine.begin() as con:
+        if row:
+            con.execute(update(card_photos).where(card_photos.c.id == row["id"]).values(**values))
+        else:
+            con.execute(insert(card_photos).values(
+                mlbam=mlbam, year=year, kind=kind, **values))
+
+
+def save_photo_focus(mlbam, year, kind, focus):
+    focus = "center" if focus == "center" else "top"
+    row = get_card_photo(mlbam, year, kind)
+    with engine.begin() as con:
+        if row:
+            con.execute(update(card_photos).where(card_photos.c.id == row["id"])
+                        .values(focus=focus, updated=now()))
+        else:
+            con.execute(insert(card_photos).values(
+                mlbam=mlbam, year=year, kind=kind, source="auto", focus=focus, updated=now()))
+
+
+def reset_card_photo(mlbam, year, kind):
+    row = get_card_photo(mlbam, year, kind)
+    if not row:
+        return
+    with engine.begin() as con:
+        con.execute(update(card_photos).where(card_photos.c.id == row["id"]).values(
+            source="auto", url=None, mime=None, data=None, updated=now()))
+
+
+def _cache_key(mlbam, year=None, team=None):
+    return int(mlbam), int(year or 0), (team or "").strip().upper()
+
+
+def get_photo_cache(mlbam, year=None, team=None):
+    mlbam, year, team = _cache_key(mlbam, year, team)
+    with engine.connect() as con:
+        r = con.execute(select(photo_cache.c.payload, photo_cache.c.fetched).where(and_(
+            photo_cache.c.mlbam == mlbam, photo_cache.c.year == year,
+            photo_cache.c.team == team))).first()
+    if not r:
+        return None
+    return {"payload": json.loads(r.payload), "fetched": r.fetched}
+
+
+def save_photo_cache(mlbam, payload, year=None, team=None):
+    import time
+    mlbam, year, team = _cache_key(mlbam, year, team)
+    body = json.dumps(payload)
+    with engine.begin() as con:
+        old = con.execute(select(photo_cache.c.id).where(and_(
+            photo_cache.c.mlbam == mlbam, photo_cache.c.year == year,
+            photo_cache.c.team == team))).first()
+        if old:
+            con.execute(update(photo_cache).where(photo_cache.c.id == old.id)
+                        .values(payload=body, fetched=time.time()))
+        else:
+            con.execute(insert(photo_cache).values(
+                mlbam=mlbam, year=year, team=team, payload=body, fetched=time.time()))

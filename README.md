@@ -148,6 +148,7 @@ links each player's MLB, Baseball Reference and FanGraphs IDs.
 | Baseball Savant | batted balls, spray, sprint speed, OAA, arm (2015+) | written, not yet run live |
 | Baseball Reference | OPS+, ERA+, ROE, salaries, history, and 1988–2014 batted balls / hitter spray | on by default via curl_cffi; set `BREF_ENABLED=0` to turn off; requests spaced 4s+ apart and cached |
 | FanGraphs | wRC+, FIP-, batted balls (2002+), park factors, wOBA weights | import of member CSV exports; still used when uploaded, ahead of the B-Ref fallback |
+| MLB Photos / Wikimedia Commons | card action photos matched to the card's season and team, with a per-card picker for a link or upload | live lookup, cached per player/year/team; skipped in fixture mode |
 
 The build environment couldn't reach these sites, so the 2026 test data in
 `data/fixtures/2026.json` was entered by hand. The adapters need a first live
