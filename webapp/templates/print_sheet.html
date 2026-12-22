@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set active = 'print' %}
+{% block title %}Print Sheets ({{ layout.label }}) · Diamond Dice{% endblock %}
+{% block body_class %}print-sheet-page{% endblock %}
+{% block head %}
+<style>
+@page {
+  size: {{ layout.css_size }};
+  margin: 0;
+}
+</style>
+{% endblock %}
+{% block main %}
+<div class="page-head no-print">
+  <p class="kicker">Print &amp; cut studio</p>
+  <h1>Print sheets</h1>
+  <p class="lede">Exact 2.5&Prime; &times; 3.5&Prime; cards packed onto {{ layout.paper_name }} with mirrored Diamond Dice backs for double-sided printing.</p>
+</div>
+
+<section class="panel print-controls no-print" aria-label="Print sheet options">
+  <form method="get" action="/print" class="print-controls-form" id="print-options-form">
+    {% for cid in selected_ids %}
+    <input type="hidden" name="ids" value="{{ cid }}">
+    {% endfor %}
+    <div class="print-controls-row">
+      <div class="print-field">
+        <label for="ps-layout">Sheet layout</label>
+        <select id="ps-layout" name="layout" onchange="this.form.submit()">
+          {% for key, lo in layouts.items() %}
+          <option value="{{ key }}" {% if key == layout.key %}selected{% endif %}>{{ lo.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      {% if people and not selected_ids %}
+      <div class="print-field">
+        <label for="ps-who">Saved by</label>
+        <select id="ps-who" name="who" onchange="this.form.submit()">
+          <option value="">Everyone</option>
+          {% for p in people %}
+          <option value="{{ p }}" {% if p == who %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+
+      {% if teams and not selected_ids %}
+      <div class="print-field">
+        <label for="ps-team">Team</label>
+        <select id="ps-team" name="team" onchange="this.form.submit()">
+          <option value="">All teams</option>
+          {% for tm in teams %}
+          <option value="{{ tm }}" {% if tm == team %}selected{% endif %}>{{ tm }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+
+      <div class="print-field print-field-sm">
+        <label for="ps-copies">Copies</label>
+        <select id="ps-copies" name="copies" onchange="this.form.submit()">
+          {% for n in [1, 2, 3, 4, 6, 9, 19] %}
+          <option value="{{ n }}" {% if n == copies %}selected{% endif %}>{{ n }}&times;</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="print-toggles">
+        <label class="print-check">
+          <input type="hidden" name="backs" value="0">
+          <input type="checkbox" name="backs" value="1" {% if include_backs %}checked{% endif %} onchange="this.form.submit()">
+          <span>Double-sided (Diamond Dice backs)</span>
+        </label>
+        <label class="print-check">
+          <input type="hidden" name="cuts" value="0">
+          <input type="checkbox" name="cuts" value="1" {% if include_cuts %}checked{% endif %} onchange="this.form.submit()">
+          <span>Show cut marks</span>
+        </label>
+      </div>
+
+      <noscript><button class="btn">Apply</button></noscript>
+    </div>
+
+    <div class="print-actions-row">
+      <div class="print-summary">
+        <strong>{{ total_cards }}</strong> card{{ '' if total_cards == 1 else 's' }}
+        &middot; <strong>{{ sheet_count }}</strong> sheet{{ '' if sheet_count == 1 else 's' }}
+        (<strong>{{ pages|length }}</strong> page{{ '' if pages|length == 1 else 's' }}{% if include_backs %} incl. mirrored backs{% endif %})
+        {% if selected_ids %}
+        &middot; <a href="/print?layout={{ layout.key }}&backs={{ 1 if include_backs else 0 }}&cuts={{ 1 if include_cuts else 0 }}">Show full collection</a>
+        {% endif %}
+      </div>
+      <div class="print-cta">
+        <a class="btn" href="/collection">Back to collection</a>
+        <button type="button" class="btn btn-primary" onclick="window.print()" {% if not pages %}disabled{% endif %}>
+          {{ icon('print') }} Print / Save as PDF
+        </button>
+      </div>
+    </div>
+
+    <p class="quiet print-tip">
+      In the print dialog, choose <strong>Save as PDF</strong> (or your printer), set paper size to
+      <strong>{{ layout.paper_name }}</strong>, <strong>Margins: None</strong>, enable
+      <strong>Background graphics</strong>{% if include_backs %}, and for double-sided select <strong>Flip on long edge</strong>{% endif %}.
+    </p>
+  </form>
+</section>
+
+{% if not pages %}
+<div class="empty-state no-print">
+  <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="Diamond Dice" width="512" height="512">
+  <h2>No cards ready to print</h2>
+  <p>{% if selected_ids or who or team %}No saved cards match this filter. <a href="/print?layout={{ layout.key }}">Show all saved cards</a> or <a href="/collection">return to the collection</a>.{% else %}Save at least one card to the collection first. <a href="/">Build a card</a>.{% endif %}</p>
+</div>
+{% else %}
+<div class="print-preview-desk" data-layout="{{ layout.key }}" data-page-width="{{ layout.page_width }}" data-page-height="{{ layout.page_height }}">
+  {% for p in pages %}
+  <div class="print-sheet-wrap" data-sheet="{{ p.sheet_number }}" data-side="{{ p.side }}">
+    <div class="sheet-label no-print">
+      <span>Sheet {{ p.sheet_number }} &middot; {{ 'Front' if p.side == 'front' else 'Back (mirrored for long-edge duplex)' }}</span>
+      <span class="quiet">{{ p.placed|length }} / {{ layout.capacity }} slots</span>
+    </div>
+    <div class="print-sheet-viewport">
+      <div class="print-sheet print-sheet-{{ layout.key }} print-sheet-{{ p.side }}"
+           style="width: {{ layout.page_width }}in; height: {{ layout.page_height }}in;">
+        {% for ps in p.placed %}
+        <div class="print-slot{% if ps.slot.rotated %} print-slot-rot-{{ 'ccw' if ps.slot.angle == -90 else 'cw' }}{% endif %}"
+             style="left: {{ ps.slot.x }}in; top: {{ ps.slot.y }}in; width: {{ ps.slot.width }}in; height: {{ ps.slot.height }}in;"
+             data-slot-index="{{ ps.slot.index }}"
+             data-side="{{ p.side }}"
+             data-angle="{{ ps.slot.angle }}">
+          {% if p.side == 'front' %}
+            {% set face = ps.item.face %}
+            {% set card = ps.item.card %}
+            {% set compact = false %}
+            {% include "card_face.html" %}
+          {% else %}
+            {% include "card_back.html" %}
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% if p.cut_marks %}
+        <svg class="print-cut-marks" viewBox="0 0 {{ layout.page_width }} {{ layout.page_height }}"
+             width="{{ layout.page_width }}in" height="{{ layout.page_height }}in" aria-hidden="true">
+          {% for m in p.cut_marks %}
+          <line x1="{{ m.x1 }}" y1="{{ m.y1 }}" x2="{{ m.x2 }}" y2="{{ m.y2 }}" />
+          {% endfor %}
+        </svg>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<script>
+(function () {
+  const desk = document.querySelector(".print-preview-desk");
+  if (!desk) return;
+  const pageW = parseFloat(desk.dataset.pageWidth || "8.5");
+  const pageH = parseFloat(desk.dataset.pageHeight || "11");
+  const pxW = pageW * 96;
+  const pxH = pageH * 96;
+  function fitSheets() {
+    const avail = Math.max(280, desk.clientWidth - 24);
+    const maxW = pageW > 9 ? 760 : 680;
+    const scale = Math.min(1, maxW / pxW, avail / pxW);
+    desk.querySelectorAll(".print-sheet-viewport").forEach(function (vp) {
+      vp.style.width = Math.round(pxW * scale) + "px";
+      vp.style.height = Math.round(pxH * scale) + "px";
+      const sheet = vp.querySelector(".print-sheet");
+      if (sheet) {
+        sheet.style.transform = "scale(" + scale.toFixed(4) + ")";
+        sheet.style.transformOrigin = "top left";
+      }
+    });
+  }
+  fitSheets();
+  window.addEventListener("resize", fitSheets);
+})();
+</script>
+{% endif %}
+{% endblock %}

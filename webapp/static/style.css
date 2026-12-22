@@ -779,4 +779,100 @@ input[type=text], input[type=password], input[type=search], input[type=url], inp
 @media (max-width: 480px) {
   .board .brand-card { height: 3.8rem; }
   .board .brand-plate { font-size: 1.25rem; }
+
+/* Print sheets (9-up Letter & 19-up Tabloid) */
+.collection-toolbar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: 0.75rem 1rem; margin-bottom: 1rem;
+}
+.collection-toolbar .filter-bar { margin: 0; }
+.collection-print-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.collection-item { position: relative; display: flex; flex-direction: column; align-items: center; }
+.collection-select {
+  position: absolute; top: 0.35rem; left: 0.35rem; z-index: 4;
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.18rem 0.45rem; border-radius: 4px;
+  background: rgba(251, 246, 234, 0.94); border: 1px solid rgba(30, 77, 54, 0.3);
+  font-size: 0.72rem; font-weight: 600; color: var(--ink); cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.collection-select input { width: auto; margin: 0; accent-color: var(--green); }
+
+.print-controls { margin-bottom: 1.25rem; }
+.print-controls-row {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem;
+}
+.print-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 150px; }
+.print-field-sm { min-width: 84px; }
+.print-toggles {
+  display: flex; flex-wrap: wrap; gap: 0.65rem 1.1rem; align-items: center;
+  padding: 0.45rem 0;
+}
+.print-check {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  font-size: 0.9rem; font-weight: 600; cursor: pointer;
+}
+.print-check input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--green); }
+.print-actions-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.75rem 1rem; margin-top: 0.9rem; padding-top: 0.85rem;
+  border-top: 1px solid rgba(30, 77, 54, 0.15);
+}
+.print-summary { font-size: 0.92rem; color: var(--ink); }
+.print-cta { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.print-tip { margin: 0.7rem 0 0; font-size: 0.84rem; line-height: 1.45; }
+
+.print-preview-desk {
+  display: flex; flex-direction: column; align-items: center; gap: 1.75rem;
+  padding: 1.25rem 0.75rem; border-radius: 8px;
+  background: rgba(24, 52, 38, 0.08); border: 1px solid rgba(30, 77, 54, 0.16);
+}
+.print-sheet-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; }
+.sheet-label {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  width: 100%; font-size: 0.85rem; font-weight: 700; color: var(--green);
+}
+.print-sheet-viewport {
+  position: relative; overflow: hidden; background: #fff;
+  box-shadow: 0 10px 28px rgba(15, 32, 22, 0.22);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+}
+.print-sheet {
+  position: relative; background: #ffffff; overflow: hidden; box-sizing: border-box;
+  print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.print-slot {
+  position: absolute; overflow: hidden; box-sizing: border-box;
+}
+.print-slot .sd-card {
+  width: 320px; height: 448px; max-width: none; border-radius: 0; box-shadow: none;
+  transform: scale(0.75); transform-origin: top left;
+}
+.print-slot.print-slot-rot-ccw .sd-card {
+  transform: translate(0, 2.5in) rotate(-90deg) scale(0.75);
+  transform-origin: top left;
+}
+.print-slot.print-slot-rot-cw .sd-card {
+  transform: translate(3.5in, 0) rotate(90deg) scale(0.75);
+  transform-origin: top left;
+}
+.print-cut-marks {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+}
+.print-cut-marks line {
+  stroke: rgba(20, 24, 22, 0.55);
+  stroke-width: 0.008;
+}
+
+@media print {
+  body.print-sheet-page { background: #fff; margin: 0; padding: 0; }
+  body.print-sheet-page main { padding: 0; margin: 0; max-width: none; }
+  .print-preview-desk { display: block; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; }
+  .print-sheet-wrap { display: block; margin: 0; padding: 0; break-after: page; page-break-after: always; }
+  .print-sheet-wrap:last-child { break-after: auto; page-break-after: auto; }
+  .print-sheet-viewport { width: auto !important; height: auto !important; overflow: visible !important; box-shadow: none !important; border: 0 !important; }
+  .print-sheet { transform: none !important; margin: 0 !important; box-shadow: none !important; }
+  .print-slot .sd-card { transform: scale(0.75); transform-origin: top left; }
+  .print-slot.print-slot-rot-ccw .sd-card { transform: translate(0, 2.5in) rotate(-90deg) scale(0.75); transform-origin: top left; }
+  .print-slot.print-slot-rot-cw .sd-card { transform: translate(3.5in, 0) rotate(90deg) scale(0.75); transform-origin: top left; }
 }
