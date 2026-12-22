@@ -1,16 +1,20 @@
 {% extends "base.html" %}
+{% from "_icons.html" import emblem %}
 {% block main %}
-<h1>No card for that season</h1>
-<p>{{ reason|capitalize }}. Pick another season, or switch between hitter and pitcher.</p>
-<p><a href="/card?mlbam={{ mlbam }}&year={{ year }}&kind={{ 'hitter' if kind == 'pitcher' else 'pitcher' }}&regression={{ regression }}">Try a {{ 'hitter' if kind == 'pitcher' else 'pitcher' }} card for {{ year }}</a></p>
-{% if seasons %}
-<form method="get" action="/card" class="row">
-  <input type="hidden" name="mlbam" value="{{ mlbam }}">
-  <input type="hidden" name="regression" value="{{ regression }}">
-  <input type="hidden" name="kind" value="auto">
-  <div><label for="nd-year">Season</label>
-  <select id="nd-year" name="year" onchange="this.form.submit()">{% for y in seasons %}<option {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
-  <noscript><button class="btn">Build card</button></noscript>
-</form>
-{% endif %}
+<div class="empty-state">
+  {{ emblem() }}
+  <h1>No card for that season</h1>
+  <p>{{ reason|capitalize }}. Pick another season, or switch between hitter and pitcher.</p>
+  <p><a href="/card?mlbam={{ mlbam }}&year={{ year }}&kind={{ 'hitter' if kind == 'pitcher' else 'pitcher' }}&regression={{ regression }}">Try a {{ 'hitter' if kind == 'pitcher' else 'pitcher' }} card for {{ year }}</a></p>
+  {% if seasons %}
+  <form method="get" action="/card" class="row">
+    <input type="hidden" name="mlbam" value="{{ mlbam }}">
+    <input type="hidden" name="regression" value="{{ regression }}">
+    <input type="hidden" name="kind" value="auto">
+    <div><label for="nd-year">Season</label>
+    <select id="nd-year" name="year" onchange="this.form.submit()">{% for y in seasons %}<option {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
+    <noscript><button class="btn">Build card</button></noscript>
+  </form>
+  {% endif %}
+</div>
 {% endblock %}

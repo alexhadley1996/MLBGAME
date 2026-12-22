@@ -2,31 +2,39 @@
 {% set active = 'admin' %}
 {% block head %}{% if pb.running %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 {% block main %}
-<h1>Accounts</h1>
-<p><a href="/admin/diagnostics">Run data diagnostics</a> (checks every stats source live).</p>
-{% if message %}<p class="ok">{{ message }}</p>{% endif %}
-<table class="ledger" style="max-width:520px">
+<div class="page-head">
+  <p class="kicker">Clubhouse office</p>
+  <h1>Accounts</h1>
+  <p class="lede"><a href="/admin/diagnostics">Run data diagnostics</a> (checks every stats source live).</p>
+</div>
+{% if message %}<p class="ok banner-ok">{{ message }}</p>{% endif %}
+<div class="table-wrap">
+<table class="ledger">
   <thead><tr><th>Username</th><th>Role</th></tr></thead>
-  <tbody>{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ 'Admin' if u.is_admin else 'Player' }}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for u in users %}<tr><td>{{ u.username }}</td><td><span class="pill">{{ 'Admin' if u.is_admin else 'Player' }}</span></td></tr>{% endfor %}</tbody>
 </table>
-<h2>Ready-made cards</h2>
-<p>Builds the standard card (small-sample stats) for every regular in a season, hitters with 300+ PA and pitchers with 80+ IP, so they open instantly. Cards anyone builds are saved the same way.</p>
-<p><b>{{ pb_ready }}</b> cards from {{ pb_year }} are ready now.</p>
-{% if pb.running %}
-<p class="ok">Building {{ pb.year }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
-{% else %}
-{% if pb.finished %}<p>Last run ({{ pb.year }}): {{ pb.built }} built, {{ pb.skipped }} already ready{% if pb.failed %}, {{ pb.failed|length }} failed{% endif %}.</p>{% endif %}
-<form method="post" action="/admin/prebuild" class="row">
-  <div><label for="pby">Season</label><input id="pby" name="year" type="text" value="{{ pb_year }}" inputmode="numeric" style="max-width:7rem"></div>
-  <button class="btn btn-primary">Build regulars for this season</button>
-</form>
-{% endif %}
-{% if pb.failed %}<details><summary>{{ pb.failed|length }} cards failed</summary><ul class="notes">{% for f in pb.failed %}<li>{{ f }}</li>{% endfor %}</ul></details>{% endif %}
-
-<h2>Add an account</h2>
-<form method="post" action="/admin/users" class="row">
-  <div><label for="nu">Username</label><input id="nu" name="username" type="text" required></div>
-  <div><label for="np">Password</label><input id="np" name="password" type="text" required minlength="8"></div>
-  <button class="btn btn-primary">Add account</button>
-</form>
+</div>
+<section class="sheet">
+  <h2>Ready-made cards</h2>
+  <p>Builds the standard card (small-sample stats) for every regular in a season, hitters with 300+ PA, pitchers with 80+ IP and relievers with 45+ IP, so they open instantly. Cards anyone builds are saved the same way.</p>
+  <p><b>{{ pb_ready }}</b> cards from {{ pb_year }} are ready now.</p>
+  {% if pb.running %}
+  <p class="ok">Building {{ pb.year }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
+  {% else %}
+  {% if pb.finished %}<p>Last run ({{ pb.year }}): {{ pb.built }} built, {{ pb.skipped }} already ready{% if pb.failed %}, {{ pb.failed|length }} failed{% endif %}.</p>{% endif %}
+  <form method="post" action="/admin/prebuild" class="row">
+    <div><label for="pby">Season</label><input id="pby" name="year" type="text" value="{{ pb_year }}" inputmode="numeric" style="max-width:7rem"></div>
+    <button class="btn btn-primary">Build regulars for this season</button>
+  </form>
+  {% endif %}
+  {% if pb.failed %}<details><summary>{{ pb.failed|length }} cards failed</summary><ul class="notes">{% for f in pb.failed %}<li>{{ f }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+<section class="sheet">
+  <h2>Add an account</h2>
+  <form method="post" action="/admin/users" class="row">
+    <div><label for="nu">Username</label><input id="nu" name="username" type="text" required></div>
+    <div><label for="np">Password</label><input id="np" name="password" type="text" required minlength="8"></div>
+    <button class="btn btn-primary">Add account</button>
+  </form>
+</section>
 {% endblock %}

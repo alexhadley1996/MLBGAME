@@ -1,9 +1,14 @@
 {% extends "base.html" %}
+{% from "_icons.html" import emblem %}
 {% set active = 'collection' %}
 {% block main %}
-<h1>Collection</h1>
+<div class="page-head">
+  <p class="kicker">Collector’s binder</p>
+  <h1>Collection</h1>
+  <p class="lede">Saved cards sit on a display mat. Open one to print, reframe the photo, or check the line.</p>
+</div>
 {% if people %}
-<form method="get" class="row" style="margin-bottom:1rem">
+<form method="get" class="filter-bar">
   <div><label for="who">Saved by</label>
   <select id="who" name="who" onchange="this.form.submit()"><option value="">Everyone</option>
     {% for p in people %}<option {% if p == who %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
@@ -11,20 +16,33 @@
 </form>
 {% endif %}
 {% if not cards %}
-<p>No cards saved yet. <a href="/">Build a card</a> and press “Save to collection”.</p>
+<div class="empty-state">
+  {{ emblem() }}
+  <h2>The binder is empty</h2>
+  <p>No cards saved yet. <a href="/">Build a card</a> and press “Save to collection”.</p>
+</div>
 {% else %}
-<div class="collection-grid">
-  {% for c in cards %}
-  <a class="collection-card" href="/collection/{{ c.id }}">
-    <div class="sd-scale">
-      {% set face = c.face %}
-      {% set card = c.card %}
-      {% set compact = false %}
-      {% include "card_face.html" %}
-    </div>
-    <span class="collection-meta">{{ c.name }} · {{ c.year }} {{ c.team }} · {{ c.kind|capitalize }} · {{ c.by }}</span>
-  </a>
-  {% endfor %}
+<div class="binder-mat">
+  <div class="collection-grid">
+    {% for c in cards %}
+    <a class="collection-card" href="/collection/{{ c.id }}">
+      <div class="card-slot">
+        <div class="sd-scale">
+          {% set face = c.face %}
+          {% set card = c.card %}
+          {% set compact = false %}
+          {% include "card_face.html" %}
+        </div>
+      </div>
+      <span class="collection-meta">
+        <strong>{{ c.name }}</strong>
+        <span class="pill">{{ c.year }} {{ c.team }}</span>
+        <span class="pill">{{ c.kind|capitalize }}</span>
+        <span class="quiet">{{ c.by }}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </div>
 </div>
 {% endif %}
 {% endblock %}

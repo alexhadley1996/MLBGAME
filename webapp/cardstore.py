@@ -41,8 +41,9 @@ def _ip(v):
     return int(whole or 0) + int(outs or 0) / 3
 
 
-def regulars(year, min_pa, min_ip, fetch=None):
-    """[(kind, mlbam, name)] for hitters with min_pa+ PA and pitchers with min_ip+ IP.
+def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
+    """[(kind, mlbam, name)]: hitters with min_pa+ PA, pitchers with min_ip+ IP,
+    and relievers (fewer starts than half their games) with min_relief_ip+ IP.
     Biggest workloads first, so the stars are ready soonest."""
     from showdown.sources.http import get
     fetch = fetch or (lambda url: get(url, max_age_days=1, as_json=True))
@@ -57,19 +58,26 @@ def regulars(year, min_pa, min_ip, fetch=None):
                 continue
             st = sp.get("stat", {})
             amount = st.get("plateAppearances", 0) if kind == "hitter" else _ip(st.get("inningsPitched"))
+            part = (float(amount or 0), int(st.get("gamesStarted") or 0),
+                    int(st.get("gamesPitched") or st.get("gamesPlayed") or 0))
             rec = per.setdefault(pid, {"name": sp["player"].get("fullName", ""), "total": [], "teams": []})
-            (rec["teams"] if "team" in sp else rec["total"]).append(float(amount or 0))
-        need = min_pa if kind == "hitter" else min_ip
+            (rec["teams"] if "team" in sp else rec["total"]).append(part)
         rows = []
         for pid, rec in per.items():
-            amount = max(rec["total"]) if rec["total"] else sum(rec["teams"])
-            if amount >= need:
+            parts = rec["total"][:1] or rec["teams"]
+            amount, gs, g = (sum(x[i] for x in parts) for i in range(3))
+            if kind == "hitter":
+                ok = amount >= min_pa
+            else:
+                reliever = g > 0 and gs < g / 2
+                ok = amount >= min_ip or (reliever and amount >= min_relief_ip)
+            if ok:
                 rows.append((amount, kind, pid, rec["name"]))
         out += [(k, pid, name) for _, k, pid, name in sorted(rows, reverse=True)]
     return out
 
 
-def start(year, build, exists, min_pa=300, min_ip=80):
+def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45):
     """Build every regular's default card in a background thread (skips ones
     already saved, so running it again picks up where it stopped)."""
     with _lock:
@@ -80,7 +88,7 @@ def start(year, build, exists, min_pa=300, min_ip=80):
 
     def run():
         try:
-            todo = regulars(year, min_pa, min_ip)
+            todo = regulars(year, min_pa, min_ip, min_relief_ip=min_relief_ip)
             STATE["total"] = len(todo)
             for kind, pid, name in todo:
                 STATE["current"] = f"{name} ({kind})"

@@ -1,5 +1,6 @@
+{% from "_icons.html" import icon %}
 <section class="photo-picker no-print" aria-labelledby="photo-picker-title">
-  <h2 id="photo-picker-title">Change photo</h2>
+  <h2 id="photo-picker-title">{{ icon('photo') }} Change photo</h2>
   <p class="quiet">Pick an action shot, paste a link, or upload a photo from this computer. The card face and print stay clean.</p>
   {% if photo_error %}<p class="error">{{ photo_error }}</p>{% endif %}
   {% if photo_ok %}<p class="ok">{{ photo_ok }}</p>{% endif %}

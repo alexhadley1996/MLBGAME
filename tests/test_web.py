@@ -83,15 +83,20 @@ def test_regulars_list():
         return {"stats": [{"splits": [
             {"player": {"id": 9, "fullName": "Ace"}, "stat": {"inningsPitched": "190.1"}, "team": {"id": 1}},
             {"player": {"id": 8, "fullName": "Mop"}, "stat": {"inningsPitched": "40.0"}, "team": {"id": 1}},
+            {"player": {"id": 7, "fullName": "Closer"}, "team": {"id": 1},
+             "stat": {"inningsPitched": "62.2", "gamesStarted": 0, "gamesPitched": 65}},
+            {"player": {"id": 6, "fullName": "Spot Starter"}, "team": {"id": 1},
+             "stat": {"inningsPitched": "60.0", "gamesStarted": 12, "gamesPitched": 14}},
         ]}]}
     got = cardstore.regulars(2026, 300, 80, fetch=fake)
-    assert got == [("hitter", 1, "Star"), ("hitter", 3, "Traded"), ("pitcher", 9, "Ace")]
+    assert got == [("hitter", 1, "Star"), ("hitter", 3, "Traded"), ("pitcher", 9, "Ace"),
+                   ("pitcher", 7, "Closer")]
 
 
 def test_prebuild_runs_in_background(monkeypatch):
     import time
     from webapp import cardstore, db
-    monkeypatch.setattr(cardstore, "regulars", lambda *a: [
+    monkeypatch.setattr(cardstore, "regulars", lambda *a, **k: [
         ("hitter", 683002, "Gunnar Henderson"), ("pitcher", 645261, "Sandy Alcantara"),
         ("hitter", 1, "Nobody")])
     db.clear_built()
@@ -231,3 +236,17 @@ def test_bad_photo_upload_is_rejected():
     assert "JPEG" in r.text or "photo" in r.text.lower()
 
 
+
+
+def test_season_page():
+    from webapp import db, cardstore
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    c.get("/card?mlbam=683002&year=2026&kind=hitter")
+    c.get("/card?mlbam=645261&year=2026&kind=pitcher")
+    page = c.get("/season?year=2026").text
+    assert "2026 cards" in page and "Gunnar Henderson" in page and "Sandy Alcantara" in page
+    assert page.index("Gunnar Henderson") < page.index("Sandy Alcantara")   # hitters first
+    only_p = c.get("/season?year=2026&show=pitcher").text
+    assert "Sandy Alcantara" in only_p and "Gunnar Henderson" not in only_p
+    assert "Gunnar Henderson" in c.get("/season?year=2026&pos=SS").text
+    assert "No ready-made cards for 1950" in c.get("/season?year=1950").text
