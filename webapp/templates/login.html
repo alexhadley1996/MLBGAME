@@ -1,10 +1,22 @@
 {% extends "base.html" %}
+{% from "_icons.html" import emblem %}
+{% block body_class %}auth-page{% endblock %}
 {% block main %}
-<h1>Log in</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-<form method="post" action="/login">
-  <p><label for="u">Username</label><input id="u" name="username" type="text" required autocomplete="username" autofocus></p>
-  <p><label for="p">Password</label><input id="p" name="password" type="password" required autocomplete="current-password"></p>
-  <button class="btn btn-primary">Log in</button>
-</form>
+<section class="ticket">
+  <div class="ticket-stub">
+    {{ emblem() }}
+    <span>Clubhouse pass</span>
+  </div>
+  <div class="ticket-body">
+    <p class="kicker">Admitted</p>
+    <h1>Log in</h1>
+    <p class="lede">Use the Diamond Dice account the site admin set up for you.</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <form method="post" action="/login">
+      <p><label for="u">Username</label><input id="u" name="username" type="text" required autocomplete="username" autofocus></p>
+      <p><label for="p">Password</label><input id="p" name="password" type="password" required autocomplete="current-password"></p>
+      <button class="btn btn-primary">Log in</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

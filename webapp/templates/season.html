@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% set active = 'season' %}
-{% block title %}{{ year }} cards · MLBGAME{% endblock %}
+{% block title %}{{ year }} cards · Diamond Dice{% endblock %}
 {% block main %}
-<h1>{{ year }} cards</h1>
-<form method="get" action="/season" class="row season-filters">
+<div class="page-head">
+  <p class="kicker">Season ledger</p>
+  <h1>{{ year }} cards</h1>
+</div>
+<form method="get" action="/season" class="filter-bar season-filters">
   <div><label for="s-year">Season</label>
   <select id="s-year" name="year" onchange="this.form.submit()">{% for y in years %}<option {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
   <div><label for="s-show">Show</label>
@@ -25,10 +28,12 @@
 </form>
 
 {% if not total %}
-<p>No ready-made cards for {{ year }} yet.{% if is_admin %} Build them from <a href="/admin">Accounts → Ready-made cards</a>.{% else %} Any card someone opens is added here.{% endif %}</p>
+<div class="empty-state">
+  <p>No ready-made cards for {{ year }} yet.{% if is_admin %} Build them from <a href="/admin">Accounts → Ready-made cards</a>.{% else %} Any card someone opens is added here.{% endif %}</p>
+</div>
 {% else %}
 <p class="quiet">{{ rows|length }} of {{ total }} cards. Tap a name to open the card.</p>
-<div class="table-scroll">
+<div class="table-wrap table-scroll">
 <table class="ledger season-list">
   <thead><tr><th>Player</th><th>Team</th><th>Pos</th><th>Rating</th><th>Traits</th><th>Salary</th></tr></thead>
   <tbody>{% for r in rows %}

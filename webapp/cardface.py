@@ -316,11 +316,16 @@ def card_face(card, mlbam=None):
     team = team_info(card.get("team"))
     name = (card.get("name") or "").upper()
     year, kind = card.get("year"), card.get("kind")
-    stamp, focus = None, "top"
+    stamp, focus = None, "auto"
+    framing = {"mode": "auto", "focus_x": 50.0, "focus_y": 18.0, "zoom": 1.0}
+    photo_style = ""
     if mlbam and year and kind:
         from . import db
+        from .photos import card_framing, css_photo_style
         row = db.get_card_photo(mlbam, year, kind) or {}
-        focus = "center" if (row.get("focus") or "top") == "center" else "top"
+        framing = card_framing(mlbam, year, kind, card.get("team"))
+        focus = framing.get("mode") or "auto"
+        photo_style = css_photo_style(framing)
         if row.get("updated") and hasattr(row["updated"], "timestamp"):
             stamp = str(int(row["updated"].timestamp()))
     photo, photo_fallback = photo_urls(mlbam, year, kind, stamp, card.get("team"))
@@ -333,7 +338,15 @@ def card_face(card, mlbam=None):
         "salary": card.get("salary") or "",
         "photo": photo,
         "photo_fallback": photo_fallback,
+        "photo_mlbam": mlbam or "",
+        "photo_year": year or "",
+        "photo_kind": kind or "",
+        "photo_team": (card.get("team") or ""),
         "photo_focus": focus,
+        "photo_focus_x": framing.get("focus_x", 50.0),
+        "photo_focus_y": framing.get("focus_y", 18.0),
+        "photo_zoom": framing.get("zoom", 1.0),
+        "photo_style": photo_style,
         "logo": logo_url(team),
         "team": team,
         "attrs": _attr_tokens(card),

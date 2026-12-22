@@ -112,8 +112,20 @@ def test_prebuild_runs_in_background(monkeypatch):
     st = cardstore.STATE
     assert (st["total"], st["built"], len(st["failed"])) == (3, 2, 1)
     assert st["photos"] + st["no_photo"] == 2          # a photo lookup for each built card
+    assert db.get_job("prebuild") is None               # finished: nothing to resume
     assert db.built_count(2026, cardstore.VERSION) == 2
     assert "2 built" in c.get("/admin").text
+    # a restart in the middle of a run picks it back up, skipping finished cards
+    db.set_job("prebuild", {"year": 2026})
+    from webapp import app as appmod
+    appmod.resume_prebuild()
+    for _ in range(100):
+        if not cardstore.STATE["running"]:
+            break
+        time.sleep(0.05)
+    assert (cardstore.STATE["skipped"], cardstore.STATE["built"]) == (2, 0)
+    assert db.get_job("prebuild") is None
+    assert "0 built, 2 already ready" in c.get("/admin").text
 
 
 def _jpeg_bytes():
@@ -183,6 +195,14 @@ def test_card_photos_persist_on_card_and_collection():
         "focus": "center", "next": "/card?mlbam=683002&year=2026&kind=hitter",
     }, follow_redirects=True)
     assert "sd-photo-center" in focus.text
+    auto = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "focus",
+        "focus": "auto", "next": "/card?mlbam=683002&year=2026&kind=hitter",
+    }, follow_redirects=True)
+    assert "sd-photo-auto" in auto.text
+    framed = c.get("/card/photo/framing?mlbam=683002&year=2026&kind=hitter&team=BAL")
+    assert framed.status_code == 200
+    assert framed.json()["mode"] in ("auto", "top", "center")
 
 
 def test_card_html_does_not_run_photo_lookup(monkeypatch):

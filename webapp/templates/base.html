@@ -1,29 +1,45 @@
+{% from "_icons.html" import emblem, icon %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}MLBGAME{% endblock %}</title>
+<title>{% block title %}Diamond Dice{% endblock %}</title>
+<link rel="icon" href="/static/diamond-mark.svg" type="image/svg+xml">
 {% block head %}{% endblock %}
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <header class="board">
   <div class="board-inner">
-    <a class="wordmark" href="/">MLBGAME</a>
+    <a class="wordmark" href="/">
+      {{ emblem() }}
+      <span class="wordmark-text">
+        <span class="wordmark-name">Diamond Dice</span>
+        <span class="wordmark-sub">Manual scoreboard cards</span>
+      </span>
+    </a>
     {% if user %}
     <nav aria-label="Main">
-      <a href="/" {% if active == 'build' %}aria-current="page"{% endif %}>Build a card</a>
-      <a href="/season" {% if active == 'season' %}aria-current="page"{% endif %}>Seasons</a>
-      <a href="/collection" {% if active == 'collection' %}aria-current="page"{% endif %}>Collection</a>
-      <a href="/uploads" {% if active == 'uploads' %}aria-current="page"{% endif %}>FanGraphs uploads</a>
-      {% if user.is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Accounts</a>{% endif %}
-      <form method="post" action="/logout"><button class="linkish">Log out {{ user.username }}</button></form>
+      <a href="/" {% if active == 'build' %}aria-current="page"{% endif %}>{{ icon('build') }} Build a card</a>
+      <a href="/season" {% if active == 'season' %}aria-current="page"{% endif %}>{{ icon('cards') }} Seasons</a>
+      <a href="/collection" {% if active == 'collection' %}aria-current="page"{% endif %}>{{ icon('cards') }} Collection</a>
+      <a href="/uploads" {% if active == 'uploads' %}aria-current="page"{% endif %}>{{ icon('upload') }} FanGraphs uploads</a>
+      {% if user.is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>{{ icon('accounts') }} Accounts</a>{% endif %}
+      <form method="post" action="/logout">
+        <button class="logout-btn">{{ icon('logout') }} Log out {{ user.username }}</button>
+      </form>
     </nav>
     {% endif %}
   </div>
 </header>
 <main>{% block main %}{% endblock %}</main>
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    {{ emblem() }}
+    <p>Diamond Dice: Fenway-green scoreboard, chalk stock, and hand-turned plates. Cards print from the face alone.</p>
+  </div>
+</footer>
 <script>
 function sdLooksGeneric(img) {
   try {
@@ -51,6 +67,78 @@ function sdPhotoFail(img) {
 function sdPhotoCheck(img) {
   if (sdLooksGeneric(img)) sdPhotoFail(img);
 }
+function sdApplyPhotoFrame(img, frame) {
+  if (!img || !frame) return;
+  const mode = frame.mode || img.dataset.focus || "auto";
+  img.dataset.focus = mode;
+  img.classList.remove("sd-photo-top", "sd-photo-center", "sd-photo-auto");
+  if (mode === "center") {
+    img.classList.add("sd-photo-center");
+    img.style.objectPosition = "center center";
+    img.style.transform = "none";
+    img.style.width = "";
+    img.style.height = "";
+    img.style.left = "";
+    img.style.top = "";
+    return;
+  }
+  if (mode === "top") {
+    img.classList.add("sd-photo-top");
+    img.style.objectPosition = "center top";
+    img.style.transform = "none";
+    img.style.width = "";
+    img.style.height = "";
+    img.style.left = "";
+    img.style.top = "";
+    return;
+  }
+  const x = frame.focus_x != null ? frame.focus_x : 50;
+  const y = frame.focus_y != null ? frame.focus_y : 34;
+  const z = frame.zoom != null ? frame.zoom : 1;
+  img.classList.add("sd-photo-auto");
+  img.style.setProperty("--photo-x", x + "%");
+  img.style.setProperty("--photo-y", y + "%");
+  img.style.setProperty("--photo-xn", String(x / 100));
+  img.style.setProperty("--photo-yn", String(y / 100));
+  img.style.setProperty("--photo-zoom", String(z));
+  img.style.objectPosition = x + "% " + y + "%";
+  img.style.transform = "none";
+}
+function sdPhotoReady(img) {
+  sdPhotoCheck(img);
+  if (!img || img.dataset.framed === "1") return;
+  const card = img.closest(".sd-card");
+  const mlbam = img.dataset.mlbam;
+  const year = img.dataset.year;
+  const kind = img.dataset.kind;
+  if (!mlbam || !year || !kind) return;
+  const params = new URLSearchParams({
+    mlbam: mlbam, year: year, kind: kind, team: img.dataset.team || "",
+  });
+  fetch("/card/photo/framing?" + params.toString(), {credentials: "same-origin"})
+    .then((r) => r.ok ? r.json() : Promise.reject())
+    .then((frame) => {
+      img.dataset.framed = "1";
+      sdApplyPhotoFrame(img, frame);
+    })
+    .catch(() => {});
+}
+(function () {
+  const toggle = document.querySelector(".face-toggle");
+  if (!toggle) return;
+  const front = document.getElementById("card-face-front");
+  const back = document.getElementById("card-face-back");
+  toggle.addEventListener("click", function (ev) {
+    const btn = ev.target.closest("[data-face]");
+    if (!btn) return;
+    const showBack = btn.dataset.face === "back";
+    front.hidden = showBack;
+    back.hidden = !showBack;
+    toggle.querySelectorAll("[data-face]").forEach(function (el) {
+      el.setAttribute("aria-pressed", el.dataset.face === btn.dataset.face ? "true" : "false");
+    });
+  });
+})();
 </script>
 </body>
 </html>

@@ -142,17 +142,33 @@ def _admin_page(request, message=None):
 C_PREBUILD_YEAR = 2026
 
 
+def start_prebuild(year):
+    reg = C.DEFAULT_REGRESSION
+    return cardstore.start(
+        year,
+        build=lambda kind, pid, y: build(kind, pid, y, reg),
+        exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None,
+        photo=lambda pid, y, team: bool(photos.lookup(pid, y, team, fetch=True).get("auto")),
+        remember=lambda data: db.set_job("prebuild", data))
+
+
+@app.on_event("startup")
+def resume_prebuild():
+    """A deploy or restart stops the builder; pick it up again where it left off."""
+    try:
+        job = db.get_job("prebuild")
+    except Exception:
+        job = None
+    if job and job.get("year") and not os.environ.get("NO_RESUME"):
+        start_prebuild(int(job["year"]))
+
+
 @app.post("/admin/prebuild")
 def prebuild(request: Request, year: int = Form(...)):
     need_login(request)
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can build ready-made cards.")
-    reg = C.DEFAULT_REGRESSION
-    started = cardstore.start(
-        year,
-        build=lambda kind, pid, y: build(kind, pid, y, reg),
-        exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None,
-        photo=lambda pid, y, team: bool(photos.lookup(pid, y, team, fetch=True).get("auto")))
+    started = start_prebuild(year)
     return RedirectResponse("/admin", status_code=303) if started else _admin_page(
         request, "The builder is already running.")
 
@@ -221,7 +237,10 @@ def home(request: Request, q: str = ""):
     if q:
         for r in players.search(q):
             results.append({**r, "seasons": assemble.seasons_for(r)})
-    return page(request, "home.html", q=q, results=results, recent=db.list_cards()[:8],
+    recent = db.list_cards()[:8]
+    for c in recent:
+        c["face"] = card_face(c["card"], c.get("mlbam"))
+    return page(request, "home.html", q=q, results=results, recent=recent,
                 regressions=REGRESSIONS)
 
 
@@ -424,9 +443,21 @@ def photo_candidates(request: Request, mlbam: int, year: int, kind: str = "hitte
     return JSONResponse({
         "candidates": found.get("candidates") or [],
         "auto_label": ((found.get("auto") or {}).get("label") or ""),
+        "auto": found.get("auto") or {},
+        "framing": photos.card_framing(mlbam, year, kind, team or None),
         "offline": photos.fixtures_mode(),
         "pending": False,
     })
+
+
+@app.get("/card/photo/framing")
+def photo_framing(request: Request, mlbam: int, year: int, kind: str = "hitter",
+                  team: str = ""):
+    """Cached framing for the card face. Does not start a network photo lookup."""
+    need_login(request)
+    if kind not in ("hitter", "pitcher"):
+        raise HTTPException(400, "Unknown card options.")
+    return JSONResponse(photos.card_framing(mlbam, year, kind, team or None))
 
 
 @app.get("/photo/{mlbam}/{year}/{kind}")
@@ -447,7 +478,8 @@ def card_photo(request: Request, mlbam: int, year: int, kind: str, team: str = "
 async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = Form(...),
                           kind: str = Form(...), action: str = Form(...),
                           next: str = Form(""), url: str = Form(""),
-                          focus: str = Form("top"), file: UploadFile | None = File(None)):
+                          focus: str = Form("auto"), team: str = Form(""),
+                          file: UploadFile | None = File(None)):
     need_login(request)
     if kind not in ("hitter", "pitcher"):
         raise HTTPException(400, "Unknown card options.")
@@ -455,14 +487,22 @@ async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = 
     try:
         if action == "url":
             clean = photos.validate_image_url(url)
-            db.save_card_photo(mlbam, year, kind, "url", url=clean)
+            cached = photos.lookup(mlbam, year, team or None, fetch=False)
+            # Prefer framing already computed for this candidate.
+            framing = photos.framing_for_url(clean, (cached or {}).get("candidates") or [])
+            db.save_card_photo(mlbam, year, kind, "url", url=clean, focus="auto",
+                               focus_x=framing["focus_x"], focus_y=framing["focus_y"],
+                               zoom=framing["zoom"])
             return _photo_redirect(nxt, ok="Photo link saved.")
         if action == "upload":
             if file is None:
                 raise ValueError("Choose a JPEG, PNG, or WebP photo.")
             raw = await file.read()
             data, mime = photos.process_upload(raw, file.content_type or "")
-            db.save_card_photo(mlbam, year, kind, "upload", mime=mime, data=data)
+            framing = photos.framing_for_bytes(data)
+            db.save_card_photo(mlbam, year, kind, "upload", mime=mime, data=data, focus="auto",
+                               focus_x=framing["focus_x"], focus_y=framing["focus_y"],
+                               zoom=framing["zoom"])
             return _photo_redirect(nxt, ok="Photo uploaded.")
         if action == "reset":
             db.reset_card_photo(mlbam, year, kind)

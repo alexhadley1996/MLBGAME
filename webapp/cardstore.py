@@ -79,10 +79,12 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
     return out
 
 
-def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=None):
+def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=None,
+          remember=None):
     """Build every regular's default card in a background thread (skips ones
     already saved, so running it again picks up where it stopped). With
-    photo(mlbam, year, team) -> bool, each card's automatic photo is found too."""
+    photo(mlbam, year, team) -> bool, each card's automatic photo is found too.
+    remember(data_or_None) records the job so a site restart can resume it."""
     with _lock:
         if STATE["running"]:
             return False
@@ -91,6 +93,12 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
                      finished=None)
 
     def run():
+        if remember:
+            try:
+                remember({"year": year})
+            except Exception:
+                pass
+        finished = False
         try:
             todo = regulars(year, min_pa, min_ip, min_relief_ip=min_relief_ip)
             STATE["total"] = len(todo)
@@ -114,10 +122,16 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
                         STATE["no_photo"] += 1
                     time.sleep(PHOTO_GAP_SECONDS)
                 STATE["done"] += 1
+            finished = True
         except Exception as e:
             STATE["failed"].append(f"couldn't get the list of regulars: {type(e).__name__}: {str(e)[:150]}")
         finally:
             STATE.update(running=False, current="", finished=time.time())
+            if remember and finished:
+                try:
+                    remember(None)               # done: nothing to resume
+                except Exception:
+                    pass
 
     threading.Thread(target=run, daemon=True).start()
     return True

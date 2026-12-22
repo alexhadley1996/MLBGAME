@@ -5,7 +5,7 @@ description = "Real-stat cards for a reimagined MLB Showdown"
 requires-python = ">=3.10"
 dependencies = ["requests", "curl_cffi", "beautifulsoup4", "fastapi", "uvicorn", "jinja2",
                 "python-multipart", "itsdangerous", "sqlalchemy>=2", "psycopg[binary]",
-                "pillow"]
+                "pillow", "opencv-python-headless>=4.8,<5", "numpy"]
 
 [project.optional-dependencies]
 dev = ["pytest", "httpx"]
