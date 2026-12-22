@@ -7,6 +7,7 @@ card is still built and the gap is listed in the card's notes.
 DATA_MODE=fixtures to build only from data/fixtures (no network).
 """
 import os
+from functools import lru_cache
 from . import config as C
 from . import fixtures, players, salaries
 from .models import (BattingLine, BattedBall, Spray, ParkFactors, League,
@@ -93,10 +94,10 @@ def league(year, store=None):
         mix = dict(DEFAULT_MIX)
         notes.append("league batted-ball mix estimated")
 
-    w = store.fg_constants(year)
+    w = store.fg_constants(year) or bundled_constants(year)
     if not w:
         w = approx_weights(line, runs)
-        notes.append("wOBA weights estimated (upload FanGraphs Guts constants to fix)")
+        notes.append("wOBA weights estimated (no FanGraphs constants for this season)")
     lg = League(year=year, line=line, batted_ball=BattedBall(**mix), woba_weights=w,
                 roe_rate=(br.get("roe") / line.PA) if br.get("roe") else None,
                 sb_pct=br.get("sb_pct") or (line.SB / (line.SB + line.CS) if line.SB + line.CS else None))
@@ -104,6 +105,25 @@ def league(year, store=None):
     out = (lg, build_baseline(lg), notes)
     _LEAGUES[year] = out
     return out
+
+
+CONSTANTS_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "fg_constants.csv")
+
+
+@lru_cache(maxsize=1)
+def _bundled():
+    import csv
+    try:
+        with open(CONSTANTS_PATH, encoding="utf-8") as f:
+            return {int(r["Season"]): {k: float(v) for k, v in r.items() if k != "Season" and v}
+                    for r in csv.DictReader(f)}
+    except FileNotFoundError:
+        return {}
+
+
+def bundled_constants(year):
+    """FanGraphs Guts wOBA/FIP constants shipped with the site (1871-2026)."""
+    return _bundled().get(int(year))
 
 
 def approx_weights(line, runs=None):

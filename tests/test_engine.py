@@ -232,3 +232,10 @@ def test_catcher_run_game_from_savant():
     # nothing known -> average
     assert RUN.run_game(None, None, 0.23, None, None, 1100) == 0
     assert RUN.framing(15.0, 1100, 0.03) > 0
+
+
+def test_bundled_constants():
+    from showdown.assemble import bundled_constants
+    w = bundled_constants(2014)
+    assert w["wOBAScale"] == 1.304 and w["cFIP"] == 3.132 and w["runCS"] == -0.377
+    assert bundled_constants(1871)["wHR"] == 1.584 and bundled_constants(1700) is None
