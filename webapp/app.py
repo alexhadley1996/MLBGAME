@@ -159,6 +159,9 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
         ("Savant OAA", lambda: savant.outs_above_average(year).get(mlbam)),
         ("Savant arm strength", lambda: savant.arm_strength(year).get(mlbam)),
         ("MLB fielding (positions)", lambda: mlb.fielding(mlbam, year)),
+        ("Savant catcher framing", lambda: savant.catcher_framing(year).get(mlbam)),
+        ("Savant catcher throwing", lambda: savant.catcher_throwing(year).get(mlbam)),
+        ("Savant catcher blocking", lambda: savant.catcher_blocking(year).get(mlbam)),
         (f"Baseball Reference (curl_cffi) — {bref_status}",
          lambda: _bref_diagnostic(ids, year, http_get, bref)),
     ]

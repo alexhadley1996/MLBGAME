@@ -213,6 +213,10 @@ GB_OUT_2ND_TO_3RD = 0.50
 HOLD_MIN, HOLD_MAX = -2, 2
 RUN_GAME_MIN, RUN_GAME_MAX = -3, 3
 RUN_GAME_REGRESS_ATTEMPTS = 40
+# Savant runs per RUN GAME point over a full season: one point is 5% on the
+# steal roll, about 3 runs of throwing for a regular catcher; blocking about 4.
+THROW_RUNS_PER_RUN_GAME = 3.0
+BLOCK_RUNS_PER_RUN_GAME = 4.0
 TURN_MIN, TURN_MAX = -2, 2
 DP_RUNS_PER_TURN = 1.2
 

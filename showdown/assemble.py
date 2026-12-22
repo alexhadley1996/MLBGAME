@@ -174,6 +174,14 @@ def hitter(mlbam, year, store=None):
             for o in (_try(notes, "Savant OAA", savant.outs_above_average, year) or {}).get(mlbam, []):
                 oaa[o["position"]] = o["oaa"]
         arm = (_try(notes, "Savant arm strength", savant.arm_strength, year) or {}).get(mlbam) if year >= 2020 else None
+        catch = {}
+        if any(f["position"] == "C" for f in rows):
+            if year >= 2015:
+                catch["framing"] = (_try(notes, "Savant framing", savant.catcher_framing, year) or {}).get(mlbam)
+            if year >= 2016:
+                catch["throwing"] = (_try(notes, "Savant catcher throwing", savant.catcher_throwing, year) or {}).get(mlbam)
+            if year >= 2018:
+                catch["blocking"] = (_try(notes, "Savant blocking", savant.catcher_blocking, year) or {}).get(mlbam)
         for f in rows:
             pos = f["position"]
             fielding.append(Fielding(
@@ -181,7 +189,11 @@ def hitter(mlbam, year, store=None):
                 runs=None if pos in oaa else f["runs"],
                 arm_mph=arm if pos in ("LF", "CF", "RF") else None,
                 arm_pos_avg_mph=87.0 if arm and pos in ("LF", "CF", "RF") else None,
-                sb_against=f["sb"] if pos == "C" else None, cs=f["cs"] if pos == "C" else None))
+                sb_against=f["sb"] if pos == "C" and f["sb"] + f["cs"] else None,
+                cs=f["cs"] if pos == "C" and f["sb"] + f["cs"] else None,
+                framing_runs=catch.get("framing") if pos == "C" else None,
+                throwing_runs=catch.get("throwing") if pos == "C" else None,
+                blocking_runs=catch.get("blocking") if pos == "C" else None))
     line.ROE = int(ex["roe"]) if ex.get("roe") is not None else None
     if fg.get("IFH") is not None:
         line.IFH = int(fg["IFH"])

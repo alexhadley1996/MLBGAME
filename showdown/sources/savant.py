@@ -84,3 +84,45 @@ def expected_stats(year, kind="batter"):
             out[int(r["player_id"])] = {"xBA": _num(r, "est_ba"), "xSLG": _num(r, "est_slg"),
                                         "xwOBA": _num(r, "est_woba")}
     return out
+
+
+def _catcher_rows(path, year):
+    return _rows(f"{BASE}/{path}?game_type=Regular&n=1&season_end={year}&season_start={year}"
+                 f"&split=no&team=&type=Cat&with_team_only=1&csv=true")
+
+
+def _pid(r):
+    v = r.get("player_id") or r.get("id") or r.get("catcher_id")
+    return int(float(v)) if v else None
+
+
+def catcher_framing(year):
+    """{mlb_id: framing runs} (2015+)."""
+    rows = _rows(f"https://baseballsavant.mlb.com/catcher_framing?year={year}&team=&min=1"
+                 f"&type=catcher&sort=4,1&csv=true")
+    out = {}
+    for r in rows:
+        pid, v = _pid(r), _num(r, "runs_extra_strikes", "rv_tot", "framing_runs")
+        if pid and v is not None:
+            out[pid] = v
+    return out
+
+
+def catcher_blocking(year):
+    """{mlb_id: blocking runs} (2018+)."""
+    out = {}
+    for r in _catcher_rows("catcher-blocking", year):
+        pid, v = _pid(r), _num(r, "catcher_blocking_runs", "blocking_runs")
+        if pid and v is not None:
+            out[pid] = v
+    return out
+
+
+def catcher_throwing(year):
+    """{mlb_id: throwing runs} (2016+), caught-stealing runs above average."""
+    out = {}
+    for r in _catcher_rows("catcher-throwing", year):
+        pid, v = _pid(r), _num(r, "catcher_stealing_runs", "cs_runs", "throwing_runs")
+        if pid and v is not None:
+            out[pid] = v
+    return out

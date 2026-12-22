@@ -40,8 +40,8 @@ then open http://localhost:8000 (the setup code is `test`).
        **FB** (Flyball) stretches it. Judged on home run rate allowed, or on
        fly-ball rate in True talent mode.
    * A re-roll reads the other chart as printed. Shrinks round down.
-3. **Star plays (★):** contested balls. Roll the hitter's **spray** (d20) to
-   find the fielder, then d20 + fielder **Range**: 11+ = out, otherwise a hit (GB★ and LD★ singles, FB★ doubles). A natural 1 is
+3. **Asterisk plays (*):** contested balls. Roll the hitter's **spray** (d20) to
+   find the fielder, then d20 + fielder **Range**: 11+ = out, otherwise a hit (GB* and LD* singles, FB* doubles). A natural 1 is
    the hit plus an error: the batter and every runner take an extra base.
    Against average defense: 50% hit, 50% out.
 4. **E** on a hitter's chart = reached on error (an out in his stats).
@@ -94,7 +94,7 @@ samples (value × 1300 / (innings + 500)). LF, CF and RF are rated separately.
 | On-Base | wRC+ (OPS+ if missing) | 100 wRC+ = 10; every 13 points = 1 step |
 | Control | FIP- (ERA- if missing) | 100 FIP- = 3; every 13 points = 1 step |
 | Chart | the player's real component stats | calibrated so the card reproduces his real line vs an average opponent |
-| Range | OAA (or DRS / Total Zone runs) | per full season, scaled by star chances at the position; −3 to +3 |
+| Range | OAA (or DRS / Total Zone runs) | per full season, scaled by asterisk chances at the position; −3 to +3 |
 | Steal / Running | SB success + sprint speed / XBT% + sprint speed | Steal −3 to +5; Running −3 to +3 |
 | Salary | that season's salary, 1995+ | `$6.5M` |
 
