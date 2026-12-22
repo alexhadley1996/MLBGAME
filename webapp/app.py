@@ -192,7 +192,10 @@ def home(request: Request, q: str = ""):
     if q:
         for r in players.search(q):
             results.append({**r, "seasons": assemble.seasons_for(r)})
-    return page(request, "home.html", q=q, results=results, recent=db.list_cards()[:8],
+    recent = db.list_cards()[:8]
+    for c in recent:
+        c["face"] = card_face(c["card"], c.get("mlbam"))
+    return page(request, "home.html", q=q, results=results, recent=recent,
                 regressions=REGRESSIONS)
 
 

@@ -1,17 +1,24 @@
 {% extends "base.html" %}
 {% set active = 'admin' %}
 {% block main %}
-<h1>Accounts</h1>
-<p><a href="/admin/diagnostics">Run data diagnostics</a> (checks every stats source live).</p>
-{% if message %}<p class="ok">{{ message }}</p>{% endif %}
-<table class="ledger" style="max-width:520px">
+<div class="page-head">
+  <p class="kicker">Clubhouse office</p>
+  <h1>Accounts</h1>
+  <p class="lede"><a href="/admin/diagnostics">Run data diagnostics</a> (checks every stats source live).</p>
+</div>
+{% if message %}<p class="ok banner-ok">{{ message }}</p>{% endif %}
+<div class="table-wrap">
+<table class="ledger">
   <thead><tr><th>Username</th><th>Role</th></tr></thead>
-  <tbody>{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ 'Admin' if u.is_admin else 'Player' }}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for u in users %}<tr><td>{{ u.username }}</td><td><span class="pill">{{ 'Admin' if u.is_admin else 'Player' }}</span></td></tr>{% endfor %}</tbody>
 </table>
-<h2>Add an account</h2>
-<form method="post" action="/admin/users" class="row">
-  <div><label for="nu">Username</label><input id="nu" name="username" type="text" required></div>
-  <div><label for="np">Password</label><input id="np" name="password" type="text" required minlength="8"></div>
-  <button class="btn btn-primary">Add account</button>
-</form>
+</div>
+<section class="sheet">
+  <h2>Add an account</h2>
+  <form method="post" action="/admin/users" class="row">
+    <div><label for="nu">Username</label><input id="nu" name="username" type="text" required></div>
+    <div><label for="np">Password</label><input id="np" name="password" type="text" required minlength="8"></div>
+    <button class="btn btn-primary">Add account</button>
+  </form>
+</section>
 {% endblock %}

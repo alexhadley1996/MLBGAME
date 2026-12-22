@@ -1,3 +1,4 @@
+{% from "_icons.html" import emblem, icon %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,22 +7,36 @@
 <title>{% block title %}MLBGAME{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <header class="board">
   <div class="board-inner">
-    <a class="wordmark" href="/">MLBGAME</a>
+    <a class="wordmark" href="/">
+      {{ emblem() }}
+      <span class="wordmark-text">
+        <span class="wordmark-name">MLBGAME</span>
+        <span class="wordmark-sub">Manual scoreboard cards</span>
+      </span>
+    </a>
     {% if user %}
     <nav aria-label="Main">
-      <a href="/" {% if active == 'build' %}aria-current="page"{% endif %}>Build a card</a>
-      <a href="/collection" {% if active == 'collection' %}aria-current="page"{% endif %}>Collection</a>
-      <a href="/uploads" {% if active == 'uploads' %}aria-current="page"{% endif %}>FanGraphs uploads</a>
-      {% if user.is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Accounts</a>{% endif %}
-      <form method="post" action="/logout"><button class="linkish">Log out {{ user.username }}</button></form>
+      <a href="/" {% if active == 'build' %}aria-current="page"{% endif %}>{{ icon('build') }} Build a card</a>
+      <a href="/collection" {% if active == 'collection' %}aria-current="page"{% endif %}>{{ icon('cards') }} Collection</a>
+      <a href="/uploads" {% if active == 'uploads' %}aria-current="page"{% endif %}>{{ icon('upload') }} FanGraphs uploads</a>
+      {% if user.is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>{{ icon('accounts') }} Accounts</a>{% endif %}
+      <form method="post" action="/logout">
+        <button class="logout-btn">{{ icon('logout') }} Log out {{ user.username }}</button>
+      </form>
     </nav>
     {% endif %}
   </div>
 </header>
 <main>{% block main %}{% endblock %}</main>
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    {{ emblem() }}
+    <p>Fenway-green scoreboard, chalk stock, and hand-turned plates. Cards print from the face alone.</p>
+  </div>
+</footer>
 <script>
 function sdLooksGeneric(img) {
   try {

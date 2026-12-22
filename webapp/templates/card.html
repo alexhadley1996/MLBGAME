@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% set active = 'collection' if saved else 'build' %}
 {% block title %}{{ card.name }} {{ card.year }} · MLBGAME{% endblock %}
 {% block main %}
 {% set hitter = card.kind == 'hitter' %}
-{% if saved and saved.just %}<p class="ok no-print">Saved to the collection.</p>{% endif %}
+{% if saved and saved.just %}<p class="ok banner-ok no-print">Saved to the collection.</p>{% endif %}
 {% if not saved %}
   <form method="get" action="/card" class="row switcher no-print">
     <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
@@ -20,50 +21,57 @@
 {% endif %}
 <div class="card-page">
   <div class="card-stage">
-    {% set compact = false %}
-    {% include "card_face.html" %}
+    <div class="card-showcase">
+      <p class="showcase-label no-print">{{ card.year }} {{ card.team }} · {{ 'Hitter' if hitter else 'Pitcher' }}</p>
+      {% set compact = false %}
+      {% include "card_face.html" %}
+    </div>
     {% include "photo_picker.html" %}
   </div>
 
   <section class="analysis">
-    <h2 style="margin-top:0">How this card plays</h2>
-    <p class="quiet">{{ 'On-Base' if hitter else 'Control' }} {{ face.rating }}
-      · {{ card.year }} {{ card.team }}.
-      Against an average {{ 'pitcher' if hitter else 'hitter' }} from {{ card.year }}.
-      “Target” is his real line after park adjustment{% if card.regression != 'as_happened' %} and the {{ dict(regressions)[card.regression]|lower }} setting{% endif %}.</p>
-    {% set v = card.validation %}
-    <table class="check">
-      <thead><tr><th>Stat</th><th>Target</th><th>Card</th><th>10,000 rolls</th></tr></thead>
-      <tbody>
-      {% for k in ['AVG', 'OBP', 'SLG', 'K%', 'BB%', 'HR/650'] %}
-        {% if k in v.real %}
-        <tr><td>{{ k }}</td>
-          {% for src in [v.real, v.exact, v.sim] %}<td>{{ ('%.1f' % src[k]) if k == 'HR/650' else ('%.1f%%' % (src[k] * 100)) if '%' in k else ('%.3f' % src[k]).lstrip('0') }}</td>{% endfor %}</tr>
-        {% endif %}
-      {% endfor %}
-      {% if v['wRC+'] %}<tr><td>wRC+</td><td>{{ '%.0f' % v['wRC+'].real }}</td><td>{{ '%.0f' % v['wRC+'].card }}</td><td></td></tr>{% endif %}
-      </tbody>
-    </table>
-    <p class="quiet">{{ '%.0f' % (v.two_roll_share * 100) }}% of plate appearances settle in two rolls.</p>
+    <div class="analysis-card">
+      <p class="kicker">Scoreboard readout</p>
+      <h2>How this card plays</h2>
+      <p class="quiet">{{ 'On-Base' if hitter else 'Control' }}
+        <span class="plate-sm">{{ face.rating }}</span>
+        · {{ card.year }} {{ card.team }}.
+        Against an average {{ 'pitcher' if hitter else 'hitter' }} from {{ card.year }}.
+        “Target” is his real line after park adjustment{% if card.regression != 'as_happened' %} and the {{ dict(regressions)[card.regression]|lower }} setting{% endif %}.</p>
+      {% set v = card.validation %}
+      <table class="check">
+        <thead><tr><th>Stat</th><th>Target</th><th>Card</th><th>10,000 rolls</th></tr></thead>
+        <tbody>
+        {% for k in ['AVG', 'OBP', 'SLG', 'K%', 'BB%', 'HR/650'] %}
+          {% if k in v.real %}
+          <tr><td>{{ k }}</td>
+            {% for src in [v.real, v.exact, v.sim] %}<td>{{ ('%.1f' % src[k]) if k == 'HR/650' else ('%.1f%%' % (src[k] * 100)) if '%' in k else ('%.3f' % src[k]).lstrip('0') }}</td>{% endfor %}</tr>
+          {% endif %}
+        {% endfor %}
+        {% if v['wRC+'] %}<tr><td>wRC+</td><td>{{ '%.0f' % v['wRC+'].real }}</td><td>{{ '%.0f' % v['wRC+'].card }}</td><td></td></tr>{% endif %}
+        </tbody>
+      </table>
+      <p class="quiet readout-note">{{ '%.0f' % (v.two_roll_share * 100) }}% of plate appearances settle in two rolls.</p>
 
-    {% if card.flags or card.league_notes %}
-    <h3>Notes</h3>
-    <ul class="notes">
-      {% for f in card.flags %}<li {% if 'impossible' in f or 'unavailable' in f %}class="warn"{% endif %}>{{ f|capitalize_first }}</li>{% endfor %}
-      {% for f in card.league_notes %}<li>League: {{ f }}</li>{% endfor %}
-    </ul>
-    {% endif %}
+      {% if card.flags or card.league_notes %}
+      <h3>Notes</h3>
+      <ul class="notes">
+        {% for f in card.flags %}<li {% if 'impossible' in f or 'unavailable' in f %}class="warn"{% endif %}>{{ f|capitalize_first }}</li>{% endfor %}
+        {% for f in card.league_notes %}<li>League: {{ f }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
 
-    <div class="panel no-print">
+    <div class="panel action-bar no-print">
       {% if not saved %}
       <form method="post" action="/collection">
         {% for k in ['mlbam', 'year', 'kind', 'regression'] %}<input type="hidden" name="{{ k }}" value="{{ opts[k] }}">{% endfor %}
-        <button class="btn btn-primary">Save to collection</button>
+        <button class="btn btn-primary">{{ icon('save') }} Save to collection</button>
       </form>
       {% else %}
       <p>Saved by {{ saved.by }}.</p>
       <div class="row">
-        <button class="btn" onclick="window.print()">Print card</button>
+        <button class="btn" onclick="window.print()">{{ icon('print') }} Print card</button>
         {% if saved.mine or user.is_admin %}
         <form method="post" action="/collection/{{ saved.id }}/delete" onsubmit="return confirm('Remove this card from the collection?')">
           <button class="btn btn-danger">Remove from collection</button></form>
