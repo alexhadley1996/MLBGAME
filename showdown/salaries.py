@@ -2,7 +2,7 @@
 
 data/salaries.csv is built from the Lahman database's Salaries table, linked to
 MLB IDs through the Chadwick register. Salaries after 2016 aren't in any free
-database yet; they'll come from uploads (or Baseball Reference when it allows it).
+database yet; they'll come from uploads (or Baseball Reference, which is on by default).
 """
 import csv
 from functools import lru_cache

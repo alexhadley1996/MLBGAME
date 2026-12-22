@@ -22,8 +22,18 @@ def _fresh_cache(tmp_path):
     http._last.clear()
 
 
-def test_bref_enabled_defaults_off(monkeypatch):
+def test_bref_enabled_defaults_on(monkeypatch):
     monkeypatch.delenv("BREF_ENABLED", raising=False)
+    importlib.reload(config)
+    try:
+        assert config.BREF_ENABLED is True
+    finally:
+        monkeypatch.delenv("BREF_ENABLED", raising=False)
+        importlib.reload(config)
+
+
+def test_bref_enabled_env_can_turn_off(monkeypatch):
+    monkeypatch.setenv("BREF_ENABLED", "0")
     importlib.reload(config)
     try:
         assert config.BREF_ENABLED is False
@@ -32,12 +42,31 @@ def test_bref_enabled_defaults_off(monkeypatch):
         importlib.reload(config)
 
 
-def test_bref_enabled_env_override(monkeypatch):
-    monkeypatch.setenv("BREF_ENABLED", "1")
+def test_fixtures_mode_skips_bref_even_when_enabled(monkeypatch):
+    """Offline fixture cards must not hit Baseball Reference, even with B-Ref on."""
+    monkeypatch.setenv("DATA_MODE", "fixtures")
+    monkeypatch.delenv("BREF_ENABLED", raising=False)
     importlib.reload(config)
+    from showdown import assemble
+    from showdown.sources import bref
+
+    def boom(*_a, **_k):
+        raise AssertionError("fixture mode must not call Baseball Reference")
+
+    monkeypatch.setattr(bref, "league_baserunning", boom)
+    monkeypatch.setattr(bref, "hitter_extras", boom)
+    monkeypatch.setattr(bref, "pitcher_extras", boom)
+    assemble._LEAGUES.clear()
     try:
         assert config.BREF_ENABLED is True
+        lg, _B, notes = assemble.league(2026)
+        hitter = assemble.hitter(683002, 2026)
+        pitcher = assemble.pitcher(645261, 2026)
+        assert lg.year == 2026 and notes == []
+        assert hitter.name == "Gunnar Henderson"
+        assert pitcher.name == "Sandy Alcantara"
     finally:
+        assemble._LEAGUES.clear()
         monkeypatch.delenv("BREF_ENABLED", raising=False)
         importlib.reload(config)
 
