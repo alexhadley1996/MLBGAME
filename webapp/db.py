@@ -46,6 +46,18 @@ fg_rows = Table("fg_rows", meta,
                 Column("created", DateTime(timezone=True)))
 
 
+built = Table("built_cards", meta,
+              Column("id", Integer, primary_key=True),
+              Column("key", String(80), unique=True, nullable=False),   # kind:mlbam:year:regression
+              Column("version", String(16), nullable=False),            # card-math version
+              Column("mlbam", Integer),
+              Column("year", Integer),
+              Column("kind", String(10)),
+              Column("regression", String(20)),
+              Column("card", Text),
+              Column("created", DateTime(timezone=True)))
+
+
 def init():
     if URL.startswith("sqlite"):
         os.makedirs("data", exist_ok=True)
@@ -152,3 +164,49 @@ def get_card(card_id):
 def delete_card(card_id):
     with engine.begin() as con:
         con.execute(delete(cards).where(cards.c.id == card_id))
+
+
+# ------------------------------------------------- ready-made card cache ---
+def built_key(kind, mlbam, year, regression):
+    return f"{kind}:{int(mlbam)}:{int(year)}:{regression}"
+
+
+def get_built(kind, mlbam, year, regression, version):
+    with engine.connect() as con:
+        r = con.execute(select(built.c.card).where(and_(
+            built.c.key == built_key(kind, mlbam, year, regression),
+            built.c.version == version))).first()
+    return r[0] if r else None
+
+
+def put_built(kind, mlbam, year, regression, version, card_json):
+    key = built_key(kind, mlbam, year, regression)
+    with engine.begin() as con:
+        con.execute(delete(built).where(built.c.key == key))
+        con.execute(insert(built).values(key=key, version=version, mlbam=int(mlbam), year=int(year),
+                                         kind=kind, regression=regression, card=card_json,
+                                         created=now()))
+
+
+def built_kinds(mlbam, year, regression, version):
+    with engine.connect() as con:
+        rows = con.execute(select(built.c.kind).where(and_(
+            built.c.mlbam == int(mlbam), built.c.year == int(year),
+            built.c.regression == regression, built.c.version == version))).all()
+    return sorted(r[0] for r in rows)
+
+
+def built_count(year, version):
+    from sqlalchemy import func
+    with engine.connect() as con:
+        return con.execute(select(func.count()).select_from(built).where(and_(
+            built.c.year == int(year), built.c.version == version))).scalar() or 0
+
+
+def clear_built(version=None):
+    """Drop saved cards: all of them, or only those from other card-math versions."""
+    with engine.begin() as con:
+        q = delete(built)
+        if version is not None:
+            q = q.where(built.c.version != version)
+        con.execute(q)

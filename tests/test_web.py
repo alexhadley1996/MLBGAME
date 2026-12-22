@@ -30,6 +30,13 @@ def test_flow():
     auto = c.get("/card?mlbam=645261&year=2026").text
     assert "CONTROL" in auto.upper() and 'id="sw-year"' in auto and 'value="pitcher" selected' in auto
     assert 'value="hitter" selected' in c.get("/card?mlbam=683002&year=2026").text
+    # built cards are saved and reused; a card-math change retires them
+    from webapp import db, cardstore
+    assert db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION)
+    assert db.built_kinds(645261, 2026, "small_sample", cardstore.VERSION) == ["pitcher"]
+    assert db.get_built("hitter", 683002, 2026, "small_sample", "other") is None
+    admin = c.get("/admin").text
+    assert "Ready-made cards" in admin and "Build regulars for this season" in admin
     assert "No card" in c.get("/card?mlbam=683002&year=1990&kind=hitter").text
     r = c.post("/collection", data={"mlbam": 683002, "year": 2026, "kind": "hitter",
                                     "regression": "small_sample"}, follow_redirects=False)
@@ -54,3 +61,44 @@ def test_search_forgives_typos():
     assert players.search("henderson")[0]["first"]
 
 
+
+
+def test_regulars_list():
+    from webapp import cardstore
+    def fake(url):
+        if "group=hitting" in url:
+            return {"stats": [{"splits": [
+                {"player": {"id": 1, "fullName": "Star"}, "stat": {"plateAppearances": 650}, "team": {"id": 1}},
+                {"player": {"id": 2, "fullName": "Bench"}, "stat": {"plateAppearances": 120}, "team": {"id": 1}},
+                # traded: two team rows add up past 300
+                {"player": {"id": 3, "fullName": "Traded"}, "stat": {"plateAppearances": 200}, "team": {"id": 1}},
+                {"player": {"id": 3, "fullName": "Traded"}, "stat": {"plateAppearances": 150}, "team": {"id": 2}},
+            ]}]}
+        return {"stats": [{"splits": [
+            {"player": {"id": 9, "fullName": "Ace"}, "stat": {"inningsPitched": "190.1"}, "team": {"id": 1}},
+            {"player": {"id": 8, "fullName": "Mop"}, "stat": {"inningsPitched": "40.0"}, "team": {"id": 1}},
+        ]}]}
+    got = cardstore.regulars(2026, 300, 80, fetch=fake)
+    assert got == [("hitter", 1, "Star"), ("hitter", 3, "Traded"), ("pitcher", 9, "Ace")]
+
+
+def test_prebuild_runs_in_background(monkeypatch):
+    import time
+    from webapp import cardstore, db
+    monkeypatch.setattr(cardstore, "regulars", lambda *a: [
+        ("hitter", 683002, "Gunnar Henderson"), ("pitcher", 645261, "Sandy Alcantara"),
+        ("hitter", 1, "Nobody")])
+    db.clear_built()
+    assert c.post("/admin/prebuild", data={"year": 2026}).status_code == 403   # not the admin
+    c.post("/logout")
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    r = c.post("/admin/prebuild", data={"year": 2026}, follow_redirects=False)
+    assert r.status_code == 303
+    for _ in range(100):
+        if not cardstore.STATE["running"]:
+            break
+        time.sleep(0.05)
+    st = cardstore.STATE
+    assert (st["total"], st["built"], len(st["failed"])) == (3, 2, 1)
+    assert db.built_count(2026, cardstore.VERSION) == 2
+    assert "2 built" in c.get("/admin").text
