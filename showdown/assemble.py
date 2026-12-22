@@ -33,6 +33,26 @@ def fixtures_mode():
     return os.environ.get("DATA_MODE", "").lower() == "fixtures"
 
 
+def guess_kind(mlbam, year):
+    """'pitcher' if he faced more batters than he batted that season, else 'hitter'."""
+    if fixtures_mode():
+        _, _, ps = fixtures.load(year)
+        for p in ps:
+            r = players.search(p.name)
+            if r and r[0]["mlbam"] == str(mlbam):
+                return "pitcher"
+        return "hitter"
+    from .sources import mlb_statsapi as mlb
+    def total(group, key):
+        try:
+            sp = mlb.season_splits(mlbam, year, group)
+        except Exception:
+            return 0
+        rows = [x for x in sp if "team" not in x] or sp
+        return int(rows[0]["stat"].get(key, 0) or 0) if rows else 0
+    return "pitcher" if total("pitching", "battersFaced") > total("hitting", "plateAppearances") else "hitter"
+
+
 def _try(notes, label, fn, *a):
     try:
         return fn(*a)

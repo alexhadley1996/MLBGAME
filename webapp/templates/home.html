@@ -8,7 +8,7 @@
   <button class="btn btn-primary">Search</button></div>
 </form>
 
-{% if q and not results %}<p>No MLB player matches “{{ q }}”. Try just a last name.</p>{% endif %}
+{% if q and not results %}<p>No MLB player matches “{{ q }}”. Try just a last name, or fewer letters.</p>{% endif %}
 {% if results %}
 <ul class="results">
   {% for r in results %}
@@ -17,7 +17,7 @@
     <form method="get" action="/card">
       <input type="hidden" name="mlbam" value="{{ r.mlbam }}">
       <select name="year" aria-label="Season for {{ r.full }}">{% for y in r.seasons %}<option>{{ y }}</option>{% endfor %}</select>
-      <select name="kind" aria-label="Card type for {{ r.full }}"><option value="hitter">Hitter</option><option value="pitcher">Pitcher</option></select>
+      <select name="kind" aria-label="Card type for {{ r.full }}"><option value="auto">Hitter or pitcher (auto)</option><option value="hitter">Hitter</option><option value="pitcher">Pitcher</option></select>
       <select name="regression" aria-label="Stats for {{ r.full }}">{% for v, l in regressions %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
       <button class="btn btn-primary">Build card</button>
     </form>
