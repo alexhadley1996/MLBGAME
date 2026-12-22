@@ -126,7 +126,7 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can run diagnostics.")
     import traceback
-    from showdown.sources import mlb_statsapi as mlb, savant, bref
+    from showdown.sources import mlb_statsapi as mlb, savant
     ids = players.by_mlbam(mlbam) or {}
     checks = [
         ("MLB season stats", lambda: mlb.season_splits(mlbam, year, "hitting")),
@@ -136,7 +136,7 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
         ("Savant expected stats", lambda: savant.expected_stats(year, "batter").get(mlbam)),
         ("Savant OAA", lambda: savant.outs_above_average(year).get(mlbam)),
         ("Savant arm strength", lambda: savant.arm_strength(year).get(mlbam)),
-        ("Baseball Reference", lambda: bref.hitter_extras(ids.get("bbref"), year)),
+        ("MLB fielding (positions)", lambda: mlb.fielding(mlbam, year)),
     ]
     results = []
     for name, fn in checks:

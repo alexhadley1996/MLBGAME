@@ -79,3 +79,38 @@ def league_totals(year):
         for k in keys:
             tot[k] += int(s["stat"].get(k, 0))
     return batting_line(tot)
+
+
+def _innings(v):
+    """'1234.1' (outs as tenths) -> 1234.333."""
+    s = str(v or "0")
+    whole, _, outs = s.partition(".")
+    return int(whole or 0) + (int(outs or 0) / 3)
+
+
+def fielding(person_id, year):
+    """[{position, innings, sb, cs}] for one season, one row per position.
+
+    Replaces Baseball Reference for positions played. Fielding runs come from
+    Savant (OAA, 2016+); catchers' steals against come from here.
+    """
+    splits = season_splits(person_id, year, "fielding")
+    by_pos = {}
+    for s in splits:
+        st = s.get("stat", {})
+        pos = ((st.get("position") or s.get("position") or {}).get("abbreviation") or "").upper()
+        if not pos or pos in ("P", "DH", "PH", "PR", "OF", "TWP"):
+            continue
+        row = by_pos.setdefault(pos, {"position": pos, "innings": 0.0, "sb": 0, "cs": 0,
+                                      "total": [], "teams": []})
+        part = {"innings": _innings(st.get("innings")),
+                "sb": int(st.get("stolenBases") or 0), "cs": int(st.get("caughtStealing") or 0)}
+        # a traded player can get per-team rows and a combined row (no "team" key)
+        (row["teams"] if "team" in s else row["total"]).append(part)
+    out = []
+    for pos, row in by_pos.items():
+        parts = row["total"] or row["teams"]
+        out.append({"position": pos, "runs": None,
+                    "innings": round(sum(p["innings"] for p in parts), 1),
+                    "sb": sum(p["sb"] for p in parts), "cs": sum(p["cs"] for p in parts)})
+    return sorted(out, key=lambda r: -r["innings"])

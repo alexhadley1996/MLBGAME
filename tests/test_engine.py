@@ -206,3 +206,20 @@ def test_close_call_only_settles_toss_ups():
     err2 = lambda c: 1.0                               # every option equally accurate
     c, note = settle(chart, err2, stat, {"SLG": 0.40}, ["xSLG"])
     assert c["B"] == 49 and "xSLG" in note
+
+
+def test_mlb_fielding_parsing(monkeypatch):
+    from showdown.sources import mlb_statsapi as mlb
+    def split(pos, inn, team=True, **kw):
+        s = {"stat": dict(position={"abbreviation": pos}, innings=inn, **kw)}
+        if team:
+            s["team"] = {"id": 1}
+        return s
+    fake = [split("SS", "1100.2"), split("3B", "150.1"), split("DH", "0.0"),
+            split("C", "300.0", team=True, stolenBases=20, caughtStealing=6),
+            split("C", "200.0", team=True, stolenBases=10, caughtStealing=4)]
+    monkeypatch.setattr(mlb, "season_splits", lambda *a: fake)
+    rows = {r["position"]: r for r in mlb.fielding(1, 2026)}
+    assert set(rows) == {"SS", "3B", "C"}
+    assert rows["SS"]["innings"] == 1100.7 and rows["3B"]["innings"] == 150.3
+    assert rows["C"]["innings"] == 500 and (rows["C"]["sb"], rows["C"]["cs"]) == (30, 10)

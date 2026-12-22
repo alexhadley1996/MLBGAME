@@ -61,7 +61,7 @@ def league(year, store=None):
     notes = []
     line = mlb.league_totals(year)
     runs = _try(notes, "league runs", mlb.league_runs, year)
-    br = _try(notes, "B-Ref league baserunning", bref.league_baserunning, year) or {}
+    br = (_try(notes, "B-Ref league baserunning", bref.league_baserunning, year) or {}) if C.BREF_ENABLED else {}
 
     mix = None
     if year >= 2015:
@@ -165,9 +165,10 @@ def hitter(mlbam, year, store=None):
         spray = Spray(fg["pull"], fg["center"], fg["oppo"])
 
     ex = {}
-    if ids.get("bbref"):
+    if C.BREF_ENABLED and ids.get("bbref"):
         ex = _try(notes, "Baseball Reference", bref.hitter_extras, ids["bbref"], year) or {}
-        rows = _try(notes, "B-Ref fielding", bref.fielding, ids["bbref"], year) or []
+    rows = _try(notes, "MLB fielding", mlb.fielding, mlbam, year) or []
+    if rows:
         oaa = {}
         if year >= 2016:
             for o in (_try(notes, "Savant OAA", savant.outs_above_average, year) or {}).get(mlbam, []):
@@ -186,8 +187,6 @@ def hitter(mlbam, year, store=None):
         line.IFH = int(fg["IFH"])
 
     wrc = fg.get("wrc_plus")
-    if wrc is None and not ex.get("ops_plus"):
-        notes.append("no wRC+ or OPS+: On-Base estimated from OBP")
     return HitterSeason(
         name=info["name"], year=year, team=abbr, bats=info["bats"], line=line,
         batted_ball=BattedBall(**mix), spray=spray, wrc_plus=wrc, ops_plus=ex.get("ops_plus"),
@@ -229,7 +228,7 @@ def pitcher(mlbam, year, store=None):
         if not batted_ball_from_fg(fg):
             notes.append("batted-ball mix estimated from league average")
 
-    ex = _try(notes, "Baseball Reference", bref.pitcher_extras, ids["bbref"], year) if ids.get("bbref") else None
+    ex = _try(notes, "Baseball Reference", bref.pitcher_extras, ids["bbref"], year) if C.BREF_ENABLED and ids.get("bbref") else None
     ex = ex or {}
     era_minus = fg.get("era_minus")
     if era_minus is None and ex.get("era_plus"):
@@ -247,7 +246,7 @@ def pitcher(mlbam, year, store=None):
 
 
 def _salary(mlbam, year, extras, notes):
-    """Lahman database first (1995-2016), then Baseball Reference if it answered."""
+    """Lahman database first (1995-2016), then Baseball Reference if it is on."""
     s = salaries.salary(mlbam, year)
     if s is None:
         s = extras.get("salary")
