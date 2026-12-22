@@ -14,9 +14,10 @@ from collections import OrderedDict
 from . import config as C
 from . import ratings as R
 from .adjust import per_pa, park_neutral, mix_park_neutral, era_convert, card_targets, take_out_from
-from .chart import HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots, apply_mods, OUTS
+from .chart import HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots, apply_mods, OUTS, add_full_count
 from .matchup import p_hitter, expected, stats, rates_to_dist, simulate
 from .regress import regress
+from . import running as RUN
 
 W = {"AVG": 1, "OBP": 3, "SLG": 2, "K%": 1, "BB%": 1, "HR/650": 4 / 650 ** 2,
      "wOBA": 3, "ROE%": 1}
@@ -184,20 +185,31 @@ def build_hitter_card(s, baseline, mode="as_played", ref=None, regression=None):
         approach=approach, power=power, mods=mods, chart=chart,
         salary=R.salary_text(s.salary, s.year), flags=flags,
     )
-    spd, spd_src = R.speed(s.sprint_speed, s.line)
-    card["speed"], card["speed_source"] = spd, spd_src
-    card["jump"] = R.jump(s.line, lg.sb_pct)
+    lgl = lg.line
+    lg_att = (lgl.SB + lgl.CS) / max(1, lgl.singles + lgl.BB + lgl.HBP)
+    lg_sb = lg.sb_pct if lg.sb_pct is not None else 0.75
+    st, green, _, st_src = RUN.steal(s.line, s.sprint_speed, lg_sb, lg_att)
+    rn, rn_src = RUN.running(s.xbt_pct, getattr(lg, "baserunning", {}).get("XBT"),
+                             s.sprint_speed, s.line)
+    card["steal"], card["green_light"], card["running"] = st, green, rn
+    card["running_source"] = rn_src
     sp = s.spray or _league_spray()
     card["spray"] = _d20(R.spray_zones(sp.pull, sp.center, sp.oppo))
     chances = R.star_chances(B)
     card["defense"] = []
-    for f in s.fielding:
-        if f.innings < 150:
-            continue
-        rng, rsrc = R.range_rating(f, chances)
-        arm, asrc = R.arm_rating(f)
-        card["defense"].append(dict(pos=f.position, range=rng, arm=arm,
-                                    range_source=rsrc, arm_source=asrc))
+    fc_share = (1 - p_hitter(C.BASE_ONBASE, C.BASE_CONTROL)) * B.pitcher_chart.get("3-2", 0) / 100
+    for f in R.eligible_positions(s.fielding):
+        d = {"pos": f.position, "innings": f.innings}
+        if f.position == "C":
+            d["framing"] = RUN.framing(f.framing_runs, f.innings, fc_share)
+            d["run_game"] = RUN.run_game(f.sb_against, f.cs, 1 - lg_sb, f.blocking_runs)
+        else:
+            d["range"], d["range_source"] = R.range_rating(f, chances)
+            if f.position in ("LF", "CF", "RF"):
+                d["arm"] = RUN.of_arm(f.arm_mph, f.arm_pos_avg_mph, f.arm_runs, f.innings)
+            if f.position in ("2B", "SS"):
+                d["turn"] = RUN.turn(f.dp_runs, f.innings)
+        card["defense"].append(d)
     card["validation"] = validate(card, B, real)
     if wrc is not None and B.weights:
         card["validation"]["wRC+"] = _wrc_check(wrc, card["validation"], B.weights)
@@ -264,7 +276,7 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None)
         got = stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, None, mods), B.weights)
         return _err(got, want)
 
-    chart = polish(chart, err)
+    chart = add_full_count(polish(chart, err), C.FULL_COUNT_SHARE_OF_BB)
     real.pop("ROE%", None)
     card = OrderedDict(
         kind="pitcher", name=s.name, year=s.year, team=s.team, throws=s.throws,
@@ -272,6 +284,8 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None)
         control=ctrl, natural_control=natural, control_source=src,
         command=command, gbfb=gbfb, mods=mods, chart=chart,
         ip=R.innings_rating(s.G, s.GS, s.IP),
+        hold=RUN.hold(s.sb_against, s.cs_against,
+                      B.league.sb_pct if B.league.sb_pct is not None else 0.75, s.pickoffs),
         salary=R.salary_text(s.salary, s.year), flags=flags,
     )
     card["validation"] = validate(card, B, real)

@@ -58,6 +58,16 @@ def jump(line, lg_sb_pct):
 
 
 # ----------------------------------------------------------- defense ---
+def season_value(total, innings):
+    """A defensive total scaled to a full season and pulled toward 0 for small samples."""
+    return total * C.FULL_SEASON_INNINGS / (innings + C.DEFENSE_REGRESS_INNINGS)
+
+
+def eligible_positions(fielding):
+    total = sum(f.innings for f in fielding) or 1
+    return [f for f in fielding
+            if f.innings >= C.POSITION_MIN_INNINGS or f.innings / total >= C.POSITION_MIN_SHARE]
+
 def team_count(year):
     for last, n in ((1960, 16), (1961, 18), (1968, 20), (1976, 24), (1992, 26), (1997, 28)):
         if year <= last:
@@ -101,7 +111,7 @@ def range_rating(fielding, chances):
         outs, src = fielding.runs / C.RUNS_PER_OUT, "runs"
     else:
         return 0, "no data"
-    per_season = outs * C.FULL_SEASON_INNINGS / fielding.innings
+    per_season = season_value(outs, fielding.innings)
     per_point = chances[fielding.position] / C.ADVANTAGE_DIE  # one d20 face = 5% of chances
     return clamp(round(per_season / per_point), C.RANGE_MIN, C.RANGE_MAX), src
 

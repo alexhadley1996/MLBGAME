@@ -75,6 +75,13 @@ class Fielding:
     runs: Optional[float] = None    # DRS / Total Zone / dWAR runs when no OAA
     arm_mph: Optional[float] = None
     arm_pos_avg_mph: Optional[float] = None
+    arm_runs: Optional[float] = None        # outfield arm runs (FanGraphs ARM / DRS)
+    dp_runs: Optional[float] = None         # double-play runs (FanGraphs DPR), 2B / SS
+    # catchers
+    framing_runs: Optional[float] = None
+    sb_against: Optional[int] = None
+    cs: Optional[int] = None
+    blocking_runs: Optional[float] = None
 
 
 @dataclass
@@ -90,6 +97,7 @@ class HitterSeason:
     ops_plus: Optional[float] = None
     park: ParkFactors = field(default_factory=ParkFactors)
     sprint_speed: Optional[float] = None
+    xbt_pct: Optional[float] = None          # extra bases taken (B-Ref)
     fielding: list = field(default_factory=list)
     salary: Optional[float] = None   # dollars
     notes: list = field(default_factory=list)
@@ -111,5 +119,6 @@ class PitcherSeason:
     IP: float = 0.0
     sb_against: Optional[int] = None
     cs_against: Optional[int] = None
+    pickoffs: Optional[int] = None
     salary: Optional[float] = None
     notes: list = field(default_factory=list)

@@ -14,6 +14,7 @@ def load(year):
                     batted_ball=BattedBall(**lg["batted_ball"]),
                     woba_weights=lg["woba_weights"], roe_rate=lg.get("roe_rate"),
                     sb_pct=lg.get("sb_pct"))
+    league.baserunning = lg.get("baserunning", {})
     parks = {k: ParkFactors(**v) for k, v in d.get("parks", {}).items()}
     hitters = []
     for h in d.get("hitters", []):
@@ -23,6 +24,7 @@ def load(year):
             spray=Spray(**h["spray"]) if h.get("spray") else None,
             wrc_plus=h.get("wrc_plus"), ops_plus=h.get("ops_plus"),
             park=parks.get(h["team"], ParkFactors()), sprint_speed=h.get("sprint_speed"),
+            xbt_pct=h.get("xbt_pct"),
             fielding=[Fielding(**f) for f in h.get("fielding", [])],
             salary=h.get("salary"), notes=list(h.get("notes", []))))
     pitchers = []

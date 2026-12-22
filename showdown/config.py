@@ -102,7 +102,7 @@ HIT_SPLIT = {
 }
 
 # Used only when a season has no reached-on-error data.
-DEFAULT_ROE_RATE = 0.009
+DEFAULT_ROE_RATE = 0.0057   # 2026: 1,048 ROE in 183,849 PA
 
 # ----------------------------------------------------------- spray ---
 # Five zones from the hitter's pull / center / opposite-field split.
@@ -124,6 +124,12 @@ RHB_SHARE = 0.58             # league share of PAs by right-handed batters
 
 # ---------------------------------------------------------- ratings ---
 RANGE_MIN, RANGE_MAX = -3, 3
+# A position is listed if he played 200+ innings there or 20%+ of his defensive
+# innings. Ratings are pulled toward average by innings:
+# per-season value = runs_or_outs * FULL_SEASON_INNINGS / (innings + DEFENSE_REGRESS_INNINGS)
+POSITION_MIN_INNINGS = 200
+POSITION_MIN_SHARE = 0.20
+DEFENSE_REGRESS_INNINGS = 500
 RUNS_PER_OUT = 0.80          # to convert DRS / Total Zone / dWAR runs into outs
 FULL_SEASON_INNINGS = 1300
 ARM_MPH_PER_STEP = 2.5       # Savant arm strength above position average
@@ -136,3 +142,60 @@ JUMP_MIN, JUMP_MAX = -2, 2
 JUMP_MIN_ATTEMPTS = 5
 
 SALARY_FIRST_YEAR = 1995
+
+# ------------------------------------------------------- full count ---
+# Every pitcher chart gets "3-2" slots taken equally from SO and BB, so with an
+# average catcher (FRAMING 0) nothing changes. d20 + FRAMING: 11+ = SO, else BB.
+FRAMING_TARGET = 11
+FULL_COUNT_SHARE_OF_BB = 0.40     # slots taken from each of SO and BB, as a share of BB slots
+RUNS_PER_BB_TO_K = 0.58           # approx. run swing when a walk becomes a strikeout
+CATCHER_FULL_SEASON_PA = 4700
+FRAMING_MIN, FRAMING_MAX = -4, 4
+
+# ------------------------------------------------------ baserunning ---
+# Steals: d20 + runner STEAL - catcher RUN GAME - pitcher HOLD >= STEAL_TARGET.
+# Natural 1 = caught. Only GREEN LIGHT runners may steal third.
+STEAL_TARGET = 6
+STEAL_MIN, STEAL_MAX = -3, 5
+STEAL_REGRESS_ATTEMPTS = 15        # success rate is trusted more the more he ran
+STEAL_PER_SPRINT_FT = 0.03         # expected success per ft/sec of sprint speed vs 27
+GREEN_LIGHT_ATTEMPT_RATIO = 2.0    # attempts per time on first vs league, to earn GREEN LIGHT
+
+# Extra bases and tag-ups: d20 + runner RUNNING + situation - outfielder ARM >= target.
+# Natural 1 on the runner's roll = out. A natural 20 = the throw gets away (error): safe, and everyone moves up.
+RUNNING_MIN, RUNNING_MAX = -3, 3
+RUNNING_XBT_PER_POINT = 0.06       # XBT% above league per RUNNING point
+RUNNING_SPRINT_PER_POINT = 0.75    # ft/sec per RUNNING point
+TWO_OUT_BONUS = 3                  # runners go on contact
+# Simulator's third-base coach: minimum odds to send a runner, by outs.
+SEND_BY_OUTS = {0: 0.75, 1: 0.65, 2: 0.50}
+# Targets per play (calibrated by scripts/calibrate_baserunning.py).
+TARGETS = {
+    "1st_to_3rd_on_1B": 8,
+    "2nd_to_home_on_1B": 6,
+    "1st_to_home_on_2B": 10,
+    "3rd_tag_shallow": 4,
+    "2nd_tag_deep": 6,
+    "double_play": 14,
+}
+# Where the ball went changes the odds (outfielder zone: LF / CF / RF).
+ZONE_MOD = {
+    "1st_to_3rd_on_1B": {"LF": -4, "CF": -1, "RF": 2},
+    "2nd_to_home_on_1B": {"LF": -3, "CF": 0, "RF": -1},
+    "1st_to_home_on_2B": {"LF": -2, "CF": 2, "RF": 0},
+}
+# Optional "ball gets away": a natural 20 on the pitcher's advantage roll with
+# runners on -> d20 + catcher RUN GAME; at or below the target, every runner
+# moves up a base (wild pitches, passed balls, balks rolled into one).
+BALL_GETS_AWAY = False
+BALL_GETS_AWAY_TARGET = 10
+
+# Productive outs (no throw; the chance a runner moves up on a ground-ball out)
+GB_OUT_SCORES_FROM_3RD = 0.50
+GB_OUT_2ND_TO_3RD = 0.50
+# Ratings scales
+HOLD_MIN, HOLD_MAX = -2, 2
+RUN_GAME_MIN, RUN_GAME_MAX = -3, 3
+RUN_GAME_REGRESS_ATTEMPTS = 40
+TURN_MIN, TURN_MAX = -2, 2
+DP_RUNS_PER_TURN = 1.2

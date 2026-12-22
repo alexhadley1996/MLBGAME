@@ -28,6 +28,47 @@ website, card images and online play come in later phases.
    find the fielder, then d20 + fielder **Range**: natural 1 = error,
    otherwise 11+ = out. Against average defense: 45% hit, 5% error, 50% out.
 4. **E** on a hitter's chart = reached on error (an out in his stats).
+5. **3-2** on a pitcher's chart = full count: d20 + catcher **FRAMING**,
+   11+ = strikeout, otherwise a walk. These slots come equally out of his SO
+   and BB, so with an average catcher his stats don't change.
+
+## On the bases
+
+Every play is one d20 plus ratings; a natural 1 on the runner's roll is an
+out, a natural 20 means the throw gets away (safe, everyone moves up).
+
+| Play | Roll | Average odds |
+|---|---|---|
+| Steal 2nd | d20 + STEAL − catcher RUN GAME − pitcher HOLD ≥ 6 | 75% |
+| Steal 3rd | same, GREEN LIGHT runners only | 75% |
+| 1st to 3rd on a single | d20 + RUNNING + field − OF ARM ≥ 8 (LF −4, CF −1, RF +2) | |
+| 2nd to home on a single | d20 + RUNNING + field − OF ARM ≥ 6 (LF −3, RF −1) | |
+| 1st to home on a double | d20 + RUNNING + field − OF ARM ≥ 10 (LF −2, CF +2) | |
+| Tag from 3rd, medium fly | ≥ 4; deep flies score automatically | |
+| Double play (grounder, runner on 1st) | d20 + middle-infield TURN − batter RUNNING ≥ 14 | |
+
+Two outs: +3 for the runner (running on contact). The spray roll tells you
+which outfielder's ARM the runner is testing.
+
+**Calibration (2026, all-average teams):** steal success 76% (real 77%),
+first-to-third on singles 32% (32%), second-to-home on singles 60% (61%),
+first-to-home on doubles 40% (38%), double plays 1.6% of PA (1.7%).
+Runs come out about 4.1 per game vs 4.48 real: the game leaves out wild
+pitches, passed balls, balks and errors that let runners take extra bases, and
+real lineups are stacked with their best hitters at the top. An optional
+"ball gets away" rule (natural 20 on the pitcher's advantage roll, checked
+against the catcher's RUN GAME) adds about 0.1 runs; it is off by default.
+
+**Ratings:** STEAL from steal success (regressed toward what his speed predicts;
+the more he ran, the more his own rate counts), GREEN LIGHT for runners who
+attempted at twice the league rate, RUNNING from extra-bases-taken % and sprint
+speed, HOLD from steals against, RUN GAME from caught-stealing rate plus
+blocking, FRAMING from framing runs, TURN from double-play runs, outfield ARM
+from arm runs or arm strength.
+
+**Positions:** a position is listed with 200+ innings or 20%+ of his
+defensive innings; every defensive rating is pulled toward average for small
+samples (value × 1300 / (innings + 500)). LF, CF and RF are rated separately.
 
 ## What the card numbers mean
 
@@ -37,7 +78,7 @@ website, card images and online play come in later phases.
 | Control | FIP- (ERA- if missing) | 100 FIP- = 3; every 13 points = 1 step |
 | Chart | the player's real component stats | calibrated so the card reproduces his real line vs an average opponent |
 | Range | OAA (or DRS / Total Zone runs) | per full season, scaled by star chances at the position; −3 to +3 |
-| Speed / Jump | sprint speed (or SB + triples), SB% | Speed 1–25; Jump −2 to +2 |
+| Steal / Running | SB success + sprint speed / XBT% + sprint speed | Steal −3 to +5; Running −3 to +3 |
 | Salary | that season's salary, 1995+ | `$6.5M` |
 
 On-Base and Control follow overall quality. The engine only moves them one
@@ -68,6 +109,7 @@ All tunable numbers live in `showdown/config.py`.
 pip install -e ".[dev]"
 python scripts/build_test_cards.py     # Gunnar Henderson, Steven Kwan, Sandy Alcantara (2026)
 python scripts/level_shift_report.py   # how often the ±1 rule is needed
+python scripts/calibrate_baserunning.py # simulated league vs real 2026 rates
 pytest                                 # tests
 ```
 
@@ -92,6 +134,5 @@ run to confirm column names.
   at Control 0. Clipped cards are flagged.
 * **Pitcher HR rounding:** one slot on a pitcher's chart is worth about 4 HR
   per season.
-* Not built yet: baserunning rules (steals, extra bases, double plays,
-  tag-ups) and their simulation, catcher and pitcher-hold ratings, ballpark
+* Not built yet: process-stat tie-breaks for close calls, pickoffs, ballpark
   cards, the neutral-era reference league.

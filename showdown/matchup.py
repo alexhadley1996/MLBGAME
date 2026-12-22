@@ -23,9 +23,15 @@ def star_probs(def_range=0):
     return hit / 20, err / 20, out / 20
 
 
-def resolve(chart, def_range=0):
+def framing_k_share(framing=0):
+    """Share of 3-2 results that become strikeouts with this catcher."""
+    return sum(1 for f in range(1, 21) if f + framing >= C.FRAMING_TARGET) / 20
+
+
+def resolve(chart, def_range=0, framing=0):
     """Outcome distribution from one chart's counts."""
     hit_p, err_p, out_p = star_probs(def_range)
+    k_share = framing_k_share(framing)
     res = Counter()
     for k, n in chart.items():
         p = n / 100.0
@@ -37,6 +43,9 @@ def resolve(chart, def_range=0):
             res["OUT"] += p * out_p
         elif k == "E":
             res["ROE"] += p
+        elif k == "3-2":
+            res["SO"] += p * k_share
+            res["BB"] += p * (1 - k_share)
         elif k in OUTS:
             res["OUT"] += p
         else:
@@ -117,6 +126,9 @@ def simulate(hit_chart, pit_chart, onbase, control, hit_mods=None, pit_mods=None
             k = read(other, rng.randint(1, 100))
         else:
             k = read(read_chart, r)
+        if k == "3-2":
+            used += 1
+            k = "SO" if rng.randint(1, 20) >= C.FRAMING_TARGET else "BB"
         if k in STARS:
             used += 1
             f = rng.randint(1, 20)

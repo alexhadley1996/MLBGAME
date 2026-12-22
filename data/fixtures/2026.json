@@ -8,8 +8,12 @@
     "woba_weights": {"wOBA": 0.316, "wOBAScale": 1.238, "wBB": 0.698, "wHBP": 0.729,
                      "w1B": 0.890, "w2B": 1.261, "w3B": 1.596, "wHR": 2.049, "R/PA": 0.118,
                      "cFIP": 3.100},
-    "roe_rate": null,
-    "sb_pct": 0.7697
+    "roe_rate": 0.0057,
+    "sb_pct": 0.7697,
+    "_baserunning_targets": "per team-season (B-Ref Team Baserunning/Misc, 2026)",
+    "baserunning": {"R_per_G": 4.48, "SBO": 2238, "SB2": 96, "CS2": 29, "SB3": 13, "CS3": 3,
+                    "1stS": 286, "1stS3": 91, "2ndS": 169, "2ndSH": 103, "1stD": 79, "1stDH": 30,
+                    "GDP": 105, "PA": 6128, "XBT": 0.42}
   },
   "parks": {
     "BAL": {"single": 102, "double": 96, "triple": 98, "HR": 100, "SO": 98, "BB": 97, "GB": 100, "FB": 100, "LD": 101},
@@ -22,14 +26,14 @@
               "HBP": 10, "SF": 2, "SH": 0, "SB": 10, "CS": 5},
      "batted_ball": {"GB": 0.441, "LD": 0.232, "FB": 0.260, "PU": 0.066},
      "spray": {"pull": 0.426, "center": 0.354, "oppo": 0.220},
-     "wrc_plus": 101, "sprint_speed": 28.2,
+     "wrc_plus": 101, "sprint_speed": 28.2, "xbt_pct": 0.592,
      "fielding": [{"position": "SS", "innings": 1311.1, "oaa": 1}]},
     {"name": "Steven Kwan", "year": 2026, "team": "CLE", "bats": "L",
      "line": {"PA": 637, "H": 152, "D": 21, "T": 3, "HR": 3, "BB": 85, "SO": 62,
               "HBP": 4, "SF": 3, "SH": 5, "SB": 10, "CS": 3},
      "batted_ball": {"GB": 0.419, "LD": 0.309, "FB": 0.223, "PU": 0.049},
      "spray": {"pull": 0.270, "center": 0.398, "oppo": 0.332},
-     "wrc_plus": 114, "sprint_speed": 27.6,
+     "wrc_plus": 114, "sprint_speed": 27.6, "xbt_pct": 0.426,
      "fielding": [{"position": "LF", "innings": 626.2, "oaa": 3, "arm_mph": 87.6, "arm_pos_avg_mph": 87.6},
                   {"position": "CF", "innings": 637.0, "oaa": 3, "arm_mph": 87.6, "arm_pos_avg_mph": 87.6}],
      "notes": ["OAA +6 split evenly between LF and CF by innings (no split available)"]}

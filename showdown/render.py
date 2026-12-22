@@ -38,7 +38,7 @@ def card_text(card):
     else:
         head = f"{card['name'].upper()} · {card['year']} {card['team']} · Throws {card['throws']}"
         sub = (f"CONTROL {card['control']} · COMMAND: {card['command']}"
-               f" · {card['gbfb'].upper()} · IP {card['ip']}")
+               f" · {card['gbfb'].upper()} · IP {card['ip']} · HOLD {card['hold']:+d}")
     if card.get("salary"):
         head = f"{head}{'':4}{card['salary']}"
     lines = [head, sub, ""]
@@ -52,10 +52,14 @@ def card_text(card):
         sp = " · ".join(f"{a}{'' if a == b else '-' + str(b)} {z}" for z, a, b in card["spray"])
         lines += ["", f"SPRAY (d20): {sp}"]
         if card["defense"]:
-            d = " · ".join(f"{x['pos']} Range {x['range']:+d} Arm {x['arm']:+d}"
-                           for x in card["defense"])
-            lines.append(f"DEFENSE: {d}")
-        lines.append(f"RUNNING: Speed {card['speed']} · Jump {card['jump']:+d}")
+            parts = []
+            for x in card["defense"]:
+                bits = [f"{k.replace('_', ' ').title()} {x[k]:+d}" for k in
+                        ("range", "arm", "turn", "framing", "run_game") if k in x]
+                parts.append(f"{x['pos']} " + " ".join(bits))
+            lines.append("DEFENSE: " + " · ".join(parts))
+        gl = " · GREEN LIGHT" if card["green_light"] else ""
+        lines.append(f"BASES: Steal {card['steal']:+d} · Running {card['running']:+d}{gl}")
     return "\n".join(lines).replace("+0", "0")
 
 

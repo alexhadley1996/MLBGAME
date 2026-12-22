@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from collections import OrderedDict
 from . import config as C
 from .adjust import per_pa, card_targets
-from .chart import OUTS, STARS, HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots
+from .chart import OUTS, STARS, HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots, add_full_count
 from .matchup import p_hitter
 
 
@@ -48,7 +48,7 @@ def build_baseline(league):
     return Baseline(
         year=league.year, league_rates=lr, league_targets=L,
         pitcher_rates=p, hitter_rates=h,
-        pitcher_chart=round_to_slots(p, PITCHER_LAYOUT),
+        pitcher_chart=add_full_count(round_to_slots(p, PITCHER_LAYOUT), C.FULL_COUNT_SHARE_OF_BB),
         hitter_chart=round_to_slots(h, HITTER_LAYOUT),
         weights=league.woba_weights, league=league,
     )

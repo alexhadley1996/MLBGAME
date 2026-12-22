@@ -12,12 +12,27 @@ HITS = ["1B", "2B", "3B", "HR"]
 # then HR (so a home-run stretch turns deep flies into homers).
 HITTER_LAYOUT = (["BB"] + FRONT_OUTS + ["E", "SO", "HBP"] + STARS
                  + ["1B", "2B", "3B", "FB out (deep)", "HR"])
-PITCHER_LAYOUT = (["SO"] + FRONT_OUTS + ["BB", "HBP"] + STARS
+PITCHER_LAYOUT = (["SO"] + FRONT_OUTS + ["BB", "3-2", "HBP"] + STARS
                   + ["1B", "2B", "3B", "FB out (deep)", "HR"])
+
+FULL_COUNT = "3-2"   # pitcher charts: d20 + catcher FRAMING, 11+ = SO, else BB
 
 # Which ranges an opponent's tiers act on, and where the range sits on the card.
 FRONT_KEYS = ("SO", "BB")     # first on the card; the top of the range is cut
 BACK_KEYS = ("HR",)           # last on the card; the bottom of the range is cut
+
+
+def add_full_count(chart, share):
+    """Carve equal slots from SO and BB into a 3-2 range (pitcher charts)."""
+    c = OrderedDict(chart)
+    if "3-2" not in c or c.get("BB", 0) < 1:
+        return c
+    n = max(1, round(share * c["BB"]))
+    n = min(n, c["BB"], c["SO"])
+    c["SO"] -= n
+    c["BB"] -= n
+    c["3-2"] += 2 * n
+    return c
 
 
 def round_to_slots(rates, layout, slots=100):

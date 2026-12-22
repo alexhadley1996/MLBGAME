@@ -1,0 +1,345 @@
+"""Inning-by-inning simulator: plate appearances plus every baserunning rule.
+
+Used to calibrate the baserunning targets so league-average players reproduce
+real league rates, and later to sim games and seasons.
+"""
+import random
+from dataclasses import dataclass, field
+from collections import Counter
+from . import config as C
+from .chart import STARS, apply_mods
+
+AIR = {"R": C.FIELDER_RHB["AIR"], "L": C.FIELDER_LHB["AIR"]}
+GB = {"R": C.FIELDER_RHB["GB"], "L": C.FIELDER_LHB["GB"]}
+
+
+@dataclass
+class Batter:
+    name: str
+    chart: dict
+    onbase: int
+    mods: dict = field(default_factory=dict)     # tiers acting on the pitcher's chart
+    bats: str = "R"
+    spray: list = None                          # [(zone, lo, hi)] d20
+    steal: int = 0
+    running: int = 0
+    green_light: bool = False
+    attempt_rate: float = None                  # steal attempts per opportunity (sim policy)
+
+
+@dataclass
+class Pitcher:
+    name: str
+    chart: dict
+    control: int
+    mods: dict = field(default_factory=dict)     # tiers acting on the hitter's chart
+    hold: int = 0
+
+
+@dataclass
+class Defense:
+    range: dict = field(default_factory=dict)    # pos -> Range
+    arm: dict = field(default_factory=dict)      # OF pos -> ARM
+    turn: dict = field(default_factory=dict)     # 2B/SS -> TURN
+    framing: int = 0
+    run_game: int = 0
+
+    def r(self, pos):
+        return self.range.get(pos, 0)
+
+
+DEFAULT_SPRAY = [("Pull line", 1, 3), ("Pull side", 4, 8), ("Middle", 9, 15),
+                 ("Oppo side", 16, 18), ("Oppo line", 19, 20)]
+
+
+def _read(chart, r):
+    lo = 1
+    for k, n in chart.items():
+        if r < lo + n:
+            return k
+        lo += n
+
+
+def _zone(b, rng):
+    roll = rng.randint(1, 20)
+    for i, (_, lo, hi) in enumerate(b.spray or DEFAULT_SPRAY):
+        if lo <= roll <= hi:
+            return i
+    return 2
+
+
+def _air_fielder(b, z, d):
+    f = AIR["L" if b.bats == "L" else "R"][z]
+    if isinstance(f, tuple):                      # gap: the better Range makes the play
+        return max(f, key=d.r)
+    return f
+
+
+def _success(mod, target):
+    """P(d20 + mod >= target), natural 1 always fails."""
+    return sum(1 for f in range(2, 21) if f + mod >= target) / 20
+
+
+def _check(rng, mod, target):
+    f = rng.randint(1, 20)
+    if f == 1:
+        return "out"
+    if f == 20:
+        return "error"            # the throw gets away
+    return "safe" if f + mod >= target else "out"
+
+
+class Sim:
+    def __init__(self, lineup, pitcher, defense, seed=1, policy=None):
+        self.lineup, self.p, self.d = lineup, pitcher, defense
+        self.rng = random.Random(seed)
+        self.st = Counter()
+        self.lg_attempt = (policy or {}).get("attempt_rate", 0.06)
+        self.steal3_rate = (policy or {}).get("steal3_rate", 0.10)
+        self.ix = 0
+
+    # ---------------------------------------------------------------- PA ---
+    def pa(self, b, bases=None):
+        rng, p, d = self.rng, self.p, self.d
+        adv = rng.randint(1, 20)
+        self.got_away = False
+        if (C.BALL_GETS_AWAY and adv == 20 and bases and any(bases)
+                and rng.randint(1, 20) + d.run_game <= C.BALL_GETS_AWAY_TARGET):
+            self.got_away = True
+        hitter_side = adv + p.control <= b.onbase
+        if hitter_side:
+            chart, other, mods = b.chart, p.chart, p.mods
+        else:
+            chart, other, mods = p.chart, b.chart, b.mods
+        _, _, cut, read = apply_mods(chart, mods)
+        r = rng.randint(1, 100)
+        k = _read(other, rng.randint(1, 100)) if r in cut else _read(read, r)
+        ev = {"type": k}
+        if k == "3-2":
+            ev["type"] = "SO" if rng.randint(1, 20) + d.framing >= C.FRAMING_TARGET else "BB"
+        elif k in STARS:
+            z = _zone(b, rng)
+            pos = GB["L" if b.bats == "L" else "R"][z] if k == "GB*" else _air_fielder(b, z, d)
+            f = rng.randint(1, 20)
+            if f == 1:
+                ev = {"type": "E"}
+            elif f + d.r(pos) >= C.STAR_OUT_TARGET:
+                ev = {"type": {"GB*": "GB out", "LD*": "LD out", "FB*": "FB out (deep)"}[k]}
+            else:
+                ev = {"type": C.STAR_HIT_TYPE[k], "zone": z}
+        return ev
+
+    # ------------------------------------------------------------ steals ---
+    def try_steals(self, bases, outs):
+        rng, d, p = self.rng, self.d, self.p
+        r1, r2, r3 = bases
+        if r1 and not r2:
+            rate = r1.attempt_rate if r1.attempt_rate is not None else self.lg_attempt
+            if rng.random() < rate:
+                f = rng.randint(1, 20)
+                safe = f != 1 and f + r1.steal - d.run_game - p.hold >= C.STEAL_TARGET
+                self.st["SB2" if safe else "CS2"] += 1
+                if safe:
+                    return [None, r1, r3], outs
+                return [None, None, r3], outs + 1
+        if r2 and not r3 and r2.green_light:
+            rate = (r2.attempt_rate or self.lg_attempt) * self.steal3_rate
+            if rng.random() < rate:
+                f = rng.randint(1, 20)
+                safe = f != 1 and f + r2.steal - d.run_game - p.hold >= C.STEAL_TARGET
+                self.st["SB3" if safe else "CS3"] += 1
+                if safe:
+                    return [r1, None, r2], outs
+                return [r1, None, None], outs + 1
+        return bases, outs
+
+    # -------------------------------------------------------- extra base ---
+    def send(self, runner, play, zone_name, outs, arm):
+        mod = runner.running + C.ZONE_MOD.get(play, {}).get(zone_name, 0) - arm
+        if outs == 2:
+            mod += C.TWO_OUT_BONUS
+        p = _success(mod, C.TARGETS[play])
+        go = p >= C.SEND_BY_OUTS[outs]
+        return go, mod
+
+    def half_inning(self):
+        rng, d = self.rng, self.d
+        bases, outs, runs = [None, None, None], 0, 0
+        while outs < 3:
+            bases, outs = self.try_steals(bases, outs)
+            if outs >= 3:
+                break
+            b = self.lineup[self.ix % len(self.lineup)]
+            self.ix += 1
+            ev = self.pa(b, bases)
+            if self.got_away:
+                self.st["GOT_AWAY"] += 1
+                runs += 1 if bases[2] else 0
+                bases = [None, bases[0], bases[1]]
+            t = ev["type"]
+            self.st["PA"] += 1
+            r1, r2, r3 = bases
+            if t in ("BB", "HBP", "E"):
+                if t == "E":
+                    self.st["ROE"] += 1
+                    runs += 1 if r3 else 0
+                    bases = [b, r1, r2]
+                else:
+                    if r1 and r2 and r3:
+                        runs += 1
+                    nb3 = r3 if not (r1 and r2) else r2
+                    nb2 = r2 if not r1 else r1
+                    bases = [b, nb2, nb3 if (r1 and r2) else r3]
+            elif t == "SO":
+                outs += 1
+            elif t == "HR":
+                runs += 1 + sum(1 for x in bases if x)
+                bases = [None, None, None]
+            elif t == "3B":
+                runs += sum(1 for x in bases if x)
+                bases = [None, None, b]
+            elif t == "2B":
+                runs += (1 if r2 else 0) + (1 if r3 else 0)
+                new3 = None
+                if r1:
+                    self.st["1stD"] += 1
+                    z = ev.get("zone", _zone(b, rng))
+                    of = _air_fielder(b, z, d)
+                    go, mod = self.send(r1, "1st_to_home_on_2B", of, outs, d.arm.get(of, 0))
+                    if go:
+                        res = _check(rng, mod, C.TARGETS["1st_to_home_on_2B"])
+                        if res == "out":
+                            outs += 1
+                        else:
+                            runs += 1
+                            self.st["1stDH"] += 1
+                    else:
+                        new3 = r1
+                bases = [None, b, new3]
+            elif t == "1B":
+                z = ev.get("zone", _zone(b, rng))
+                of = _air_fielder(b, z, d)
+                arm = d.arm.get(of, 0)
+                runs += 1 if r3 else 0
+                new3 = None
+                if r2:
+                    self.st["2ndS"] += 1
+                    go, mod = self.send(r2, "2nd_to_home_on_1B", of, outs, arm)
+                    if go:
+                        res = _check(rng, mod, C.TARGETS["2nd_to_home_on_1B"])
+                        if res == "out":
+                            outs += 1
+                        else:
+                            runs += 1
+                            self.st["2ndSH"] += 1
+                    else:
+                        new3 = r2
+                new2 = None
+                if r1:
+                    self.st["1stS"] += 1
+                    if new3 is None and outs < 3:
+                        go, mod = self.send(r1, "1st_to_3rd_on_1B", of, outs, arm)
+                        if go:
+                            res = _check(rng, mod, C.TARGETS["1st_to_3rd_on_1B"])
+                            if res == "out":
+                                outs += 1
+                            else:
+                                new3 = r1
+                                self.st["1stS3"] += 1
+                        else:
+                            new2 = r1
+                    else:
+                        new2 = r1
+                bases = [b, new2, new3]
+            elif t == "FB out (deep)":
+                outs += 1
+                if outs < 3:
+                    if r3:
+                        runs += 1
+                        self.st["SF"] += 1
+                        r3 = None
+                    if r2 and not r3:
+                        z = _zone(b, rng)
+                        of = _air_fielder(b, z, d)
+                        go, mod = self.send(r2, "2nd_tag_deep", of, outs - 1, d.arm.get(of, 0))
+                        if go:
+                            res = _check(rng, mod, C.TARGETS["2nd_tag_deep"])
+                            if res == "out":
+                                outs += 1
+                                r2 = None
+                            else:
+                                r3, r2 = r2, None
+                bases = [r1, r2, r3]
+            elif t == "FB out (shallow)":
+                outs += 1
+                if outs < 3 and r3:
+                    z = _zone(b, rng)
+                    of = _air_fielder(b, z, d)
+                    go, mod = self.send(r3, "3rd_tag_shallow", of, outs - 1, d.arm.get(of, 0))
+                    if go:
+                        res = _check(rng, mod, C.TARGETS["3rd_tag_shallow"])
+                        if res == "out":
+                            outs += 1
+                        else:
+                            runs += 1
+                            self.st["SF"] += 1
+                        r3 = None
+                bases = [r1, r2, r3]
+            elif t == "GB out":
+                if r1 and outs < 2:
+                    turn = (d.turn.get("2B", 0) + d.turn.get("SS", 0)) / 2
+                    f = rng.randint(1, 20)
+                    dp = f != 1 and f + turn - b.running >= C.TARGETS["double_play"]
+                    if dp:
+                        self.st["GDP"] += 1
+                        outs += 2
+                        if outs < 3 and r3:
+                            runs += 1
+                        bases = [None, None, r2 if outs < 3 else None] if outs < 3 else [None] * 3
+                        if outs < 3 and r2:
+                            bases = [None, None, r2]
+                    else:
+                        outs += 1
+                        if outs < 3 and r3:
+                            runs += 1
+                        if rng.random() < 0.5:           # forceout at second
+                            bases = [b, None, r2]
+                        else:                            # out at first, runners move up
+                            bases = [None, r1, r2]
+                else:
+                    outs += 1
+                    if outs < 3:
+                        if r3 and rng.random() < C.GB_OUT_SCORES_FROM_3RD:
+                            runs += 1
+                            r3 = None
+                        if r2 and not r3 and rng.random() < C.GB_OUT_2ND_TO_3RD:
+                            r3, r2 = r2, None
+                    bases = [r1, r2, r3]
+            else:                                         # LD out, PU out
+                outs += 1
+        self.st["R"] += runs
+        self.st["innings"] += 1
+        return runs
+
+    def run(self, innings):
+        for _ in range(innings):
+            self.half_inning()
+        return self.st
+
+
+def report(st, team_pa=None):
+    g = st["innings"] / 9
+    pa = st["PA"]
+    out = {
+        "R/G": st["R"] / g,
+        "SB%2": st["SB2"] / max(1, st["SB2"] + st["CS2"]),
+        "SB%3": st["SB3"] / max(1, st["SB3"] + st["CS3"]),
+        "1st->3rd on 1B": st["1stS3"] / max(1, st["1stS"]),
+        "2nd->home on 1B": st["2ndSH"] / max(1, st["2ndS"]),
+        "1st->home on 2B": st["1stDH"] / max(1, st["1stD"]),
+        "GDP/PA": st["GDP"] / pa,
+        "ROE/PA": st["ROE"] / pa,
+        "SF/PA": st["SF"] / pa,
+        "PA/G": pa / g,
+    }
+    return out

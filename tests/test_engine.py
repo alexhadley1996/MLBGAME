@@ -140,3 +140,43 @@ def test_fangraphs_csv():
     assert rec["wrc_plus"] == 101 and abs(rec["GB"] - 0.441) < 1e-9
     bb = batted_ball_from_fg(rec)
     assert abs(bb["PU"] - 0.384 * 0.106) < 1e-9
+
+
+def test_full_count_slots_keep_stats(cards):
+    _, cs = cards
+    sandy = cs["Sandy Alcantara"]
+    assert sandy["chart"]["3-2"] >= 2 and sandy["chart"]["3-2"] % 2 == 0
+
+
+def test_framing_and_steal_odds():
+    from showdown.matchup import framing_k_share
+    from showdown.game import _success
+    assert framing_k_share(0) == 0.5 and framing_k_share(3) == 0.65
+    assert abs(_success(0, C.STEAL_TARGET) - 0.75) < 1e-9      # average runner vs average battery
+    assert _success(3, C.STEAL_TARGET) > _success(0, C.STEAL_TARGET)
+
+
+def test_baserunning_ratings(cards):
+    _, cs = cards
+    g = cs["Gunnar Henderson"]
+    assert g["running"] > g["steal"]          # fast and aggressive on the bases, poor 2026 stealer
+    assert not g["green_light"]
+
+
+def test_pierre_2003_steal_rating():
+    from showdown.models import BattingLine
+    from showdown.running import steal
+    line = BattingLine(PA=746, H=204, D=28, T=7, HR=1, BB=45, SO=35, HBP=6, SB=65, CS=20)
+    rating, green, success, _ = steal(line, None, 2573 / (2573 + 1132), 0.09)
+    assert rating >= 1 and green
+
+
+def test_simulator_runs():
+    from showdown.game import Sim, Batter, Pitcher, Defense, report
+    league, _, _ = fixtures.load(2026)
+    B = build_baseline(league)
+    lineup = [Batter(name="a", chart=B.hitter_chart, onbase=10) for _ in range(9)]
+    st = Sim(lineup, Pitcher(name="p", chart=B.pitcher_chart, control=3), Defense(), seed=1).run(3000)
+    r = report(st)
+    assert 3.5 < r["R/G"] < 4.8
+    assert 0.6 < r["SB%2"] < 0.9
