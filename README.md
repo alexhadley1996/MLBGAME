@@ -151,6 +151,9 @@ run to confirm column names.
 
 ## Known limits (Phase 1)
 
+* **Salaries after 2016.** 1995-2016 salaries come from the free Lahman
+  database (`data/salaries.csv`). Later seasons need another source (an
+  upload, or Baseball Reference if it allows the site's requests).
 * **Edges of the scale.** In a 750-card stress test of made-up players, about
   1 in 10 still needed clipping: mostly extreme contact hitters (K% under
   about 10%, whose K% can come out up to 3 points high) and pitchers already

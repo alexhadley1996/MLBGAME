@@ -8,7 +8,7 @@ DATA_MODE=fixtures to build only from data/fixtures (no network).
 """
 import os
 from . import config as C
-from . import fixtures, players
+from . import fixtures, players, salaries
 from .models import (BattingLine, BattedBall, Spray, ParkFactors, League,
                      Fielding, HitterSeason, PitcherSeason)
 from .baseline import build_baseline
@@ -193,7 +193,7 @@ def hitter(mlbam, year, store=None):
         batted_ball=BattedBall(**mix), spray=spray, wrc_plus=wrc, ops_plus=ex.get("ops_plus"),
         park=_park(store, year, nick, notes), sprint_speed=sprint, xbt_pct=ex.get("xbt"),
         xstats={k: v for k, v in xstats.items() if v is not None},
-        fielding=fielding, salary=ex.get("salary"), notes=notes)
+        fielding=fielding, salary=_salary(mlbam, year, ex, notes), notes=notes)
 
 
 def pitcher(mlbam, year, store=None):
@@ -243,7 +243,17 @@ def pitcher(mlbam, year, store=None):
         sb_against=total.get("stolenBases"), cs_against=total.get("caughtStealing"),
         pickoffs=total.get("pickoffs"),
         xstats={k: v for k, v in xstats.items() if v is not None},
-        salary=ex.get("salary"), notes=notes)
+        salary=_salary(mlbam, year, ex, notes), notes=notes)
+
+
+def _salary(mlbam, year, extras, notes):
+    """Lahman database first (1995-2016), then Baseball Reference if it answered."""
+    s = salaries.salary(mlbam, year)
+    if s is None:
+        s = extras.get("salary")
+    if s is None and year > salaries.LAST_FREE_YEAR:
+        notes.append("salary not available yet for seasons after 2016")
+    return s
 
 
 def seasons_for(row):
