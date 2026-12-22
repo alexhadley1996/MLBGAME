@@ -1,0 +1,84 @@
+<section class="photo-picker no-print" aria-labelledby="photo-picker-title">
+  <h2 id="photo-picker-title">Change photo</h2>
+  <p class="quiet">Pick an action shot, paste a link, or upload a photo from this computer. The card face and print stay clean.</p>
+  {% if photo_error %}<p class="error">{{ photo_error }}</p>{% endif %}
+  {% if photo_ok %}<p class="ok">{{ photo_ok }}</p>{% endif %}
+
+  {% if picker.candidates %}
+  <p class="photo-picker-label">Auto-found photos</p>
+  <div class="photo-candidates">
+    {% for c in picker.candidates %}
+    <form method="post" action="/card/photo">
+      <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+      <input type="hidden" name="year" value="{{ opts.year }}">
+      <input type="hidden" name="kind" value="{{ opts.kind }}">
+      <input type="hidden" name="next" value="{{ photo_next }}">
+      <input type="hidden" name="action" value="url">
+      <input type="hidden" name="url" value="{{ c.url }}">
+      <button class="photo-thumb" title="{{ c.label }}">
+        <img src="{{ c.thumb }}" alt="{{ c.label }}">
+        <span>{{ c.label }}</span>
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  {% elif picker.offline %}
+  <p class="quiet">Test mode is offline, so auto photos stay on the team colors. You can still paste a link or upload a file.</p>
+  {% else %}
+  <p class="quiet">No action photo was found automatically. Paste a link or upload one.</p>
+  {% endif %}
+
+  <form method="post" action="/card/photo" class="photo-url-form">
+    <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+    <input type="hidden" name="year" value="{{ opts.year }}">
+    <input type="hidden" name="kind" value="{{ opts.kind }}">
+    <input type="hidden" name="next" value="{{ photo_next }}">
+    <input type="hidden" name="action" value="url">
+    <div>
+      <label for="photo-url">Paste image URL</label>
+      <input id="photo-url" name="url" type="url" inputmode="url" placeholder="https://"
+             value="" required>
+    </div>
+    <button class="btn btn-primary">Save link</button>
+  </form>
+
+  <form method="post" action="/card/photo" enctype="multipart/form-data" class="photo-upload-form">
+    <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+    <input type="hidden" name="year" value="{{ opts.year }}">
+    <input type="hidden" name="kind" value="{{ opts.kind }}">
+    <input type="hidden" name="next" value="{{ photo_next }}">
+    <input type="hidden" name="action" value="upload">
+    <div>
+      <label for="photo-file">Upload from computer</label>
+      <input id="photo-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required>
+    </div>
+    <button class="btn">Upload photo</button>
+  </form>
+
+  <form method="post" action="/card/photo" class="row photo-focus-form">
+    <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+    <input type="hidden" name="year" value="{{ opts.year }}">
+    <input type="hidden" name="kind" value="{{ opts.kind }}">
+    <input type="hidden" name="next" value="{{ photo_next }}">
+    <input type="hidden" name="action" value="focus">
+    <div>
+      <label for="photo-focus">Framing</label>
+      <select id="photo-focus" name="focus" onchange="this.form.submit()">
+        <option value="top" {% if picker.focus == 'top' %}selected{% endif %}>Top</option>
+        <option value="center" {% if picker.focus == 'center' %}selected{% endif %}>Center</option>
+      </select>
+    </div>
+    <noscript><button class="btn">Save framing</button></noscript>
+  </form>
+
+  {% if picker.custom %}
+  <form method="post" action="/card/photo">
+    <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+    <input type="hidden" name="year" value="{{ opts.year }}">
+    <input type="hidden" name="kind" value="{{ opts.kind }}">
+    <input type="hidden" name="next" value="{{ photo_next }}">
+    <input type="hidden" name="action" value="reset">
+    <button class="btn">Reset to auto photo</button>
+  </form>
+  {% endif %}
+</section>

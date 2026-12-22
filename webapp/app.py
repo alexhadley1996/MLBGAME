@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Form, UploadFile, File, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -17,6 +17,7 @@ from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
 from . import db, auth
 from .cardface import card_face
+from . import photos
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI(title="MLBGAME")
@@ -227,7 +228,7 @@ def card_page(request: Request, mlbam: int, year: int, kind: str = "auto",
     opts = {"mlbam": mlbam, "year": year, "kind": kind, "regression": regression}
     return page(request, "card.html", card=card, rows=card_rows(card), opts=opts,
                 face=card_face(card, mlbam), regressions=REGRESSIONS, saved=None,
-                seasons=_seasons(mlbam, year))
+                seasons=_seasons(mlbam, year), **_photo_ctx(request, opts, saved=None))
 
 
 def _seasons(mlbam, year):
@@ -266,10 +267,92 @@ def saved_card(request: Request, cid: int, saved: int = 0):
     if not r:
         raise HTTPException(404, "That card isn't in the collection.")
     opts = {**r["options"], "mlbam": r["mlbam"]}
+    saved_info = {"id": cid, "by": r["by"], "just": bool(saved),
+                  "mine": r["user_id"] == user(request)["id"]}
     return page(request, "card.html", card=r["card"], rows=card_rows(r["card"]), opts=opts,
                 face=card_face(r["card"], r["mlbam"]),
-                regressions=REGRESSIONS, saved={"id": cid, "by": r["by"], "just": bool(saved),
-                                                "mine": r["user_id"] == user(request)["id"]})
+                regressions=REGRESSIONS, saved=saved_info,
+                **_photo_ctx(request, opts, saved=saved_info))
+
+
+def _photo_ctx(request, opts, saved):
+    if saved:
+        nxt = f"/collection/{saved['id']}"
+    else:
+        nxt = (f"/card?mlbam={opts['mlbam']}&year={opts['year']}"
+               f"&kind={opts['kind']}&regression={opts.get('regression', C.DEFAULT_REGRESSION)}")
+    err = request.query_params.get("photo_error")
+    ok = request.query_params.get("photo_ok")
+    return {
+        "picker": photos.picker_state(opts["mlbam"], opts["year"], opts["kind"]),
+        "photo_next": nxt,
+        "photo_error": err,
+        "photo_ok": ok,
+    }
+
+
+def _safe_next(nxt, mlbam, year, kind):
+    nxt = (nxt or "").strip()
+    if nxt.startswith("/collection/") or nxt.startswith("/card?"):
+        return nxt
+    return f"/card?mlbam={mlbam}&year={year}&kind={kind}"
+
+
+def _photo_redirect(nxt, error=None, ok=None):
+    sep = "&" if "?" in nxt else "?"
+    if error:
+        from urllib.parse import quote
+        return RedirectResponse(f"{nxt}{sep}photo_error={quote(error)}", 303)
+    if ok:
+        from urllib.parse import quote
+        return RedirectResponse(f"{nxt}{sep}photo_ok={quote(ok)}", 303)
+    return RedirectResponse(nxt, 303)
+
+
+@app.get("/photo/{mlbam}/{year}/{kind}")
+def card_photo(request: Request, mlbam: int, year: int, kind: str):
+    need_login(request)
+    if kind not in ("hitter", "pitcher"):
+        raise HTTPException(400, "Unknown card options.")
+    found = photos.resolve(mlbam, year, kind)
+    if found["kind"] == "upload":
+        return Response(found["data"], media_type=found["mime"],
+                        headers={"Cache-Control": "private, max-age=60"})
+    if found["kind"] == "redirect":
+        return RedirectResponse(found["url"], status_code=302)
+    raise HTTPException(404, "No photo for this card.")
+
+
+@app.post("/card/photo")
+async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = Form(...),
+                          kind: str = Form(...), action: str = Form(...),
+                          next: str = Form(""), url: str = Form(""),
+                          focus: str = Form("top"), file: UploadFile | None = File(None)):
+    need_login(request)
+    if kind not in ("hitter", "pitcher"):
+        raise HTTPException(400, "Unknown card options.")
+    nxt = _safe_next(next, mlbam, year, kind)
+    try:
+        if action == "url":
+            clean = photos.validate_image_url(url)
+            db.save_card_photo(mlbam, year, kind, "url", url=clean)
+            return _photo_redirect(nxt, ok="Photo link saved.")
+        if action == "upload":
+            if file is None:
+                raise ValueError("Choose a JPEG, PNG, or WebP photo.")
+            raw = await file.read()
+            data, mime = photos.process_upload(raw, file.content_type or "")
+            db.save_card_photo(mlbam, year, kind, "upload", mime=mime, data=data)
+            return _photo_redirect(nxt, ok="Photo uploaded.")
+        if action == "reset":
+            db.reset_card_photo(mlbam, year, kind)
+            return _photo_redirect(nxt, ok="Back to the auto photo.")
+        if action == "focus":
+            db.save_photo_focus(mlbam, year, kind, focus)
+            return _photo_redirect(nxt, ok="Framing saved.")
+        raise ValueError("Unknown photo action.")
+    except ValueError as e:
+        return _photo_redirect(nxt, error=str(e))
 
 
 @app.post("/collection/{cid}/delete")

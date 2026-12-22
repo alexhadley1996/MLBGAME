@@ -31,8 +31,8 @@ def test_hitter_face_layout():
     face = card_face(_cards()["h"], 683002)
     assert face["hitter"] and face["name"] == "GUNNAR HENDERSON"
     assert face["logo"].endswith("/team-logos/110.svg")
-    assert "people/683002/headshot/67" in face["photo"]
-    assert "people/683002/action/hero" in face["photo_fallback"]
+    assert face["photo"].startswith("/photo/683002/2026/hitter")
+    assert face["photo_focus"] in ("top", "center")
     assert all(len(row) <= 6 for row in face["rows"])
     labels = [c["label"] for row in face["rows"] for c in row]
     assert labels[0] == "BB" and labels[-1] == "HR"

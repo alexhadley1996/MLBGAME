@@ -54,3 +54,81 @@ def test_search_forgives_typos():
     assert players.search("henderson")[0]["first"]
 
 
+def _jpeg_bytes():
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (80, 120), (20, 80, 40)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def test_card_photos_persist_on_card_and_collection():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    card = c.get("/card?mlbam=683002&year=2026&kind=hitter")
+    assert card.status_code == 200
+    assert "Change photo" in card.text
+    assert "/photo/683002/2026/hitter" in card.text
+
+    bad = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "url",
+        "url": "javascript:alert(1)", "next": "/card?mlbam=683002&year=2026&kind=hitter",
+    }, follow_redirects=True)
+    assert "http://" in bad.text or "https://" in bad.text
+
+    saved = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "url",
+        "url": "https://example.com/gunnar.jpg",
+        "next": "/card?mlbam=683002&year=2026&kind=hitter",
+    }, follow_redirects=False)
+    assert saved.status_code == 303
+    page = c.get("/card?mlbam=683002&year=2026&kind=hitter")
+    assert "Reset to auto photo" in page.text
+    photo = c.get("/photo/683002/2026/hitter", follow_redirects=False)
+    assert photo.status_code == 302
+    assert photo.headers["location"] == "https://example.com/gunnar.jpg"
+
+    up = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "upload",
+        "next": "/card?mlbam=683002&year=2026&kind=hitter",
+    }, files={"file": ("shot.jpg", _jpeg_bytes(), "image/jpeg")},
+       follow_redirects=False)
+    assert up.status_code == 303
+    served = c.get("/photo/683002/2026/hitter")
+    assert served.status_code == 200
+    assert served.headers["content-type"].startswith("image/")
+    assert served.content[:3] == b"\xff\xd8\xff"
+
+    r = c.post("/collection", data={"mlbam": 683002, "year": 2026, "kind": "hitter",
+                                    "regression": "small_sample"}, follow_redirects=False)
+    cid = r.headers["location"].split("/collection/")[1].split("?")[0]
+    saved_page = c.get(f"/collection/{cid}")
+    assert "/photo/683002/2026/hitter" in saved_page.text
+    grid = c.get("/collection")
+    assert "/photo/683002/2026/hitter" in grid.text
+    assert "sd-photo" in grid.text
+
+    reset = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "reset",
+        "next": f"/collection/{cid}",
+    }, follow_redirects=True)
+    assert "Change photo" in reset.text
+    missing = c.get("/photo/683002/2026/hitter", follow_redirects=False)
+    assert missing.status_code == 404
+
+    focus = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "focus",
+        "focus": "center", "next": "/card?mlbam=683002&year=2026&kind=hitter",
+    }, follow_redirects=True)
+    assert "sd-photo-center" in focus.text
+
+
+def test_bad_photo_upload_is_rejected():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    r = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "upload",
+        "next": "/card?mlbam=683002&year=2026&kind=hitter",
+    }, files={"file": ("notes.txt", b"not-an-image", "text/plain")},
+       follow_redirects=True)
+    assert "JPEG" in r.text or "photo" in r.text.lower()
+
+
