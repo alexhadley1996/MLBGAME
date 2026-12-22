@@ -29,8 +29,11 @@ then open http://localhost:8000 (the setup code is `test`).
      * Hitters, strikeouts: **CONT** (Contact) shrinks the pitcher's SO range
        (cut-off rolls re-roll on the hitter's chart); **WHIF** (Whiff)
        stretches it into the outs printed right after it.
-     * Hitters, power: **SLAP** shrinks the pitcher's HR range; **SLG**
-       (Slugger) stretches it into the deep fly balls right before it.
+     * Hitters, power: **SLG** (Slugger) adds one HR number to the pitcher's
+       chart, taken from the deep fly ball right before HR (even a pitcher with
+       no HR numbers gives up one); **SLAP** takes one HR number away (that roll
+       re-rolls on the hitter's chart). Flat, because pitcher HR ranges are
+       only a few numbers wide.
      * Pitchers, walks: **CMD** (Command) shrinks the hitter's BB range
        (cut-off rolls re-roll on the pitcher's chart); **WILD** stretches it.
      * Pitchers, home runs: **GB** (Groundball) shrinks the hitter's HR range;

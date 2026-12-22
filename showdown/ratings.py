@@ -29,12 +29,17 @@ def natural_control(fip_minus=None, era_minus=None, obp_against=None, lg_obp=Non
     return clamp(round(v), C.CONTROL_MIN, C.CONTROL_MAX), src
 
 
+def _mod(t):
+    return t["mult"] if "mult" in t else {"add": t["add"]}
+
+
 def tier(tiers, ratio):
+    """(name, modifier): a multiplier, or a flat change like {"add": 1}."""
     for name, t in tiers.items():
         if "max_ratio" in t and ratio <= t["max_ratio"]:
-            return name, t["mult"]
+            return name, _mod(t)
         if "min_ratio" in t and ratio >= t["min_ratio"]:
-            return name, t["mult"]
+            return name, _mod(t)
     return "Normal", 1.0
 
 

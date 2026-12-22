@@ -73,11 +73,30 @@ def _num(n):
     return "00" if n == 100 else f"{n:02d}"
 
 
-def tier_count(n, mult):
-    """Slots kept (shrink, rounded down) or reached (stretch, rounded) for a tier."""
-    if mult < 1:
-        return math.floor(n * mult + 1e-9)
-    return round(n * mult)
+def tier_count(n, mod):
+    """Slots after a tier: a multiplier (shrinks round down, stretches round)
+    or a flat change like {"add": 1}."""
+    if isinstance(mod, dict):
+        return max(0, n + mod.get("add", 0))
+    if mod < 1:
+        return math.floor(n * mod + 1e-9)
+    return round(n * mod)
+
+
+def is_neutral(mod):
+    return mod == 1 or (isinstance(mod, dict) and not mod.get("add"))
+
+
+def tier_range(chart, key, mod):
+    """(first, last) d100 numbers of `key` against this tier, or None if it has none."""
+    n = chart.get(key, 0)
+    target = tier_count(n, mod)
+    if target <= n:
+        if target == 0:
+            return None
+        lo, hi = positions(chart)[key]
+        return (lo, lo + target - 1) if key in FRONT_KEYS else (hi - target + 1, hi)
+    return positions(apply_mods(chart, {key: mod})[3]).get(key)
 
 
 def apply_mods(chart, mods):
@@ -95,9 +114,11 @@ def apply_mods(chart, mods):
     cut_numbers = set()
     for key, mult in (mods or {}).items():
         n = chart.get(key, 0)
-        if mult == 1 or n == 0:
+        if is_neutral(mult):
             continue
         target = tier_count(n, mult)
+        if target == n:
+            continue
         if target <= n:
             cut = n - target
             eff[key] -= cut

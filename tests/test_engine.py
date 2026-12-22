@@ -76,6 +76,14 @@ def test_shrink_and_stretch():
     # ... and stretching turns deep fly balls into homers.
     c, cut, _, read = apply_mods(chart, {"HR": 1.25})
     assert c["HR"] == 8 and c["FB out (deep)"] == 2
+    # Slugger / Slap are a flat one number, even on a card with no HR at all.
+    c, _, _, _ = apply_mods(chart, {"HR": {"add": 1}})
+    assert c["HR"] == 7 and c["FB out (deep)"] == 3
+    c, cut, nums, _ = apply_mods(chart, {"HR": {"add": -1}})
+    assert c["HR"] == 5 and nums == {95}
+    none = dict(chart, HR=0)
+    c, _, _, _ = apply_mods(none, {"HR": {"add": 1}})
+    assert c["HR"] == 1 and c["FB out (deep)"] == 3
 
 
 def test_regression_modes():

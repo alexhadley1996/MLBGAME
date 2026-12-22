@@ -44,11 +44,13 @@ COMMAND_TIERS = {            # judged on BB% / league BB%
 }
 
 # Home runs. Shrinks round down, stretches take deep fly balls (which sit
-# right before HR on every card).
+# right before HR on every card). Pitcher HR ranges are only a few numbers,
+# so the hitter's tags are a flat one number either way; hitter HR ranges are
+# bigger, so the pitcher's tags scale them.
 POWER_TIERS = {              # hitters, judged on HR rate / league HR rate
-    "Slap":    {"abbr": "SLAP", "max_ratio": 0.50, "mult": 0.50},
+    "Slap":    {"abbr": "SLAP", "max_ratio": 0.50, "add": -1},   # one fewer HR number
     "Normal":  {"mult": 1.00},
-    "Slugger": {"abbr": "SLG", "min_ratio": 1.50, "mult": 1.25},
+    "Slugger": {"abbr": "SLG", "min_ratio": 1.50, "add": 1},     # one more, from a deep fly
 }
 GBFB_TIERS = {               # pitchers, judged on HR rate allowed / league
     "Groundball": {"abbr": "GB", "max_ratio": 0.80, "mult": 0.60},

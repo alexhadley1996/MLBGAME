@@ -1,6 +1,6 @@
 """Plain-text card (the web page and printable image come in later phases)."""
 from . import config as C
-from .chart import ranges, positions, tier_count, apply_mods, _num
+from .chart import ranges, positions, tier_count, apply_mods, _num, tier_range, is_neutral
 
 # Which opponent tiers can change each range, by the card's kind.
 OPPONENT_TIERS = {
@@ -9,26 +9,37 @@ OPPONENT_TIERS = {
 }
 
 
-def _tier_note(chart, key, tiers):
-    lo, hi = positions(chart)[key]
-    n = hi - lo + 1
-    parts = []
-    for name, t in tiers.items():
-        m = t["mult"]
-        if m == 1.0:
-            continue
-        tag = t.get("abbr", name)
-        if m < 1:
-            keep = tier_count(n, m)
-            a, b = (lo, lo + keep - 1) if key != "HR" else (hi - keep + 1, hi)
-        else:
-            st = positions(apply_mods(chart, {key: m})[3])[key]
-            a, b = st
-        if b < a:
-            parts.append(f"{tag}: none")
-        else:
-            parts.append(f"{tag} {_num(a)}" + ("" if a == b else f"-{_num(b)}"))
-    return "   (vs " + " · ".join(parts) + ")"
+def _fmt(r):
+    if r is None:
+        return "none"
+    a, b = r
+    return _num(a) if a == b else f"{_num(a)}–{_num(b)}"
+
+
+def tier_notes(chart, kind):
+    """{row: [(tag, text)]}: how each opponent tier changes this card's ranges.
+
+    A range that is empty on the printed card (a pitcher with no HR numbers)
+    gets its note on the row the stretch takes from (his deep fly balls).
+    """
+    out = {}
+    for key, tiers in OPPONENT_TIERS[kind].items():
+        for name, t in tiers.items():
+            mod = t["mult"] if "mult" in t else {"add": t["add"]}
+            if is_neutral(mod):
+                continue
+            tag = t.get("abbr", name)
+            r = tier_range(chart, key, mod)
+            if chart.get(key, 0):
+                out.setdefault(key, []).append((tag, _fmt(r)))
+            elif r is not None:
+                out.setdefault("FB out (deep)", []).append((tag, f"{_fmt(r)} is a {key}"))
+    return out
+
+
+def _tier_note(chart, key, tiers, kind="hitter"):
+    notes = tier_notes(chart, kind).get(key, [])
+    return "   (vs " + " · ".join(f"{tag} {txt}" for tag, txt in notes) + ")" if notes else ""
 
 
 def card_text(card):
@@ -44,11 +55,9 @@ def card_text(card):
     if card.get("salary"):
         head = f"{head}{'':4}{card['salary']}"
     lines = [head, sub, ""]
-    tiers = OPPONENT_TIERS[card["kind"]]
     for label, result, n, lo, hi in ranges(card["chart"]):
         row = f"{label:>7}  {result.replace('*', '★')}"
-        if result in tiers:
-            row += _tier_note(card["chart"], result, tiers[result])
+        row += _tier_note(card["chart"], result, None, card["kind"])
         lines.append(row)
     if card["kind"] == "hitter":
         sp = " · ".join(f"{a}{'' if a == b else '-' + str(b)} {z}" for z, a, b in card["spray"])
@@ -91,22 +100,10 @@ NAMES = {"GB*": "GB★", "LD*": "LD★", "FB*": "FB★", "FB out (shallow)": "FB
 
 def card_rows(card):
     """Chart rows for the web card: range, result, group, opponent-tier ranges."""
-    tiers = OPPONENT_TIERS[card["kind"]]
     chart = card["chart"]
+    notes = tier_notes(chart, card["kind"])
     rows = []
     for label, result, n, lo, hi in ranges(chart):
-        notes = []
-        if result in tiers:
-            for name, t in tiers[result].items():
-                m = t["mult"]
-                if m == 1.0:
-                    continue
-                if m < 1:
-                    keep = tier_count(n, m)
-                    a, b = (lo, lo + keep - 1) if result != "HR" else (hi - keep + 1, hi)
-                else:
-                    a, b = positions(apply_mods(chart, {result: m})[3])[result]
-                notes.append((t.get("abbr", name), "none" if b < a else (_num(a) if a == b else f"{_num(a)}–{_num(b)}")))
         rows.append({"range": label.replace("-", "–"), "result": NAMES.get(result, result),
-                     "group": GROUP.get(result, "out"), "tiers": notes, "count": n})
+                     "group": GROUP.get(result, "out"), "tiers": notes.get(result, []), "count": n})
     return rows
