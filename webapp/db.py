@@ -126,13 +126,14 @@ def save_card(user_id, card, mlbam, options):
 def list_cards():
     with engine.connect() as con:
         rows = con.execute(select(cards.c.id, cards.c.name, cards.c.year, cards.c.kind,
-                                  cards.c.card, cards.c.created, users.c.username)
+                                  cards.c.mlbam, cards.c.card, cards.c.created, users.c.username)
                            .join(users, users.c.id == cards.c.user_id)
                            .order_by(cards.c.created.desc())).all()
     out = []
     for r in rows:
         c = json.loads(r.card)
         out.append({"id": r.id, "name": r.name, "year": r.year, "kind": r.kind,
+                    "mlbam": r.mlbam, "card": c,
                     "team": c.get("team"), "level": c.get("onbase", c.get("control")),
                     "salary": c.get("salary"), "by": r.username, "created": r.created})
     return out

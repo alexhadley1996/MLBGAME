@@ -16,6 +16,7 @@ from showdown.engine import build_hitter_card, build_pitcher_card
 from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
 from . import db, auth
+from .cardface import card_face
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI(title="MLBGAME")
@@ -43,6 +44,26 @@ def page(request, name, **ctx):
 def need_login(request):
     if not user(request):
         raise HTTPException(status_code=303, headers={"Location": "/login"})
+
+
+def _bref_diagnostic(ids, year, http_get, bref):
+    """Live Baseball Reference probe via curl_cffi, even when cards leave B-Ref off."""
+    bref_id = ids.get("bbref")
+    if not bref_id:
+        raise RuntimeError("no Baseball Reference id for this player")
+    url = bref.player_url(bref_id, "bat")
+    html = http_get(url, max_age_days=0)
+    tables = bref.tables(html)
+    return {
+        "BREF_ENABLED": C.BREF_ENABLED,
+        "cards": "on" if C.BREF_ENABLED else "off",
+        "bref_id": bref_id,
+        "url": url,
+        "html_bytes": len(html),
+        "tables": sorted(tables),
+        "ops_plus": bref.find(tables, year, "onbase_plus_slugging_plus",
+                              "b_onbase_plus_slugging_plus"),
+    }
 
 
 @app.exception_handler(HTTPException)
@@ -126,8 +147,10 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can run diagnostics.")
     import traceback
-    from showdown.sources import mlb_statsapi as mlb, savant
+    from showdown.sources import mlb_statsapi as mlb, savant, bref
+    from showdown.sources.http import get as http_get
     ids = players.by_mlbam(mlbam) or {}
+    bref_status = "on for cards" if C.BREF_ENABLED else "currently off for cards"
     checks = [
         ("MLB season stats", lambda: mlb.season_splits(mlbam, year, "hitting")),
         ("MLB league totals", lambda: mlb.league_totals(year)),
@@ -140,6 +163,8 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
         ("Savant catcher framing", lambda: savant.catcher_framing(year).get(mlbam)),
         ("Savant catcher throwing", lambda: savant.catcher_throwing(year).get(mlbam)),
         ("Savant catcher blocking", lambda: savant.catcher_blocking(year).get(mlbam)),
+        (f"Baseball Reference (curl_cffi) — {bref_status}",
+         lambda: _bref_diagnostic(ids, year, http_get, bref)),
     ]
     results = []
     for name, fn in checks:
@@ -201,7 +226,8 @@ def card_page(request: Request, mlbam: int, year: int, kind: str = "auto",
                            f"({type(e).__name__}: {str(e)[:160]}). Try again in a minute")
     opts = {"mlbam": mlbam, "year": year, "kind": kind, "regression": regression}
     return page(request, "card.html", card=card, rows=card_rows(card), opts=opts,
-                regressions=REGRESSIONS, saved=None, seasons=_seasons(mlbam, year))
+                face=card_face(card, mlbam), regressions=REGRESSIONS, saved=None,
+                seasons=_seasons(mlbam, year))
 
 
 def _seasons(mlbam, year):
@@ -228,6 +254,8 @@ def collection(request: Request, who: str = ""):
     people = sorted({c["by"] for c in cards})
     if who:
         cards = [c for c in cards if c["by"] == who]
+    for c in cards:
+        c["face"] = card_face(c["card"], c.get("mlbam"))
     return page(request, "collection.html", cards=cards, people=people, who=who)
 
 
@@ -239,6 +267,7 @@ def saved_card(request: Request, cid: int, saved: int = 0):
         raise HTTPException(404, "That card isn't in the collection.")
     opts = {**r["options"], "mlbam": r["mlbam"]}
     return page(request, "card.html", card=r["card"], rows=card_rows(r["card"]), opts=opts,
+                face=card_face(r["card"], r["mlbam"]),
                 regressions=REGRESSIONS, saved={"id": cid, "by": r["by"], "just": bool(saved),
                                                 "mine": r["user_id"] == user(request)["id"]})
 

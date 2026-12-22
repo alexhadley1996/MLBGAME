@@ -3,63 +3,33 @@
 {% block title %}{{ card.name }} {{ card.year }} · MLBGAME{% endblock %}
 {% block main %}
 {% set hitter = card.kind == 'hitter' %}
-{% set bats = {'L': 'left', 'R': 'right', 'S': 'both sides'} %}
 {% if saved and saved.just %}<p class="ok no-print">Saved to the collection.</p>{% endif %}
+{% if not saved %}
+  <form method="get" action="/card" class="row switcher no-print">
+    <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+    <div><label for="sw-year">Season</label>
+    <select id="sw-year" name="year" onchange="this.form.submit()">{% for y in seasons %}<option {% if y == opts.year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
+    <div><label for="sw-kind">Card type</label>
+    <select id="sw-kind" name="kind" onchange="this.form.submit()">
+      <option value="hitter" {% if opts.kind == 'hitter' %}selected{% endif %}>Hitter</option>
+      <option value="pitcher" {% if opts.kind == 'pitcher' %}selected{% endif %}>Pitcher</option></select></div>
+    <div><label for="reg">Stat version</label>
+    <select id="reg" name="regression" onchange="this.form.submit()">{% for val, lab in regressions %}<option value="{{ val }}" {% if val == opts.regression %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
+    <noscript><button class="btn">Rebuild card</button></noscript>
+  </form>
+{% endif %}
 <div class="card-page">
-  <article class="card" aria-label="{{ card.name }} {{ card.year }} card">
-    <div class="card-head">
-      <div>
-        <h1 class="card-name">{{ card.name }}</h1>
-        <div class="card-sub">{{ card.year }} {{ card.team }},
-          {% if hitter %}bats {{ bats.get(card.bats, card.bats) }}{% else %}throws {{ 'left' if card.throws == 'L' else 'right' }}{% endif %}</div>
-      </div>
-      {% if card.salary %}<div class="salary" title="Salary that season">{{ card.salary }}</div>{% endif %}
-    </div>
-
-    <div class="level">
-      <div class="plate"><b>{{ card.onbase if hitter else card.control }}</b><span>{{ 'On-Base' if hitter else 'Control' }}</span></div>
-      <dl class="traits">
-        {% if hitter %}
-          <dt>Strikeouts</dt><dd>{% if card.approach|tag %}<span class="tag">{{ card.approach|tag }}</span>{% else %}Normal{% endif %}</dd>
-          <dt>Power</dt><dd>{% if card.power|tag %}<span class="tag">{{ card.power|tag }}</span>{% else %}Normal{% endif %}</dd>
-        {% else %}
-          <dt>Walks</dt><dd>{% if card.command|tag %}<span class="tag">{{ card.command|tag }}</span>{% else %}Normal{% endif %}</dd>
-          <dt>Home runs</dt><dd>{% if card.gbfb|tag %}<span class="tag">{{ card.gbfb|tag }}</span>{% else %}Normal{% endif %}</dd>
-          <dt>Innings</dt><dd>{{ card.ip }}</dd>
-          <dt>Hold</dt><dd>{{ '%+d' % card.hold if card.hold else '0' }}</dd>
-        {% endif %}
-      </dl>
-    </div>
-
-    <ol class="ladder" aria-label="d100 chart">
-      {% for r in rows %}
-      <li class="{{ r.group }}{% if r.result == 'HR' %} hr{% endif %}">
-        <span class="n">{{ r.range }}</span><span class="r">{{ r.result }}</span>
-        {% if r.tiers %}<span class="t">{% for name, rng in r.tiers %}vs {{ name }}: {{ rng }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
-      </li>
-      {% endfor %}
-    </ol>
-
-    {% if hitter %}
-    <table class="spray" aria-label="Spray, roll d20 for asterisk plays">
-      <caption>Spray (d20)</caption>
-      <tr>{% for z, lo, hi in card.spray %}<th scope="col">{{ z }}</th>{% endfor %}</tr>
-      <tr>{% for z, lo, hi in card.spray %}<td>{{ lo }}{% if hi != lo %}–{{ hi }}{% endif %}</td>{% endfor %}</tr>
-    </table>
-    <dl class="facts">
-      {% for d in card.defense %}
-        <dt>{{ d.pos }}</dt>
-        <dd>{% if 'range' in d %}Range {{ '%+d' % d.range if d.range else '0' }}{% endif %}{% if 'arm' in d %}, Arm {{ '%+d' % d.arm if d.arm else '0' }}{% endif %}{% if 'turn' in d %}, Turn {{ '%+d' % d.turn if d.turn else '0' }}{% endif %}{% if 'framing' in d %}Framing {{ '%+d' % d.framing if d.framing else '0' }}, Run game {{ '%+d' % d.run_game if d.run_game else '0' }}{% endif %}</dd>
-      {% endfor %}
-      <dt>Bases</dt>
-      <dd>Steal {{ '%+d' % card.steal if card.steal else '0' }}, Running {{ '%+d' % card.running if card.running else '0' }}{% if card.green_light %}, <span class="green-light">Green light</span>{% endif %}</dd>
-    </dl>
-    {% endif %}
-  </article>
+  <div class="card-stage">
+    {% set compact = false %}
+    {% include "card_face.html" %}
+  </div>
 
   <section class="analysis">
     <h2 style="margin-top:0">How this card plays</h2>
-    <p class="quiet">Against an average {{ 'pitcher' if hitter else 'hitter' }} from {{ card.year }}. “Target” is his real line after park adjustment{% if card.regression != 'as_happened' %} and the {{ dict(regressions)[card.regression]|lower }} setting{% endif %}.</p>
+    <p class="quiet">{{ 'On-Base' if hitter else 'Control' }} {{ face.rating }}
+      · {{ card.year }} {{ card.team }}.
+      Against an average {{ 'pitcher' if hitter else 'hitter' }} from {{ card.year }}.
+      “Target” is his real line after park adjustment{% if card.regression != 'as_happened' %} and the {{ dict(regressions)[card.regression]|lower }} setting{% endif %}.</p>
     {% set v = card.validation %}
     <table class="check">
       <thead><tr><th>Stat</th><th>Target</th><th>Card</th><th>10,000 rolls</th></tr></thead>
@@ -85,18 +55,6 @@
 
     <div class="panel no-print">
       {% if not saved %}
-      <form method="get" action="/card" class="row switcher" style="margin-bottom:0.8rem">
-        <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
-        <div><label for="sw-year">Season</label>
-        <select id="sw-year" name="year" onchange="this.form.submit()">{% for y in seasons %}<option {% if y == opts.year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
-        <div><label for="sw-kind">Card type</label>
-        <select id="sw-kind" name="kind" onchange="this.form.submit()">
-          <option value="hitter" {% if opts.kind == 'hitter' %}selected{% endif %}>Hitter</option>
-          <option value="pitcher" {% if opts.kind == 'pitcher' %}selected{% endif %}>Pitcher</option></select></div>
-        <div><label for="reg">Stat version</label>
-        <select id="reg" name="regression" onchange="this.form.submit()">{% for val, lab in regressions %}<option value="{{ val }}" {% if val == opts.regression %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
-        <noscript><button class="btn">Rebuild card</button></noscript>
-      </form>
       <form method="post" action="/collection">
         {% for k in ['mlbam', 'year', 'kind', 'regression'] %}<input type="hidden" name="{{ k }}" value="{{ opts[k] }}">{% endfor %}
         <button class="btn btn-primary">Save to collection</button>

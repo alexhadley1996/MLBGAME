@@ -22,7 +22,10 @@ def test_flow():
     assert "Gunnar Henderson" in c.get("/?q=gunnar").text
     card = c.get("/card?mlbam=683002&year=2026&kind=hitter")
     assert card.status_code == 200 and "On-Base" in card.text and "How this card plays" in card.text
-    assert "Control" in c.get("/card?mlbam=645261&year=2026&kind=pitcher").text
+    assert "GUNNAR HENDERSON" in card.text and "sd-namebar" in card.text and "sd-spray" in card.text
+    pit = c.get("/card?mlbam=645261&year=2026&kind=pitcher")
+    assert "Control" in pit.text and "SANDY ALCANTARA" in pit.text and "COMMAND" in pit.text
+    assert "sd-spray" not in pit.text
     # no card type given: the site works it out, and the switcher is on the page
     auto = c.get("/card?mlbam=645261&year=2026").text
     assert "CONTROL" in auto.upper() and 'id="sw-year"' in auto and 'value="pitcher" selected' in auto

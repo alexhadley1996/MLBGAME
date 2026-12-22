@@ -1,0 +1,94 @@
+{% set t = face.team %}
+<article class="sd-card{% if compact %} sd-card-compact{% endif %}"
+         style="--team-primary: {{ t.primary }}; --team-banner: {{ t.banner }}; --team-accent: {{ t.accent }}; --cream: {{ face.cream }}; --ink: {{ face.ink }};"
+         aria-label="{{ face.name }} card">
+  <div class="sd-photo-fallback" aria-hidden="true"></div>
+  {% if face.photo %}
+  <img class="sd-photo" src="{{ face.photo }}" alt="" crossorigin="anonymous"
+       data-fallback="{{ face.photo_fallback }}"
+       onerror="sdPhotoFail(this)" onload="sdPhotoCheck(this)">
+  {% endif %}
+
+  <div class="sd-logo">
+    {% if face.logo %}
+    <img src="{{ face.logo }}" alt="{{ t.name }} logo"
+         onerror="this.style.display='none'; this.nextElementSibling.hidden=false;">
+    <span class="sd-logo-fallback" hidden>{{ (card.team or 'MLB')[:3] }}</span>
+    {% else %}
+    <span class="sd-logo-fallback">{{ (card.team or 'MLB')[:3] }}</span>
+    {% endif %}
+  </div>
+
+  <div class="sd-medallion" title="{{ 'On-Base' if face.hitter else 'Control' }}">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      {% if face.hitter %}
+      <path d="M4.5 4 H43.5 V26.5 L24 45 L4.5 26.5 Z" fill="rgba(251,246,234,0.97)"
+            stroke="{{ t.primary }}" stroke-width="2.8" stroke-linejoin="round"/>
+      {% else %}
+      <circle cx="24" cy="24" r="21.8" fill="rgba(251,246,234,0.97)" stroke="{{ t.primary }}" stroke-width="2.8"/>
+      <path d="M11.5 7.5 C16.5 15 16.5 33 11.5 40.5" fill="none" stroke="#C2413A" stroke-width="1.1" stroke-dasharray="1.6 1.4"/>
+      <path d="M36.5 7.5 C31.5 15 31.5 33 36.5 40.5" fill="none" stroke="#C2413A" stroke-width="1.1" stroke-dasharray="1.6 1.4"/>
+      {% endif %}
+    </svg>
+    <b class="sd-rating{% if not face.hitter %} sd-rating-ball{% endif %}">{{ face.rating }}</b>
+  </div>
+
+  <div class="sd-rail">
+    {% if face.salary %}<div class="sd-salary">{{ face.salary }}</div>{% endif %}
+    {% if face.icons %}
+    <div class="sd-coins">
+      {% for ic in face.icons %}
+      <div class="sd-coin sd-coin-{{ ic.code|length }}" title="{{ ic.name }}">{{ ic.code }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="sd-bottom">
+    <div class="sd-namebar">
+      <div class="sd-name" style="font-size: {{ face.name_size }}px">{{ face.name }}</div>
+    </div>
+    <div class="sd-attrs">
+      <span class="sd-attrs-left">
+        {% for a in face.attrs %}{% if not loop.first %}<span class="sd-dot">·</span>{% endif %}<span class="{% if a.pos %}sd-pos{% endif %}">{{ a.text }}</span>{% endfor %}
+      </span>
+      <span class="sd-attrs-right">
+        {% for tr in face.traits %}
+        <span class="sd-trait sd-{{ tr.family }}" title="{{ tr.name }}">{{ tr.name }}</span>
+        {% endfor %}
+      </span>
+    </div>
+    <div class="sd-panel">
+      <div class="sd-tiers">
+        {% for tier in face.tiers %}
+        <span class="sd-tier">
+          <span class="sd-tier-tag">{{ tier.tag }}</span>
+          <span class="sd-tier-vs">vs</span>
+          {% for it in tier.entries %}
+            {% if not loop.first %}<span class="sd-tier-sep">·</span>{% endif %}
+            <span class="sd-token sd-{{ it.family }}">{{ it.code }}</span>
+            <span class="sd-tier-range">{{ it.range }}</span>
+          {% endfor %}
+        </span>
+        {% endfor %}
+      </div>
+      {% for row in face.rows %}
+      <div class="sd-grid{% if face.dense %} sd-grid-dense{% endif %}" style="--cols: {{ row|length }}">
+        {% for cell in row %}
+        <div class="sd-cell sd-{{ cell.role }}{% if cell.hr %} sd-hr{% endif %}">
+          <div class="sd-cell-label">{{ cell.label }}</div>
+          <div class="sd-cell-range">{{ cell.range }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      {% if face.hitter %}
+      <div class="sd-spray" aria-label="Spray chart, d20">
+        {% for z in face.spray %}
+        <div class="sd-spray-zone"><span>{{ z.field }}</span><b>{{ z.range }}</b></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</article>
