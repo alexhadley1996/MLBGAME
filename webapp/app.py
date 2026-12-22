@@ -30,6 +30,7 @@ tpl = Jinja2Templates(directory=HERE / "templates")
 tpl.env.filters["capitalize_first"] = lambda s: s[:1].upper() + s[1:]
 tpl.env.filters["tag"] = lambda name: C.TRAIT_TAGS.get(name, "")
 db.init()
+cardstore.install_switch()               # lets single builds skip Baseball Reference
 try:
     db.clear_built(cardstore.VERSION)        # saved cards from older card math
 except Exception:
@@ -143,25 +144,26 @@ def _admin_page(request, message=None):
 C_PREBUILD_YEAR = 2026
 
 
-def start_prebuild(year, force=False, since=None):
+def start_prebuild(year, force=False, since=None, fast=False):
     reg = C.DEFAULT_REGRESSION
     if force:
         assemble._LEAGUES.pop(int(year), None)      # recalculate the league too
     return cardstore.start(
         year,
-        build=lambda kind, pid, y: build(kind, pid, y, reg),
+        build=lambda kind, pid, y: build(kind, pid, y, reg, fast=fast),
         exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None,
         photo=lambda pid, y, team: bool(photos.lookup(pid, y, team, fetch=True).get("auto")),
         remember=lambda data: db.set_job("prebuild", data),
         force=force,
-        rebuild=lambda kind, pid, y: build(kind, pid, y, reg, fresh=True),
+        rebuild=lambda kind, pid, y: build(kind, pid, y, reg, fresh=True, fast=fast),
         done_since=lambda kind, pid, y, t: db.built_since(kind, pid, y, reg, cardstore.VERSION, t),
-        since=since)
+        since=since, fast=fast)
 
 
 @app.post("/card/rebuild")
 def rebuild_card(request: Request, mlbam: int = Form(...), year: int = Form(...),
-                 kind: str = Form(...), regression: str = Form(C.DEFAULT_REGRESSION)):
+                 kind: str = Form(...), regression: str = Form(C.DEFAULT_REGRESSION),
+                 speed: str = Form("full")):
     """Build this card again from the data sources (replaces the saved one)."""
     need_login(request)
     if kind not in ("hitter", "pitcher") or regression not in dict(REGRESSIONS):
@@ -169,7 +171,7 @@ def rebuild_card(request: Request, mlbam: int = Form(...), year: int = Form(...)
     assemble._LEAGUES.pop(int(year), None)
     url = f"/card?mlbam={mlbam}&year={year}&kind={kind}&regression={regression}"
     try:
-        build(kind, mlbam, year, regression, fresh=True)
+        build(kind, mlbam, year, regression, fresh=True, fast=(speed == "fast"))
     except Exception as e:
         return page(request, "nodata.html", mlbam=mlbam, year=year, kind=kind,
                     regression=regression, seasons=_seasons(mlbam, year),
@@ -186,15 +188,17 @@ def resume_prebuild():
     except Exception:
         job = None
     if job and job.get("year") and not os.environ.get("NO_RESUME"):
-        start_prebuild(int(job["year"]), force=bool(job.get("force")), since=job.get("since"))
+        start_prebuild(int(job["year"]), force=bool(job.get("force")), since=job.get("since"),
+                       fast=bool(job.get("fast")))
 
 
 @app.post("/admin/prebuild")
-def prebuild(request: Request, year: int = Form(...), force: str = Form("")):
+def prebuild(request: Request, year: int = Form(...), force: str = Form(""),
+             speed: str = Form("full")):
     need_login(request)
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can build ready-made cards.")
-    started = start_prebuild(year, force=bool(force))
+    started = start_prebuild(year, force=bool(force), fast=(speed == "fast"))
     return RedirectResponse("/admin", status_code=303) if started else _admin_page(
         request, "The builder is already running.")
 
@@ -271,29 +275,41 @@ def home(request: Request, q: str = ""):
 
 
 @lru_cache(maxsize=256)
-def _build(kind, mlbam, year, regression):
+def _build(kind, mlbam, year, regression, fast=False):
     store = db.Store()
-    lg, B, lg_notes = assemble.league(year, store)
-    if kind == "pitcher":
-        s = assemble.pitcher(mlbam, year, store)
-        card = build_pitcher_card(s, B, regression=regression)
-    else:
-        s = assemble.hitter(mlbam, year, store)
-        card = build_hitter_card(s, B, regression=regression)
+    had_league = int(year) in assemble._LEAGUES
+    with cardstore.fast_mode(fast):
+        try:
+            lg, B, lg_notes = assemble.league(year, store)
+            if kind == "pitcher":
+                s = assemble.pitcher(mlbam, year, store)
+                card = build_pitcher_card(s, B, regression=regression)
+            else:
+                s = assemble.hitter(mlbam, year, store)
+                card = build_hitter_card(s, B, regression=regression)
+        finally:
+            if fast and not had_league:
+                assemble._LEAGUES.pop(int(year), None)   # don't leave a fast league for full builds
     card["league_notes"] = lg_notes
+    if fast and C.BREF_ENABLED:
+        card["fast"] = True
+        card.setdefault("flags", []).append(
+            "built fast: Baseball Reference skipped (E slots use the league average, RUNNING "
+            "uses sprint speed only, no salary after 2016). Rebuild for the full version")
     return json.dumps(card)
 
 
-def build(kind, mlbam, year, regression, fresh=False):
+def build(kind, mlbam, year, regression, fresh=False, fast=False):
     """Saved card if there is one (instant), otherwise build it and save it.
-    fresh=True rebuilds from the data sources even if a saved card exists."""
+    fresh=True rebuilds from the data sources even if a saved card exists;
+    fast=True skips Baseball Reference."""
     if not fresh:
         saved = db.get_built(kind, mlbam, year, regression, cardstore.VERSION)
         if saved:
             return json.loads(saved)
-        j = _build(kind, mlbam, year, regression)
+        j = _build(kind, mlbam, year, regression, fast)
     else:
-        j = _build.__wrapped__(kind, mlbam, year, regression)
+        j = _build.__wrapped__(kind, mlbam, year, regression, fast)
     try:
         db.put_built(kind, mlbam, year, regression, cardstore.VERSION, j)
     except Exception:

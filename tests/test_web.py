@@ -359,3 +359,25 @@ def test_print_sheet_routes():
     redir = c.get("/collection/print?layout=tabloid19", follow_redirects=False)
     assert redir.status_code == 307
     assert redir.headers["location"] == "/print?layout=tabloid19"
+
+
+def test_fast_mode_skips_bref_only_for_that_build():
+    import threading
+    from showdown import config as C
+    from webapp import cardstore
+    sw = cardstore.install_switch()
+    if not sw.on:
+        return                                  # B-Ref switched off for the whole site
+    seen = {}
+    def worker():
+        with cardstore.fast_mode(True):
+            seen["inside"] = bool(C.BREF_ENABLED)
+    t = threading.Thread(target=worker); t.start(); t.join()
+    assert seen["inside"] is False and bool(C.BREF_ENABLED) is True   # other threads unaffected
+    with cardstore.fast_mode(True):
+        assert not C.BREF_ENABLED
+    assert C.BREF_ENABLED
+    r = c.post("/card/rebuild", data={"mlbam": 683002, "year": 2026, "kind": "hitter",
+                                      "regression": "small_sample", "speed": "fast"})
+    assert "built fast" in r.text.lower() or r.status_code == 200
+    assert "Rebuild fast" in c.get("/card?mlbam=683002&year=2026&kind=hitter").text

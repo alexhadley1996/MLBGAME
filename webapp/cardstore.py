@@ -30,6 +30,47 @@ def card_version():
 VERSION = card_version()
 
 
+# ------------------------------------------------------- fast building ---
+class BrefSwitch:
+    """Stands in for config.BREF_ENABLED: true when Baseball Reference is on for
+    the site AND the current thread isn't building in fast mode. Lets one
+    build skip Baseball Reference without changing the card-math files."""
+
+    def __init__(self, on):
+        self.on = bool(on)
+        self.local = threading.local()
+
+    def __bool__(self):
+        return self.on and not getattr(self.local, "fast", False)
+
+    def __repr__(self):
+        return repr(bool(self))
+
+
+def install_switch():
+    from showdown import config as C
+    if not isinstance(C.BREF_ENABLED, BrefSwitch):
+        C.BREF_ENABLED = BrefSwitch(C.BREF_ENABLED)
+    return C.BREF_ENABLED
+
+
+class fast_mode:
+    """with fast_mode(True): ... builds skip Baseball Reference in this thread."""
+
+    def __init__(self, fast):
+        self.fast = bool(fast)
+
+    def __enter__(self):
+        sw = install_switch()
+        self.prev = getattr(sw.local, "fast", False)
+        sw.local.fast = self.fast or self.prev
+        return self
+
+    def __exit__(self, *exc):
+        install_switch().local.fast = self.prev
+        return False
+
+
 # ------------------------------------------------------------- builder ---
 STATE = {"running": False, "year": None, "total": 0, "done": 0, "built": 0,
          "skipped": 0, "photos": 0, "no_photo": 0, "failed": [], "current": "",
@@ -80,7 +121,7 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
 
 
 def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=None,
-          remember=None, force=False, rebuild=None, done_since=None, since=None):
+          remember=None, force=False, rebuild=None, done_since=None, since=None, fast=False):
     """Build every regular's default card in a background thread (skips ones
     already saved, so running it again picks up where it stopped). With
     photo(mlbam, year, team) -> bool, each card's automatic photo is found too.
@@ -91,7 +132,7 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
     with _lock:
         if STATE["running"]:
             return False
-        STATE.update(running=True, year=year, force=force, total=0, done=0, built=0, skipped=0, photos=0,
+        STATE.update(running=True, year=year, force=force, fast=fast, total=0, done=0, built=0, skipped=0, photos=0,
                      no_photo=0, failed=[], current="finding regulars", started=time.time(),
                      finished=None)
 
@@ -100,7 +141,7 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
     def run():
         if remember:
             try:
-                remember({"year": year, "force": force, "since": began})
+                remember({"year": year, "force": force, "since": began, "fast": fast})
             except Exception:
                 pass
         finished = False

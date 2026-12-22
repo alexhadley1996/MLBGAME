@@ -56,7 +56,7 @@ out, a natural 20 means the throw gets away (safe, everyone moves up).
 
 | Play | Roll | Average odds |
 |---|---|---|
-| Steal 2nd | d20 + STEAL − catcher RUN GAME − pitcher HOLD ≥ 6 | 75% |
+| Steal 2nd | d20 + STEAL − catcher ARM − pitcher HOLD ≥ 6 | 75% |
 | Steal 3rd | same, GREEN LIGHT runners only | 75% |
 | 1st to 3rd on a single | d20 + RUNNING + field − OF ARM ≥ 8 (LF −4, CF −1, RF +2) | |
 | 2nd to home on a single | d20 + RUNNING + field − OF ARM ≥ 6 (LF −3, RF −1) | |
@@ -74,12 +74,12 @@ Runs come out about 4.1 per game vs 4.48 real: the game leaves out wild
 pitches, passed balls, balks and errors that let runners take extra bases, and
 real lineups are stacked with their best hitters at the top. An optional
 "ball gets away" rule (natural 20 on the pitcher's advantage roll, checked
-against the catcher's RUN GAME) adds about 0.1 runs; it is off by default.
+against the catcher's ARM) adds about 0.1 runs; it is off by default.
 
 **Ratings:** STEAL from steal success (regressed toward what his speed predicts;
 the more he ran, the more his own rate counts), GREEN LIGHT for runners who
 attempted at twice the league rate, RUNNING from extra-bases-taken % and sprint
-speed, HOLD from steals against, RUN GAME from caught-stealing rate plus
+speed, HOLD from steals against, catcher ARM from caught-stealing rate plus
 blocking, FRAMING from framing runs, TURN from double-play runs, outfield ARM
 from arm runs or arm strength.
 

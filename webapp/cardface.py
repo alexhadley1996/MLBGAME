@@ -224,7 +224,7 @@ def _attr_tokens(card):
             items.append(_attr_item(d["pos"], "def"))
             if "framing" in d:
                 items += [_attr_item(f"FRM {fmt_rating(d.get('framing'))}", "def"),
-                          _attr_item(f"RG {fmt_rating(d.get('run_game'))}", "def")]
+                          _attr_item(f"ARM {fmt_rating(d.get('run_game'))}", "def")]
             if "range" in d:
                 items.append(_attr_item(f"RNG {fmt_rating(d.get('range'))}", "def"))
             if "turn" in d:
