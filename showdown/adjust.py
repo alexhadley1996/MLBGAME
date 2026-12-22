@@ -103,8 +103,8 @@ def card_targets(rates, mix, roe_rate=None, ifh=None, league_ifh_share=None):
             c[f"{bt} out"] += o
 
     if roe_rate is not None:
-        from_stars = C.STAR_ERROR_SHARE * sum(c[s] for s in STARS)
-        take_out_from(c, max(0.0, roe_rate - from_stars), "E")
+        # Errors on star plays count as hits, so all reached-on-error comes from E.
+        take_out_from(c, max(0.0, roe_rate), "E")
     return c
 
 

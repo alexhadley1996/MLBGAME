@@ -121,8 +121,9 @@ class Sim:
             z = _zone(b, rng)
             pos = GB["L" if b.bats == "L" else "R"][z] if k == "GB*" else _air_fielder(b, z, d)
             f = rng.randint(1, 20)
-            if f == 1:
-                ev = {"type": "E"}
+            if f == 1:                          # the hit, plus an error: everyone takes an extra base
+                ev = {"type": C.STAR_HIT_TYPE[k], "zone": z, "error": True}
+                self.st["STAR_E"] += 1
             elif f + d.r(pos) >= C.STAR_OUT_TARGET:
                 ev = {"type": {"GB*": "GB out", "LD*": "LD out", "FB*": "FB out (deep)"}[k]}
             else:
@@ -198,6 +199,12 @@ class Sim:
             elif t == "3B":
                 runs += sum(1 for x in bases if x)
                 bases = [None, None, b]
+            elif t == "2B" and ev.get("error"):          # double + error: batter to third, all score
+                runs += sum(1 for x in bases if x)
+                bases = [None, None, b]
+            elif t == "1B" and ev.get("error"):          # single + error: batter to second, runners +2
+                runs += (1 if r3 else 0) + (1 if r2 else 0)
+                bases = [None, b, r1]
             elif t == "2B":
                 runs += (1 if r2 else 0) + (1 if r3 else 0)
                 new3 = None

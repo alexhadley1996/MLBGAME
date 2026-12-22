@@ -103,9 +103,9 @@ def test_regression_modes():
 
 def test_star_odds():
     hit, err, out = star_probs(0)
-    assert (hit, err, out) == (0.45, 0.05, 0.50)
+    assert (hit, err, out) == (0.50, 0.05, 0.50)
     hit, err, out = star_probs(3)
-    assert err == 0.05 and out == 0.65
+    assert err == 0.05 and out == 0.65 and hit == 0.35
 
 
 def test_salary_text():

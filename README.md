@@ -37,8 +37,9 @@ then open http://localhost:8000 (the setup code is `test`).
      True talent mode.
    * A re-roll reads the other chart as printed. Shrinks round down.
 3. **Star plays (★):** contested balls. Roll the hitter's **spray** (d20) to
-   find the fielder, then d20 + fielder **Range**: natural 1 = error,
-   otherwise 11+ = out. Against average defense: 45% hit, 5% error, 50% out.
+   find the fielder, then d20 + fielder **Range**: 11+ = out, otherwise a hit (GB★ and LD★ singles, FB★ doubles). A natural 1 is
+   the hit plus an error: the batter and every runner take an extra base.
+   Against average defense: 50% hit, 50% out.
 4. **E** on a hitter's chart = reached on error (an out in his stats).
 5. **3-2** on a pitcher's chart = full count: d20 + catcher **FRAMING**,
    11+ = strikeout, otherwise a walk. These slots come equally out of his SO

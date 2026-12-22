@@ -89,10 +89,11 @@ TIE_WINDOW = 1.5
 PROCESS_WEIGHTS = {"AVG": 1, "SLG": 2, "wOBA": 3, "HR/650": 4 / 650 ** 2}
 
 # ------------------------------------------------------- star plays ---
-# A star play: d20 + fielder Range. Natural 1 = error. Otherwise 11+ = out.
+# A star play: d20 + fielder Range. 11+ = out, otherwise a hit.
+# Natural 1 = the hit plus an error: batter and every runner take an extra base.
 STAR_OUT_TARGET = 11
-# Against average defense (Range 0): 45% hit, 5% error, 50% out.
-STAR_HIT_SHARE = 0.45
+# Against average defense (Range 0): 50% hit (5 points of it with an error), 50% out.
+STAR_HIT_SHARE = 0.50
 STAR_ERROR_SHARE = 0.05
 # Share of each batted-ball type's hits that are "contested" (become stars).
 STAR_SHARE = {"GB": ("1B", 0.40), "LD": ("1B", 0.30), "FB": ("2B", 0.40)}

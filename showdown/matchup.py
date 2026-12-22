@@ -16,11 +16,12 @@ def p_hitter(onbase, control):
 
 
 def star_probs(def_range=0):
-    """(hit, error, out) for a star play against a fielder with this Range."""
+    """(hit, of which hit-plus-error, out) for a star play vs a fielder with this Range.
+
+    Natural 1 is always a hit plus an error (extra base); 11+ is an out.
+    """
     out = sum(1 for f in range(2, 21) if f + def_range >= C.STAR_OUT_TARGET)
-    err = 1
-    hit = 20 - err - out
-    return hit / 20, err / 20, out / 20
+    return (20 - out) / 20, 1 / 20, out / 20
 
 
 def framing_k_share(framing=0):
@@ -38,8 +39,7 @@ def resolve(chart, def_range=0, framing=0):
         if not p:
             continue
         if k in STARS:
-            res[C.STAR_HIT_TYPE[k]] += p * hit_p
-            res["ROE"] += p * err_p
+            res[C.STAR_HIT_TYPE[k]] += p * hit_p        # includes hit-plus-error
             res["OUT"] += p * out_p
         elif k == "E":
             res["ROE"] += p
@@ -132,12 +132,10 @@ def simulate(hit_chart, pit_chart, onbase, control, hit_mods=None, pit_mods=None
         if k in STARS:
             used += 1
             f = rng.randint(1, 20)
-            if f == 1:
-                k = "ROE"
-            elif f + def_range >= C.STAR_OUT_TARGET:
+            if f != 1 and f + def_range >= C.STAR_OUT_TARGET:
                 k = "OUT"
             else:
-                k = C.STAR_HIT_TYPE[k]
+                k = C.STAR_HIT_TYPE[k]          # natural 1: the hit, plus an error
         elif k == "E":
             k = "ROE"
         elif k in OUTS:
