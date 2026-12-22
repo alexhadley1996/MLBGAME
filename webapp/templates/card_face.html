@@ -50,7 +50,12 @@
     </div>
     <div class="sd-attrs">
       <span class="sd-attrs-left">
-        {% for a in face.attrs %}{% if not loop.first %}<span class="sd-dot">·</span>{% endif %}<span class="{% if a.pos %}sd-pos{% endif %}">{{ a.text }}</span>{% endfor %}
+        {% for g in face.attr_groups %}
+          {% if not loop.first %}<span class="sd-attr-div" aria-hidden="true"></span>{% endif %}
+          <span class="sd-attr-group sd-attr-{{ g.id }}">
+            {% for a in g["items"] %}{% if not loop.first %}<span class="sd-dot">·</span>{% endif %}<span class="{% if a.pos %}sd-pos{% endif %}">{{ a.text }}</span>{% endfor %}
+          </span>
+        {% endfor %}
       </span>
       <span class="sd-attrs-right">
         {% for tr in face.traits %}
