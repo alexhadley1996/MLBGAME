@@ -591,3 +591,32 @@ def test_cache_invalidates_stale_scanned_baseball_card_auto():
     assert photos._cache_has_bad_auto({"auto": {"url": "https://upload.wikimedia.org/a.jpg", "label": "1975 Topps baseball card"}})
     assert photos._cache_has_bad_auto({"auto": {"url": "https://media.gettyimages.com/x.jpg", "label": "Action shot"}})
     assert not photos._cache_has_bad_auto({"auto": {"url": "https://example.org/gibson.jpg", "label": "Bob Gibson pitching Cardinals"}})
+
+
+def test_manual_reframe_persists_custom_focus_and_zoom(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from webapp import app as webapp_app, db, photos
+
+    monkeypatch.setenv("DATA_MODE", "fixtures")
+    path = tmp_path / "reframe.sqlite"
+    eng = create_engine(f"sqlite:///{path}", future=True)
+    old_engine, old_url = db.engine, db.URL
+    try:
+        db.engine = eng
+        db.URL = f"sqlite:///{path}"
+        db.meta.create_all(eng)
+        db._migrate()
+        db.save_photo_framing(668939, 2023, "hitter", 18.5, 62.0, 1.65, focus="custom")
+        fr = photos.card_framing(668939, 2023, "hitter", "BAL")
+        assert fr["mode"] == "custom"
+        assert fr["focus_x"] == 18.5
+        assert fr["focus_y"] == 62.0
+        assert fr["zoom"] == 1.65
+
+        # Switching back to Auto clears custom framing
+        db.save_photo_framing(668939, 2023, "hitter", None, None, None, focus="auto")
+        fr2 = photos.card_framing(668939, 2023, "hitter", "BAL")
+        assert fr2["mode"] == "auto"
+    finally:
+        db.engine, db.URL = old_engine, old_url

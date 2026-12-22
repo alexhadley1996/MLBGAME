@@ -305,7 +305,7 @@ def get_card_photo(mlbam, year, kind):
 
 def _focus_mode(focus, default="auto"):
     focus = (focus or default or "auto").strip().lower()
-    return focus if focus in ("auto", "top", "center") else default
+    return focus if focus in ("auto", "top", "center", "custom") else default
 
 
 def save_card_photo(mlbam, year, kind, source, url=None, mime=None, data=None, focus=None,

@@ -7,6 +7,8 @@ top-weighted crop.
 """
 from __future__ import annotations
 
+import threading
+
 from io import BytesIO
 
 # Card geometry from the live .sd-card face.
@@ -86,6 +88,9 @@ def _resize_for_detect(im):
     return im, 1.0
 
 
+_HAAR_LOCK = threading.Lock()
+
+
 def _haar_boxes(im):
     """Return face/upper-body boxes in analysis-image pixels."""
     cascades = _load_cascades()
@@ -103,20 +108,22 @@ def _haar_boxes(im):
     min_face = max(18, int(min(im.size) * 0.06))
     for name, clf in cascades:
         try:
-            found = clf.detectMultiScale(
-                gray, scaleFactor=1.12, minNeighbors=4,
-                minSize=(min_face, min_face) if "face" in name else (min_face, int(min_face * 1.4)),
-            )
+            with _HAAR_LOCK:
+                found = clf.detectMultiScale(
+                    gray, scaleFactor=1.12, minNeighbors=4,
+                    minSize=(min_face, min_face) if "face" in name else (min_face, int(min_face * 1.4)),
+                )
         except Exception:
             continue
         boxes = [(int(x), int(y), int(w), int(h)) for x, y, w, h in found]
         if "profile" in name:
             try:
                 flipped = cv2.flip(gray, 1)
-                extra = clf.detectMultiScale(
-                    flipped, scaleFactor=1.12, minNeighbors=4,
-                    minSize=(min_face, min_face),
-                )
+                with _HAAR_LOCK:
+                    extra = clf.detectMultiScale(
+                        flipped, scaleFactor=1.12, minNeighbors=4,
+                        minSize=(min_face, min_face),
+                    )
                 iw = gray.shape[1]
                 boxes.extend((int(iw - x - w), int(y), int(w), int(h)) for x, y, w, h in extra)
             except Exception:

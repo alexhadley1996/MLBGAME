@@ -650,6 +650,8 @@ async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = 
                           kind: str = Form(...), action: str = Form(...),
                           next: str = Form(""), url: str = Form(""),
                           focus: str = Form("auto"), team: str = Form(""),
+                          focus_x: str = Form(""), focus_y: str = Form(""),
+                          zoom: str = Form(""),
                           file: UploadFile | None = File(None)):
     need_login(request)
     if kind not in ("hitter", "pitcher"):
@@ -679,8 +681,21 @@ async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = 
             db.reset_card_photo(mlbam, year, kind)
             return _photo_redirect(nxt, ok="Back to the auto photo.")
         if action == "focus":
-            db.save_photo_focus(mlbam, year, kind, focus)
+            norm = photos.normalize_focus(focus, "auto")
+            if norm == "auto":
+                db.save_photo_framing(mlbam, year, kind, None, None, None, focus="auto")
+            else:
+                db.save_photo_focus(mlbam, year, kind, norm)
             return _photo_redirect(nxt, ok="Framing saved.")
+        if action == "reframe":
+            try:
+                fx = max(0.0, min(100.0, float(focus_x)))
+                fy = max(0.0, min(100.0, float(focus_y)))
+                zm = max(1.0, min(2.5, float(zoom or 1.0)))
+            except (TypeError, ValueError):
+                raise ValueError("Invalid framing values.")
+            db.save_photo_framing(mlbam, year, kind, round(fx, 1), round(fy, 1), round(zm, 2), focus="custom")
+            return _photo_redirect(nxt, ok="Custom framing saved.")
         raise ValueError("Unknown photo action.")
     except ValueError as e:
         return _photo_redirect(nxt, error=str(e))
