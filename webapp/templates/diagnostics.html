@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% set active = 'admin' %}
+{% block main %}
+<h1>Diagnostics</h1>
+<p>Each data source, run live for {{ who or mlbam }} in {{ year }}. Screenshot this page if something failed.</p>
+<form method="get" class="row" style="margin-bottom:1rem">
+  <div><label for="m">MLB player ID</label><input id="m" name="mlbam" type="text" value="{{ mlbam }}"></div>
+  <div><label for="y">Season</label><input id="y" name="year" type="text" value="{{ year }}"></div>
+  <button class="btn">Run again</button>
+</form>
+<table class="ledger">
+  <thead><tr><th>Source</th><th>Result</th><th>Details</th></tr></thead>
+  <tbody>{% for name, ok, detail in results %}
+  <tr><td>{{ name }}</td><td class="{{ 'ok' if ok else 'error' }}">{{ 'Worked' if ok else 'Failed' }}</td>
+      <td><pre style="white-space:pre-wrap;font-size:0.75rem;margin:0">{{ detail }}</pre></td></tr>
+  {% endfor %}</tbody>
+</table>
+{% endblock %}

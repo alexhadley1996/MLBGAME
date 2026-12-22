@@ -37,7 +37,7 @@ def _try(notes, label, fn, *a):
     try:
         return fn(*a)
     except Exception as e:                      # a source being down shouldn't stop a card
-        notes.append(f"{label} unavailable ({type(e).__name__})")
+        notes.append(f"{label} unavailable ({type(e).__name__}: {str(e)[:120]})")
         return None
 
 

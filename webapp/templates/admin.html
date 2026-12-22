@@ -2,6 +2,7 @@
 {% set active = 'admin' %}
 {% block main %}
 <h1>Accounts</h1>
+<p><a href="/admin/diagnostics">Run data diagnostics</a> (checks every stats source live).</p>
 {% if message %}<p class="ok">{{ message }}</p>{% endif %}
 <table class="ledger" style="max-width:520px">
   <thead><tr><th>Username</th><th>Role</th></tr></thead>

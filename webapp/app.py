@@ -118,6 +118,35 @@ def add_user(request: Request, username: str = Form(...), password: str = Form(.
     return page(request, "admin.html", users=auth.all_users(), message=msg)
 
 
+@app.get("/admin/diagnostics", response_class=HTMLResponse)
+def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
+    """Run every data source for one player and show exactly what happened."""
+    need_login(request)
+    if not user(request)["is_admin"]:
+        raise HTTPException(403, "Only the site admin can run diagnostics.")
+    import traceback
+    from showdown.sources import mlb_statsapi as mlb, savant, bref
+    ids = players.by_mlbam(mlbam) or {}
+    checks = [
+        ("MLB season stats", lambda: mlb.season_splits(mlbam, year, "hitting")),
+        ("MLB league totals", lambda: mlb.league_totals(year)),
+        ("Savant batted balls", lambda: savant.batted_ball(year, "batter").get(mlbam)),
+        ("Savant sprint speed", lambda: savant.sprint_speed(year).get(mlbam)),
+        ("Savant expected stats", lambda: savant.expected_stats(year, "batter").get(mlbam)),
+        ("Savant OAA", lambda: savant.outs_above_average(year).get(mlbam)),
+        ("Savant arm strength", lambda: savant.arm_strength(year).get(mlbam)),
+        ("Baseball Reference", lambda: bref.hitter_extras(ids.get("bbref"), year)),
+    ]
+    results = []
+    for name, fn in checks:
+        try:
+            results.append((name, True, repr(fn())[:600]))
+        except Exception:
+            results.append((name, False, traceback.format_exc()[-1500:]))
+    return page(request, "diagnostics.html", results=results, mlbam=mlbam, year=year,
+                who=(ids.get("first", "") + " " + ids.get("last", "")).strip())
+
+
 # ------------------------------------------------------------ search/card ---
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, q: str = ""):

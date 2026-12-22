@@ -138,6 +138,12 @@ def build_hitter_card(s, baseline, mode="as_played", ref=None, regression=None):
     # On-Base follows overall offense; if regression changed his stats, move
     # his wRC+ (or OPS+) by the same amount.
     wrc, opsp = s.wrc_plus, s.ops_plus
+    if wrc is None and baseline.weights:
+        # Calculate wRC+ the FanGraphs way from his park-neutral line.
+        w = baseline.weights
+        wrc = ((_woba(raw, w) - _woba(baseline.league_rates, w)) / w["wOBAScale"]
+               + w["R/PA"]) / w["R/PA"] * 100
+        flags.append(f"wRC+ calculated by the site ({wrc:.0f}); upload FanGraphs data to use theirs")
     if regression != "as_happened" and baseline.weights:
         w = baseline.weights
         if wrc is not None:
@@ -237,6 +243,10 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None)
     real = stats(rates_to_dist(rates), B.weights)
 
     fipm, eram = s.fip_minus, s.era_minus
+    if fipm is None:
+        c = (baseline.weights or {}).get("cFIP", 3.1)
+        fipm = (_fip_core(raw) + c) / (_fip_core(baseline.league_rates) + c) * 100
+        flags.append(f"FIP- calculated by the site ({fipm:.0f}); upload FanGraphs data to use theirs")
     if regression != "as_happened":
         c = (baseline.weights or {}).get("cFIP", 3.1)
         ratio = (_fip_core(rates) + c) / (_fip_core(raw) + c)
