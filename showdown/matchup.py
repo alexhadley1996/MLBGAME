@@ -1,8 +1,13 @@
-"""Exact matchup math, a dice-level simulator, and the log5 yardstick."""
+"""Exact matchup math, a dice-level simulator, and the log5 yardstick.
+
+`hit_mods` are the hitter's tiers acting on the PITCHER's chart
+({"SO": Approach, "HR": Power}); `pit_mods` are the pitcher's tiers acting on
+the HITTER's chart ({"BB": Command, "HR": Groundball/Flyball}).
+"""
 import random
 from collections import Counter
 from . import config as C
-from .chart import STARS, OUTS, reshape
+from .chart import STARS, OUTS, apply_mods
 
 
 def p_hitter(onbase, control):
@@ -19,7 +24,7 @@ def star_probs(def_range=0):
 
 
 def resolve(chart, def_range=0):
-    """Outcome distribution from one chart read as printed."""
+    """Outcome distribution from one chart's counts."""
     hit_p, err_p, out_p = star_probs(def_range)
     res = Counter()
     for k, n in chart.items():
@@ -39,12 +44,12 @@ def resolve(chart, def_range=0):
     return res
 
 
-def expected(hit_chart, pit_chart, onbase, control,
-             approach_mult=1.0, command_mult=1.0, def_range=0):
+def expected(hit_chart, pit_chart, onbase, control, hit_mods=None, pit_mods=None,
+             def_range=0):
     """Exact per-PA outcome distribution for one batter vs one pitcher."""
     P = p_hitter(onbase, control)
-    h_eff, h_cut = reshape(hit_chart, "BB", command_mult)
-    p_eff, p_cut = reshape(pit_chart, "SO", approach_mult)
+    h_eff, h_cut, _, _ = apply_mods(hit_chart, pit_mods)
+    p_eff, p_cut, _, _ = apply_mods(pit_chart, hit_mods)
     h_raw, p_raw = resolve(hit_chart, def_range), resolve(pit_chart, def_range)
     h_side, p_side = resolve(h_eff, def_range), resolve(p_eff, def_range)
     res = Counter()
@@ -84,15 +89,12 @@ def log5(bat, pit, lg):
     return Counter({k: v / t for k, v in raw.items()})
 
 
-def simulate(hit_chart, pit_chart, onbase, control, approach_mult=1.0,
-             command_mult=1.0, def_range=0, n=10000, seed=1):
+def simulate(hit_chart, pit_chart, onbase, control, hit_mods=None, pit_mods=None,
+             def_range=0, n=10000, seed=1):
     """Roll the actual dice n times. Returns (outcome Counter, rolls-used Counter)."""
     rng = random.Random(seed)
-    keep_bb = round(hit_chart["BB"] * command_mult)
-    keep_so = round(pit_chart["SO"] * approach_mult)
-    # Stretched charts are read as reshaped; shrunk charts keep their printed numbers.
-    h_st = reshape(hit_chart, "BB", command_mult)[0] if command_mult > 1 else hit_chart
-    p_st = reshape(pit_chart, "SO", approach_mult)[0] if approach_mult > 1 else pit_chart
+    _, _, h_cutnums, h_read = apply_mods(hit_chart, pit_mods)
+    _, _, p_cutnums, p_read = apply_mods(pit_chart, hit_mods)
     res, rolls = Counter(), Counter()
 
     def read(chart, r):
@@ -105,16 +107,16 @@ def simulate(hit_chart, pit_chart, onbase, control, approach_mult=1.0,
     for _ in range(n):
         used = 2
         hitter_side = rng.randint(1, 20) + control <= onbase
-        r = rng.randint(1, 100)
         if hitter_side:
-            chart, other, key, keep, stretched = hit_chart, pit_chart, "BB", keep_bb, h_st
+            read_chart, other, cutnums = h_read, pit_chart, h_cutnums
         else:
-            chart, other, key, keep, stretched = pit_chart, hit_chart, "SO", keep_so, p_st
-        if keep < chart[key] and keep < r <= chart[key]:
+            read_chart, other, cutnums = p_read, hit_chart, p_cutnums
+        r = rng.randint(1, 100)
+        if r in cutnums:
             used += 1
             k = read(other, rng.randint(1, 100))
         else:
-            k = read(stretched, r)
+            k = read(read_chart, r)
         if k in STARS:
             used += 1
             f = rng.randint(1, 20)

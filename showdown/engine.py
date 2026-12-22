@@ -4,15 +4,19 @@ Calibration idea: a card's real stat line is the blend of its own chart (when
 it wins the advantage roll) and the average opponent's chart (when it loses),
 so the chart is solved for directly:
 
-  hitter:  real = P*h + (1-P)*(pitcher_after_approach + reroll_share*h)
-  pitcher: real = P*(hitter_after_command + reroll_share*pc) + (1-P)*pc
+  hitter:  real = P*h + (1-P)*(pitcher_after_hitter_tiers + reroll_share*h)
+  pitcher: real = P*(hitter_after_pitcher_tiers + reroll_share*pc) + (1-P)*pc
+
+Pipeline: real line -> park-neutral -> regression option -> (neutral era) ->
+card-space targets -> solve -> round -> polish.
 """
-from collections import OrderedDict, Counter
+from collections import OrderedDict
 from . import config as C
 from . import ratings as R
 from .adjust import per_pa, park_neutral, mix_park_neutral, era_convert, card_targets, take_out_from
-from .chart import HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots, reshape, OUTS
+from .chart import HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots, apply_mods, OUTS
 from .matchup import p_hitter, expected, stats, rates_to_dist, simulate
+from .regress import regress
 
 W = {"AVG": 1, "OBP": 3, "SLG": 2, "K%": 1, "BB%": 1, "HR/650": 4 / 650 ** 2,
      "wOBA": 3, "ROE%": 1}
@@ -70,20 +74,41 @@ def _clean(raw, layout):
     return {k: v / t for k, v in pos.items()}
 
 
-def _prepare(line, mix, park, baseline, mode, ref):
-    rates = park_neutral(per_pa(line), park)
+def _shifts():
+    return [0] + [d for s in range(1, C.MAX_LEVEL_SHIFT + 1) for d in (-s, s)]
+
+
+def _woba(r, w):
+    return (w["wBB"] * r["BB"] + w["wHBP"] * r["HBP"] + w["w1B"] * r["1B"]
+            + w["w2B"] * r["2B"] + w["w3B"] * r["3B"] + w["wHR"] * r["HR"])
+
+
+def _fip_core(r):
+    outs = 1 - (r["BB"] + r["HBP"] + r["1B"] + r["2B"] + r["3B"] + r["HR"])
+    return (13 * r["HR"] + 3 * (r["BB"] + r["HBP"]) - 2 * r["SO"]) / (outs / 3)
+
+
+def _prepare(line, mix, park, baseline, mode, ref, regression, kind, is_reliever=False):
+    raw = park_neutral(per_pa(line), park)
     mix = mix_park_neutral(mix, park)
+    lg_mix = vars(baseline.league.batted_ball)
+    rates, note = regress(raw, line.PA, baseline.league_rates, kind, regression,
+                          is_reliever=is_reliever, mix=mix, lg_mix=lg_mix)
     B = baseline
     if mode == "neutral":
         rates = era_convert(rates, baseline.league_rates, ref.league_rates)
         B = ref
-    return rates, mix, B
+    return raw, rates, mix, B, note
 
 
 # ------------------------------------------------------------- hitters ---
-def build_hitter_card(s, baseline, mode="as_played", ref=None):
+def build_hitter_card(s, baseline, mode="as_played", ref=None, regression=None):
+    regression = regression or C.DEFAULT_REGRESSION
     flags = list(s.notes)
-    rates, mix, B = _prepare(s.line, vars(s.batted_ball), s.park, baseline, mode, ref)
+    raw, rates, mix, B, note = _prepare(s.line, vars(s.batted_ball), s.park, baseline,
+                                        mode, ref, regression, "hitter")
+    if note:
+        flags.append(note)
     lg = B.league
 
     if s.line.ROE is not None:
@@ -107,51 +132,63 @@ def build_hitter_card(s, baseline, mode="as_played", ref=None):
     lg_obp = stats(rates_to_dist(B.league_rates))["OBP"]
     real = stats(rates_to_dist(rates), B.weights)
     real["ROE%"] = roe
-    natural, src = R.natural_onbase(s.wrc_plus, s.ops_plus, real["OBP"], lg_obp)
+
+    # On-Base follows overall offense; if regression changed his stats, move
+    # his wRC+ (or OPS+) by the same amount.
+    wrc, opsp = s.wrc_plus, s.ops_plus
+    if regression != "as_happened" and baseline.weights:
+        w = baseline.weights
+        if wrc is not None:
+            wrc += (_woba(rates, w) - _woba(raw, w)) / w["wOBAScale"] / w["R/PA"] * 100
+        elif opsp is not None:
+            a, b = stats(rates_to_dist(raw)), stats(rates_to_dist(rates))
+            lgs = stats(rates_to_dist(baseline.league_rates))
+            opsp += 100 * ((b["OBP"] - a["OBP"]) / lgs["OBP"] + (b["SLG"] - a["SLG"]) / lgs["SLG"])
+    natural, src = R.natural_onbase(wrc, opsp, real["OBP"], lg_obp)
     if src != "wRC+":
         flags.append(f"On-Base from {src} (no wRC+)")
 
-    approach, mult = R.tier(C.APPROACH_TIERS, rates["SO"] / B.league_rates["SO"])
-    p_eff, cut = reshape(B.pitcher_chart, "SO", mult)
+    approach, a_mult = R.tier(C.APPROACH_TIERS, rates["SO"] / B.league_rates["SO"])
+    power, p_mult = R.tier(C.POWER_TIERS, rates["HR"] / B.league_rates["HR"])
+    mods = {"SO": a_mult, "HR": p_mult}
+    p_eff, cut, _, _ = apply_mods(B.pitcher_chart, mods)
     p_eff = {k: v / 100 for k, v in p_eff.items()}
 
     tries = []
-    for shift in [0] + [d for s_ in range(1, C.MAX_LEVEL_SHIFT + 1) for d in (-s_, s_)]:
+    for shift in _shifts():
         ob = R.clamp(natural + shift, C.ONBASE_MIN, C.ONBASE_MAX)
         P = p_hitter(ob, C.BASE_CONTROL)
-        raw, neg = _solve(T, p_eff, P, cut, "H")
-        tries.append((neg > C.INFEASIBLE_TOLERANCE, abs(shift), neg, ob, raw))
+        sol, neg = _solve(T, p_eff, P, cut, "H")
+        tries.append((neg > C.INFEASIBLE_TOLERANCE, abs(shift), neg, ob, sol))
         if shift == 0 and neg <= C.INFEASIBLE_TOLERANCE:
             break
     tries.sort(key=lambda t: (t[0], t[1], t[2]))
-    infeasible, _, neg, ob, raw = tries[0]
+    infeasible, _, neg, ob, sol = tries[0]
     if ob != natural:
         flags.append(f"On-Base moved {natural} -> {ob} so the chart could be built")
     if infeasible:
         flags.append(f"chart needed {neg:.1%} impossible slots even after shifting; clipped")
 
-    chart = round_to_slots(_clean(raw, HITTER_LAYOUT), HITTER_LAYOUT)
+    chart = round_to_slots(_clean(sol, HITTER_LAYOUT), HITTER_LAYOUT)
 
     def err(c):
-        got = stats(expected(c, B.pitcher_chart, ob, C.BASE_CONTROL, mult, 1.0), B.weights)
+        got = stats(expected(c, B.pitcher_chart, ob, C.BASE_CONTROL, mods, None), B.weights)
         return _err(got, real)
 
     chart = polish(chart, err)
 
     card = OrderedDict(
-        kind="hitter", name=s.name, year=s.year, team=s.team, bats=s.bats, mode=mode,
+        kind="hitter", name=s.name, year=s.year, team=s.team, bats=s.bats,
+        mode=mode, regression=regression,
         onbase=ob, natural_onbase=natural, onbase_source=src,
-        approach=approach, approach_mult=mult, chart=chart,
+        approach=approach, power=power, mods=mods, chart=chart,
         salary=R.salary_text(s.salary, s.year), flags=flags,
     )
-    # Running
     spd, spd_src = R.speed(s.sprint_speed, s.line)
     card["speed"], card["speed_source"] = spd, spd_src
     card["jump"] = R.jump(s.line, lg.sb_pct)
-    # Spray (d20)
     sp = s.spray or _league_spray()
     card["spray"] = _d20(R.spray_zones(sp.pull, sp.center, sp.oppo))
-    # Defense
     chances = R.star_chances(B)
     card["defense"] = []
     for f in s.fielding:
@@ -162,57 +199,78 @@ def build_hitter_card(s, baseline, mode="as_played", ref=None):
         card["defense"].append(dict(pos=f.position, range=rng, arm=arm,
                                     range_source=rsrc, arm_source=asrc))
     card["validation"] = validate(card, B, real)
-    if s.wrc_plus is not None and B.weights:
-        card["validation"]["wRC+"] = _wrc_check(s.wrc_plus, card["validation"], B.weights)
+    if wrc is not None and B.weights:
+        card["validation"]["wRC+"] = _wrc_check(wrc, card["validation"], B.weights)
     return card
 
 
 # ------------------------------------------------------------ pitchers ---
-def build_pitcher_card(s, baseline, mode="as_played", ref=None):
+def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None):
+    regression = regression or C.DEFAULT_REGRESSION
     flags = list(s.notes)
-    rates, mix, B = _prepare(s.allowed, vars(s.batted_ball), s.park, baseline, mode, ref)
+    reliever = not (s.GS and s.GS / max(s.G, 1) >= 0.5)
+    raw, rates, mix, B, note = _prepare(s.allowed, vars(s.batted_ball), s.park, baseline,
+                                        mode, ref, regression, "pitcher", reliever)
+    if note:
+        flags.append(note)
     T = card_targets(rates, mix, roe_rate=None)
 
     lg_obp = stats(rates_to_dist(B.league_rates))["OBP"]
     real = stats(rates_to_dist(rates), B.weights)
-    natural, src = R.natural_control(s.fip_minus, s.era_minus, real["OBP"], lg_obp)
+
+    fipm, eram = s.fip_minus, s.era_minus
+    if regression != "as_happened":
+        c = (baseline.weights or {}).get("cFIP", 3.1)
+        ratio = (_fip_core(rates) + c) / (_fip_core(raw) + c)
+        fipm = fipm * ratio if fipm is not None else None
+        eram = eram * ratio if eram is not None else None
+    natural, src = R.natural_control(fipm, eram, real["OBP"], lg_obp)
     if src != "FIP-":
         flags.append(f"Control from {src} (no FIP-)")
 
-    command, mult = R.tier(C.COMMAND_TIERS, rates["BB"] / B.league_rates["BB"])
-    b_eff, cut = reshape(B.hitter_chart, "BB", mult)
+    command, c_mult = R.tier(C.COMMAND_TIERS, rates["BB"] / B.league_rates["BB"])
+    if regression == "true_talent":
+        lg_mix = vars(B.league.batted_ball)
+        fb_ratio = (mix["FB"] / sum(mix.values())) / (lg_mix["FB"] / sum(lg_mix.values()))
+        gbfb, g_mult = R.tier(C.GBFB_TIERS_TRUE_TALENT, fb_ratio)
+    else:
+        gbfb, g_mult = R.tier(C.GBFB_TIERS, rates["HR"] / B.league_rates["HR"])
+    mods = {"BB": c_mult, "HR": g_mult}
+    b_eff, cut, _, _ = apply_mods(B.hitter_chart, mods)
     b_eff = {k: v / 100 for k, v in b_eff.items()}
 
     tries = []
-    for shift in [0] + [d for s_ in range(1, C.MAX_LEVEL_SHIFT + 1) for d in (-s_, s_)]:
+    for shift in _shifts():
         ctrl = R.clamp(natural + shift, C.CONTROL_MIN, C.CONTROL_MAX)
         P = p_hitter(C.BASE_ONBASE, ctrl)
         Tp = OrderedDict(T)
         take_out_from(Tp, P * b_eff.get("E", 0.0), "E")   # hitters bring their own E results
-        raw, neg = _solve(Tp, b_eff, P, cut, "P")
-        raw["E"] = 0.0
-        tries.append((neg > C.INFEASIBLE_TOLERANCE, abs(shift), neg, ctrl, raw))
+        sol, neg = _solve(Tp, b_eff, P, cut, "P")
+        sol["E"] = 0.0
+        tries.append((neg > C.INFEASIBLE_TOLERANCE, abs(shift), neg, ctrl, sol))
         if shift == 0 and neg <= C.INFEASIBLE_TOLERANCE:
             break
     tries.sort(key=lambda t: (t[0], t[1], t[2]))
-    infeasible, _, neg, ctrl, raw = tries[0]
+    infeasible, _, neg, ctrl, sol = tries[0]
     if ctrl != natural:
         flags.append(f"Control moved {natural} -> {ctrl} so the chart could be built")
     if infeasible:
         flags.append(f"chart needed {neg:.1%} impossible slots even after shifting; clipped")
 
-    chart = round_to_slots(_clean(raw, PITCHER_LAYOUT), PITCHER_LAYOUT)
+    chart = round_to_slots(_clean(sol, PITCHER_LAYOUT), PITCHER_LAYOUT)
+    want = {k: v for k, v in real.items() if k != "ROE%"}
 
     def err(c):
-        got = stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, 1.0, mult), B.weights)
-        return _err(got, {k: v for k, v in real.items() if k != "ROE%"})
+        got = stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, None, mods), B.weights)
+        return _err(got, want)
 
     chart = polish(chart, err)
     real.pop("ROE%", None)
     card = OrderedDict(
-        kind="pitcher", name=s.name, year=s.year, team=s.team, throws=s.throws, mode=mode,
+        kind="pitcher", name=s.name, year=s.year, team=s.team, throws=s.throws,
+        mode=mode, regression=regression,
         control=ctrl, natural_control=natural, control_source=src,
-        command=command, command_mult=mult, chart=chart,
+        command=command, gbfb=gbfb, mods=mods, chart=chart,
         ip=R.innings_rating(s.G, s.GS, s.IP),
         salary=R.salary_text(s.salary, s.year), flags=flags,
     )
@@ -224,10 +282,10 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None):
 def validate(card, B, real, sims=10000):
     if card["kind"] == "hitter":
         args = (card["chart"], B.pitcher_chart, card["onbase"], C.BASE_CONTROL,
-                card["approach_mult"], 1.0)
+                card["mods"], None)
     else:
         args = (B.hitter_chart, card["chart"], C.BASE_ONBASE, card["control"],
-                1.0, card["command_mult"])
+                None, card["mods"])
     exact = stats(expected(*args), B.weights)
     res, rolls = simulate(*args, n=sims, seed=7)
     sim = stats(res, B.weights)
@@ -236,7 +294,7 @@ def validate(card, B, real, sims=10000):
 
 
 def _wrc_check(wrc_real, v, w):
-    """Card wRC+ implied by its wOBA vs the real (park-neutral) wOBA."""
+    """Card wRC+ implied by its wOBA vs the target (park-neutral) wOBA."""
     d = (v["exact"]["wOBA"] - v["real"]["wOBA"]) / w["wOBAScale"] / w["R/PA"] * 100
     return {"real": wrc_real, "card": wrc_real + d}
 

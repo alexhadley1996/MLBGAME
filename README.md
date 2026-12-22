@@ -18,7 +18,12 @@ website, card images and online play come in later phases.
      stretches it into the outs printed right after it.
    * **Command** (pitchers): *Painter* shrinks the hitter's BB range (cut-off
      rolls re-roll on the pitcher's chart); *Wild* stretches it.
-   * A re-roll reads the other chart as printed.
+   * **Power** (hitters): *Slap* shrinks the pitcher's HR range; *Slugger*
+     stretches it into the deep fly balls printed right before it.
+   * **Groundball / Flyball** (pitchers): shrinks or stretches the hitter's HR
+     range the same way. Judged on home run rate allowed, or on fly-ball rate in
+     True talent mode.
+   * A re-roll reads the other chart as printed. Shrinks round down.
 3. **Star plays (★):** contested balls. Roll the hitter's **spray** (d20) to
    find the fielder, then d20 + fielder **Range**: natural 1 = error,
    otherwise 11+ = out. Against average defense: 45% hit, 5% error, 50% out.
@@ -41,6 +46,19 @@ step (the **±1 rule**) when a chart can't otherwise be built, and flags it.
 Cards are **park-neutral**. Two eras are supported: **as played** (default:
 judged against the player's own season) and **neutral** (converted into one
 reference league). Ballpark cards add park effects back at the table.
+
+**Regression options** (chosen when a card is built):
+
+* **Small sample** (default): like Showdown Bot, partial seasons are blended
+  toward replacement level by PA ÷ 600 (relievers: about 60 innings of batters
+  faced). Full seasons are untouched.
+* **As it happened:** the real line, no regression.
+* **True talent:** every stat is regressed toward league average by how
+  quickly it becomes reliable (FanGraphs' stabilization points), so K% and BB%
+  barely move while a pitcher's home runs and hits on balls in play move a lot.
+  Pitchers' home runs regress toward what their fly-ball rate predicts.
+
+On-Base and Control are recalculated from the regressed stats.
 
 All tunable numbers live in `showdown/config.py`.
 
@@ -68,11 +86,10 @@ run to confirm column names.
 
 ## Known limits (Phase 1)
 
-* **Home-run floors.** A pitcher who allows very few homers, or a hitter who
-  hits almost none, can't always get all the way down to his real rate, because
-  the average opponent's chart already supplies some homers. Those cards are
-  clipped and flagged.
-* **Strikeout floor** for contact hitters with weak overall offense (rare).
+* **Edges of the scale.** In a 750-card stress test of made-up players, about
+  1 in 10 still needed clipping: mostly extreme contact hitters (K% under
+  about 10%, whose K% can come out up to 3 points high) and pitchers already
+  at Control 0. Clipped cards are flagged.
 * **Pitcher HR rounding:** one slot on a pitcher's chart is worth about 4 HR
   per season.
 * Not built yet: baserunning rules (steals, extra bases, double plays,

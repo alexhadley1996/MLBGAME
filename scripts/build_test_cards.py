@@ -37,11 +37,12 @@ for name in ("Gunnar Henderson", "Steven Kwan"):
     hs, h = cards[name]
     bat = park_neutral(per_pa(hs.line), hs.park)
     game = stats(expected(h["chart"], sandy["chart"], h["onbase"], sandy["control"],
-                          h["approach_mult"], sandy["command_mult"]))
+                          h["mods"], sandy["mods"]))
     y = stats(log5(bat, pit, lg))
     print(f"{name} vs Sandy Alcantara (hitter wins advantage "
           f"{p_hitter(h['onbase'], sandy['control']):.0%})")
     print("            log5    game")
-    for k in ("AVG", "OBP", "SLG", "K%", "BB%"):
-        print(f"  {k:7}{y[k]:8.3f}{game[k]:8.3f}")
+    for k in ("AVG", "OBP", "SLG", "K%", "BB%", "HR/650"):
+        fmt = "{:8.1f}" if k == "HR/650" else "{:8.3f}"
+        print(f"  {k:7}" + fmt.format(y[k]) + fmt.format(game[k]))
     print()

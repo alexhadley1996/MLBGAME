@@ -1,36 +1,52 @@
 """Plain-text card (the web page and printable image come in later phases)."""
 from . import config as C
-from .chart import ranges
+from .chart import ranges, positions, tier_count, apply_mods, _num
+
+# Which opponent tiers can change each range, by the card's kind.
+OPPONENT_TIERS = {
+    "hitter": {"BB": C.COMMAND_TIERS, "HR": C.GBFB_TIERS},
+    "pitcher": {"SO": C.APPROACH_TIERS, "HR": C.POWER_TIERS},
+}
 
 
-def _tier_note(n, tiers, label):
+def _tier_note(chart, key, tiers):
+    lo, hi = positions(chart)[key]
+    n = hi - lo + 1
     parts = []
     for name, t in tiers.items():
-        if t["mult"] == 1.0:
+        m = t["mult"]
+        if m == 1.0:
             continue
-        hi = round(n * t["mult"])
-        parts.append(f"{name} 01-{hi:02d}")
-    return f"   ({label} " + " · ".join(parts) + ")"
+        if m < 1:
+            keep = tier_count(n, m)
+            a, b = (lo, lo + keep - 1) if key != "HR" else (hi - keep + 1, hi)
+        else:
+            st = positions(apply_mods(chart, {key: m})[3])[key]
+            a, b = st
+        if b < a:
+            parts.append(f"{name}: none")
+        else:
+            parts.append(f"{name} {_num(a)}" + ("" if a == b else f"-{_num(b)}"))
+    return "   (vs " + " · ".join(parts) + ")"
 
 
 def card_text(card):
-    lines = []
     if card["kind"] == "hitter":
         head = f"{card['name'].upper()} · {card['year']} {card['team']} · Bats {card['bats']}"
-        sub = f"ON-BASE {card['onbase']} · APPROACH: {card['approach']}"
-        cut_key, tiers, label = "BB", C.COMMAND_TIERS, "vs"
+        sub = (f"ON-BASE {card['onbase']} · APPROACH: {card['approach']}"
+               f" · POWER: {card['power']}")
     else:
         head = f"{card['name'].upper()} · {card['year']} {card['team']} · Throws {card['throws']}"
-        sub = (f"CONTROL {card['control']} · COMMAND: {card['command']} · IP {card['ip']}")
-        cut_key, tiers, label = "SO", C.APPROACH_TIERS, "vs"
+        sub = (f"CONTROL {card['control']} · COMMAND: {card['command']}"
+               f" · {card['gbfb'].upper()} · IP {card['ip']}")
     if card.get("salary"):
         head = f"{head}{'':4}{card['salary']}"
-    lines += [head, sub, ""]
-    for label_, result, n, lo, hi in ranges(card["chart"]):
-        name = result.replace("*", "★")
-        row = f"{label_:>7}  {name}"
-        if result == cut_key:
-            row += _tier_note(n, tiers, label)
+    lines = [head, sub, ""]
+    tiers = OPPONENT_TIERS[card["kind"]]
+    for label, result, n, lo, hi in ranges(card["chart"]):
+        row = f"{label:>7}  {result.replace('*', '★')}"
+        if result in tiers:
+            row += _tier_note(card["chart"], result, tiers[result])
         lines.append(row)
     if card["kind"] == "hitter":
         sp = " · ".join(f"{a}{'' if a == b else '-' + str(b)} {z}" for z, a, b in card["spray"])
@@ -46,14 +62,14 @@ def card_text(card):
 def validation_text(card):
     v = card["validation"]
     keys = ["AVG", "OBP", "SLG", "K%", "BB%", "HR/650", "ROE%", "wOBA"]
-    rows = ["            real   dice-exact   10k sim"]
+    rows = [f"  [{card['regression'].replace('_', ' ')}]   target   dice-exact   10k sim"]
     for k in keys:
         if k in v["real"] and k in v["exact"]:
             fmt = "{:9.1f}" if k == "HR/650" else "{:9.3f}"
             rows.append(f"  {k:7}" + fmt.format(v["real"][k]) + fmt.format(v["exact"][k])
                         + "   " + fmt.format(v["sim"][k]))
     if "wRC+" in v:
-        rows.append(f"  wRC+     real {v['wRC+']['real']:.0f}, card {v['wRC+']['card']:.1f}")
+        rows.append(f"  wRC+     target {v['wRC+']['real']:.0f}, card {v['wRC+']['card']:.1f}")
     rows.append(f"  plate appearances settled in 2 rolls: {v['two_roll_share']:.0%}")
     if card["flags"]:
         rows += ["  notes:"] + [f"   - {f}" for f in card["flags"]]

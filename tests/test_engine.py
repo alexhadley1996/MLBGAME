@@ -4,7 +4,7 @@ from collections import OrderedDict
 from showdown import fixtures, config as C
 from showdown.baseline import build_baseline
 from showdown.engine import build_hitter_card, build_pitcher_card
-from showdown.chart import reshape, HITTER_LAYOUT, PITCHER_LAYOUT
+from showdown.chart import apply_mods, HITTER_LAYOUT, PITCHER_LAYOUT
 from showdown.matchup import star_probs, expected, stats
 from showdown.adjust import era_convert, per_pa
 from showdown.ratings import salary_text
@@ -34,6 +34,8 @@ def test_layouts_put_tto_first(cards):
     _, cs = cards
     assert list(cs["Gunnar Henderson"]["chart"])[0] == "BB"
     assert list(cs["Sandy Alcantara"]["chart"])[0] == "SO"
+    for c in cs.values():
+        assert list(c["chart"])[-2:] == ["FB out (deep)", "HR"]
 
 
 @pytest.mark.parametrize("name", ["Gunnar Henderson", "Steven Kwan", "Sandy Alcantara"])
@@ -55,16 +57,48 @@ def test_levels_follow_overall_quality(cards):
 def test_tiers(cards):
     _, cs = cards
     assert cs["Steven Kwan"]["approach"] == "Contact Hitter"
+    assert cs["Steven Kwan"]["power"] == "Slap"
     assert cs["Gunnar Henderson"]["approach"] == "Normal"
     assert cs["Sandy Alcantara"]["command"] == "Painter"
 
 
 def test_shrink_and_stretch():
-    chart = OrderedDict([("SO", 20), ("GB out", 30), ("BB", 10), ("1B", 40)])
-    c, cut = reshape(chart, "SO", 0.55)
-    assert c["SO"] == 11 and abs(cut - 0.09) < 1e-9
-    c, cut = reshape(chart, "SO", 1.15)
+    chart = OrderedDict([("SO", 20), ("GB out", 30), ("BB", 10), ("1B", 30),
+                         ("FB out (deep)", 4), ("HR", 6)])
+    c, cut, nums, _ = apply_mods(chart, {"SO": 0.55})
+    assert c["SO"] == 11 and abs(cut - 0.09) < 1e-9 and nums == set(range(12, 21))
+    c, cut, _, read = apply_mods(chart, {"SO": 1.15})
     assert c["SO"] == 23 and c["GB out"] == 27 and c["BB"] == 10 and cut == 0
+    # HR sits at the end: shrinking cuts the bottom of the range ...
+    c, cut, nums, _ = apply_mods(chart, {"HR": 0.5})
+    assert c["HR"] == 3 and nums == {95, 96, 97}
+    # ... and stretching turns deep fly balls into homers.
+    c, cut, _, read = apply_mods(chart, {"HR": 1.25})
+    assert c["HR"] == 8 and c["FB out (deep)"] == 2
+
+
+def test_regression_modes():
+    from showdown.models import BattingLine, HitterSeason
+    league, hitters, _ = fixtures.load(2026)
+    B = build_baseline(league)
+    g = hitters[0]
+    hot = HitterSeason(name="Hot Rookie", year=2026, team="BAL", bats="R",
+                       line=BattingLine(PA=100, H=35, D=8, T=1, HR=8, BB=12, SO=18, HBP=1),
+                       batted_ball=g.batted_ball, wrc_plus=210)
+    full = build_hitter_card(hot, B, regression="as_happened")
+    small = build_hitter_card(hot, B, regression="small_sample")
+    talent = build_hitter_card(hot, B, regression="true_talent")
+    assert small["onbase"] < full["onbase"]
+    assert small["validation"]["real"]["HR/650"] < full["validation"]["real"]["HR/650"]
+    # True talent keeps more of a fast-settling stat (K%) than a slow one (HR rate).
+    lg = stats(B.league_rates)
+    keep = lambda k: ((talent["validation"]["real"][k] - lg[k])
+                      / (full["validation"]["real"][k] - lg[k]))
+    assert keep("K%") > keep("HR/650")
+    # A full season is untouched by the small-sample option.
+    a = build_hitter_card(g, B, regression="as_happened")["chart"]
+    b = build_hitter_card(g, B, regression="small_sample")["chart"]
+    assert a == b
 
 
 def test_star_odds():

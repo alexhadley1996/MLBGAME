@@ -43,6 +43,44 @@ COMMAND_TIERS = {            # judged on BB% / league BB%
     "Wild":    {"min_ratio": 1.10, "mult": 1.20},
 }
 
+# Home runs. Shrinks round down, stretches take deep fly balls (which sit
+# right before HR on every card).
+POWER_TIERS = {              # hitters, judged on HR rate / league HR rate
+    "Slap":    {"max_ratio": 0.50, "mult": 0.50},
+    "Normal":  {"mult": 1.00},
+    "Slugger": {"min_ratio": 1.50, "mult": 1.25},
+}
+GBFB_TIERS = {               # pitchers, judged on HR rate allowed / league
+    "Groundball": {"max_ratio": 0.80, "mult": 0.60},
+    "Normal":     {"mult": 1.00},
+    "Flyball":    {"min_ratio": 1.25, "mult": 1.20},
+}
+GBFB_TIERS_TRUE_TALENT = {   # pitchers in True talent mode, judged on FB% / league FB%
+    "Groundball": {"max_ratio": 0.85, "mult": 0.60},
+    "Normal":     {"mult": 1.00},
+    "Flyball":    {"min_ratio": 1.15, "mult": 1.20},
+}
+
+# ------------------------------------------------------- regression ---
+# "as_happened": real stats. "small_sample" (default): blend toward a baseline by
+# PA / full season (like Showdown Bot). "true_talent": regress each stat toward
+# league average by how fast it becomes reliable.
+DEFAULT_REGRESSION = "small_sample"
+SMALL_SAMPLE_FULL_PA = 600
+RELIEVER_FULL_IP = 60
+BF_PER_IP = 4.25
+SMALL_SAMPLE_TARGET = "replacement"      # or "league"
+# Replacement level, relative to league rates.
+REPLACEMENT_HITTER = {"SO": 1.10, "BB": 0.85, "HBP": 1.0, "1B": 0.92, "2B": 0.88, "3B": 0.88, "HR": 0.75}
+REPLACEMENT_PITCHER = {"SO": 0.85, "BB": 1.15, "HBP": 1.0, "1B": 1.05, "2B": 1.10, "3B": 1.10, "HR": 1.25}
+# Plate appearances (batters faced) for each stat to become reliable
+# (FanGraphs / Russell Carleton; r = 0.7 between samples). Pitcher hit rates use
+# BABIP's 2,000 balls in play, converted to batters faced.
+STABILIZE_HITTER = {"SO": 60, "BB": 120, "HBP": 240, "1B": 290, "2B": 1610, "3B": 1610, "HR": 170}
+STABILIZE_PITCHER = {"SO": 70, "BB": 170, "HBP": 240, "1B": 2900, "2B": 2900, "3B": 2900, "HR": 1320}
+# With reliability r at n PA, r = n / (n + k)  ->  k = n * (1 - r) / r.
+STABILIZE_R = 0.7
+
 # ------------------------------------------------------- star plays ---
 # A star play: d20 + fielder Range. Natural 1 = error. Otherwise 11+ = out.
 STAR_OUT_TARGET = 11

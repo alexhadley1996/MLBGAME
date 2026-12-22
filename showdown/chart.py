@@ -1,20 +1,23 @@
 """Chart categories, layouts, rounding and the shrink/stretch mechanic."""
+import math
 from collections import OrderedDict
 
 OUTS = ["GB out", "FB out (shallow)", "FB out (deep)", "LD out", "PU out"]
+FRONT_OUTS = ["GB out", "FB out (shallow)", "LD out", "PU out"]   # follow BB / SO
 STARS = ["GB*", "LD*", "FB*"]
 HITS = ["1B", "2B", "3B", "HR"]
 
-# Hitter charts lead with BB (so a pitcher's Command can shrink/stretch it),
-# followed by the outs (so a stretch eats outs, not strikeouts).
-HITTER_LAYOUT = ["BB"] + OUTS + ["E", "SO", "HBP"] + STARS + HITS
-# Pitcher charts lead with SO, then outs, then BB further down.
-PITCHER_LAYOUT = ["SO"] + OUTS + ["BB", "HBP"] + STARS + HITS
-CATEGORIES = sorted(set(HITTER_LAYOUT) | set(PITCHER_LAYOUT))
+# Each card leads with the range its opponent's walk/strikeout tier changes,
+# followed by outs (so a stretch eats outs), and ends with deep fly balls and
+# then HR (so a home-run stretch turns deep flies into homers).
+HITTER_LAYOUT = (["BB"] + FRONT_OUTS + ["E", "SO", "HBP"] + STARS
+                 + ["1B", "2B", "3B", "FB out (deep)", "HR"])
+PITCHER_LAYOUT = (["SO"] + FRONT_OUTS + ["BB", "HBP"] + STARS
+                  + ["1B", "2B", "3B", "FB out (deep)", "HR"])
 
-
-def empty(layout):
-    return OrderedDict((k, 0.0) for k in layout)
+# Which ranges an opponent's tiers act on, and where the range sits on the card.
+FRONT_KEYS = ("SO", "BB")     # first on the card; the top of the range is cut
+BACK_KEYS = ("HR",)           # last on the card; the bottom of the range is cut
 
 
 def round_to_slots(rates, layout, slots=100):
@@ -29,16 +32,22 @@ def round_to_slots(rates, layout, slots=100):
     return OrderedDict((k, out[k]) for k in layout)
 
 
-def ranges(chart):
-    """[(label, result, count)] using d100 numbering where 100 shows as 00."""
-    rows, lo = [], 1
+def positions(chart):
+    """{result: (lo, hi)} on the d100 (empty results omitted)."""
+    pos, lo = {}, 1
     for k, n in chart.items():
-        if not n:
-            continue
-        hi = lo + n - 1
-        label = _num(lo) if n == 1 else f"{_num(lo)}-{_num(hi)}"
-        rows.append((label, k, n, lo, hi))
-        lo = hi + 1
+        if n:
+            pos[k] = (lo, lo + n - 1)
+        lo += n
+    return pos
+
+
+def ranges(chart):
+    """[(label, result, count, lo, hi)] using d100 numbering where 100 shows as 00."""
+    rows = []
+    for k, (lo, hi) in positions(chart).items():
+        label = _num(lo) if lo == hi else f"{_num(lo)}-{_num(hi)}"
+        rows.append((label, k, hi - lo + 1, lo, hi))
     return rows
 
 
@@ -46,31 +55,48 @@ def _num(n):
     return "00" if n == 100 else f"{n:02d}"
 
 
-def reshape(chart, key, mult):
-    """Apply an opponent's Approach/Command to the range `key` (first on the card).
+def tier_count(n, mult):
+    """Slots kept (shrink, rounded down) or reached (stretch, rounded) for a tier."""
+    if mult < 1:
+        return math.floor(n * mult + 1e-9)
+    return round(n * mult)
 
-    Returns (new_chart, reroll_share). Shrinking cuts the top of the range and
-    those rolls re-roll on the other card; stretching takes the numbers right
-    after the range, which by layout are the in-play outs.
+
+def apply_mods(chart, mods):
+    """Apply an opponent's tiers, e.g. {"SO": 0.55, "HR": 1.25}.
+
+    Returns (effective_chart, reroll_share, cut_numbers, stretched_chart):
+      effective_chart  counts after shrinks and stretches (shrunk slots removed)
+      reroll_share     share of rolls that re-roll on the other card
+      cut_numbers      set of d100 numbers (as printed) that re-roll
+      stretched_chart  printed chart with only the stretches applied (for reading rolls)
     """
-    c = OrderedDict(chart)
-    n = c[key]
-    target = round(n * mult)
-    if target <= n:
-        c[key] = target
-        return c, (n - target) / 100.0
-    extra = target - n
-    for k in OUTS:
-        take = min(c.get(k, 0), extra)
-        c[k] -= take
-        c[key] += take
-        extra -= take
-        if not extra:
-            break
-    return c, 0.0
-
-
-def tier_range(chart, key, mult):
-    """The printed range for a tier, e.g. SO 01-19 -> Contact Hitter 01-12."""
-    n = chart[key]
-    return 1, round(n * mult)
+    eff = OrderedDict(chart)
+    stretched = OrderedDict(chart)
+    pos = positions(chart)
+    cut_numbers = set()
+    for key, mult in (mods or {}).items():
+        n = chart.get(key, 0)
+        if mult == 1 or n == 0:
+            continue
+        target = tier_count(n, mult)
+        if target <= n:
+            cut = n - target
+            eff[key] -= cut
+            lo, hi = pos[key]
+            if key in FRONT_KEYS:
+                cut_numbers |= set(range(hi - cut + 1, hi + 1))
+            else:
+                cut_numbers |= set(range(lo, lo + cut))
+        else:
+            extra = target - n
+            donors = FRONT_OUTS if key in FRONT_KEYS else ["FB out (deep)"]
+            for d in donors:
+                take = min(stretched.get(d, 0), extra)
+                for c in (eff, stretched):
+                    c[d] -= take
+                    c[key] += take
+                extra -= take
+                if not extra:
+                    break
+    return eff, len(cut_numbers) / 100.0, cut_numbers, stretched
