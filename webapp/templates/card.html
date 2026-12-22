@@ -41,7 +41,7 @@
     </ol>
 
     {% if hitter %}
-    <table class="spray" aria-label="Spray, roll d20 for star plays">
+    <table class="spray" aria-label="Spray, roll d20 for asterisk plays">
       <caption>Spray (d20)</caption>
       <tr>{% for z, lo, hi in card.spray %}<th scope="col">{{ z }}</th>{% endfor %}</tr>
       <tr>{% for z, lo, hi in card.spray %}<td>{{ lo }}{% if hi != lo %}–{{ hi }}{% endif %}</td>{% endfor %}</tr>
@@ -78,7 +78,7 @@
     {% if card.flags or card.league_notes %}
     <h3>Notes</h3>
     <ul class="notes">
-      {% for f in card.flags %}<li {% if 'impossible' in f or 'unavailable' in f %}class="warn"{% endif %}>{{ f|replace('*', '★')|capitalize_first }}</li>{% endfor %}
+      {% for f in card.flags %}<li {% if 'impossible' in f or 'unavailable' in f %}class="warn"{% endif %}>{{ f|capitalize_first }}</li>{% endfor %}
       {% for f in card.league_notes %}<li>League: {{ f }}</li>{% endfor %}
     </ul>
     {% endif %}

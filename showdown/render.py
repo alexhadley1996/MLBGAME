@@ -56,7 +56,7 @@ def card_text(card):
         head = f"{head}{'':4}{card['salary']}"
     lines = [head, sub, ""]
     for label, result, n, lo, hi in ranges(card["chart"]):
-        row = f"{label:>7}  {result.replace('*', '★')}"
+        row = f"{label:>7}  {result}"
         row += _tier_note(card["chart"], result, None, card["kind"])
         lines.append(row)
     if card["kind"] == "hitter":
@@ -94,7 +94,7 @@ def validation_text(card):
 GROUP = {"BB": "tto", "SO": "tto", "HR": "tto", "HBP": "tto", "3-2": "tto",
          "1B": "hit", "2B": "hit", "3B": "hit", "E": "safe",
          "GB*": "star", "LD*": "star", "FB*": "star"}
-NAMES = {"GB*": "GB★", "LD*": "LD★", "FB*": "FB★", "FB out (shallow)": "FB out, shallow",
+NAMES = {"FB out (shallow)": "FB out, shallow",
          "FB out (deep)": "FB out, deep", "3-2": "3-2 count", "E": "Reached on error"}
 
 
