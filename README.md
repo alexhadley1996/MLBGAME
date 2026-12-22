@@ -25,16 +25,17 @@ then open http://localhost:8000 (the setup code is `test`).
    batter's **On-Base** → use the pitcher's chart; otherwise the hitter's.
 2. **Outcome (d100):** read the result off that chart.
    * Hitter charts start with **BB**; pitcher charts start with **SO**.
-   * **Approach** (hitters): *Contact Hitter* shrinks the pitcher's SO range
-     (rolls in the cut-off part re-roll on the hitter's chart); *Swing and Miss*
-     stretches it into the outs printed right after it.
-   * **Command** (pitchers): *Painter* shrinks the hitter's BB range (cut-off
-     rolls re-roll on the pitcher's chart); *Wild* stretches it.
-   * **Power** (hitters): *Slap* shrinks the pitcher's HR range; *Slugger*
-     stretches it into the deep fly balls printed right before it.
-   * **Groundball / Flyball** (pitchers): shrinks or stretches the hitter's HR
-     range the same way. Judged on home run rate allowed, or on fly-ball rate in
-     True talent mode.
+   * Each player has two **traits**, each blank (normal) or one of two tags:
+     * Hitters, strikeouts: **CONT** (Contact) shrinks the pitcher's SO range
+       (cut-off rolls re-roll on the hitter's chart); **WHIF** (Whiff)
+       stretches it into the outs printed right after it.
+     * Hitters, power: **SLAP** shrinks the pitcher's HR range; **SLG**
+       (Slugger) stretches it into the deep fly balls right before it.
+     * Pitchers, walks: **CMD** (Command) shrinks the hitter's BB range
+       (cut-off rolls re-roll on the pitcher's chart); **WILD** stretches it.
+     * Pitchers, home runs: **GB** (Groundball) shrinks the hitter's HR range;
+       **FB** (Flyball) stretches it. Judged on home run rate allowed, or on
+       fly-ball rate in True talent mode.
    * A re-roll reads the other chart as printed. Shrinks round down.
 3. **Star plays (★):** contested balls. Roll the hitter's **spray** (d20) to
    find the fielder, then d20 + fielder **Range**: 11+ = out, otherwise a hit (GB★ and LD★ singles, FB★ doubles). A natural 1 is

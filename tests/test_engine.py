@@ -56,10 +56,11 @@ def test_levels_follow_overall_quality(cards):
 
 def test_tiers(cards):
     _, cs = cards
-    assert cs["Steven Kwan"]["approach"] == "Contact Hitter"
+    assert cs["Steven Kwan"]["approach"] == "Contact"
     assert cs["Steven Kwan"]["power"] == "Slap"
     assert cs["Gunnar Henderson"]["approach"] == "Normal"
-    assert cs["Sandy Alcantara"]["command"] == "Painter"
+    assert cs["Sandy Alcantara"]["command"] == "Command"
+    assert C.TRAIT_TAGS["Contact"] == "CONT" and C.TRAIT_TAGS["Painter"] == "CMD"
 
 
 def test_shrink_and_stretch():

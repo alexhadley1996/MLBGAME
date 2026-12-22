@@ -25,6 +25,7 @@ app.add_middleware(SessionMiddleware, secret_key=os.environ.get("SECRET_KEY") or
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 tpl = Jinja2Templates(directory=HERE / "templates")
 tpl.env.filters["capitalize_first"] = lambda s: s[:1].upper() + s[1:]
+tpl.env.filters["tag"] = lambda name: C.TRAIT_TAGS.get(name, "")
 db.init()
 
 REGRESSIONS = [("small_sample", "Small sample"), ("as_happened", "As it happened"),

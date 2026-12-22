@@ -20,11 +20,11 @@
       <div class="plate"><b>{{ card.onbase if hitter else card.control }}</b><span>{{ 'On-Base' if hitter else 'Control' }}</span></div>
       <dl class="traits">
         {% if hitter %}
-          <dt>Approach</dt><dd>{{ card.approach }}</dd>
-          <dt>Power</dt><dd>{{ card.power }}</dd>
+          <dt>Strikeouts</dt><dd>{% if card.approach|tag %}<span class="tag">{{ card.approach|tag }}</span>{% else %}Normal{% endif %}</dd>
+          <dt>Power</dt><dd>{% if card.power|tag %}<span class="tag">{{ card.power|tag }}</span>{% else %}Normal{% endif %}</dd>
         {% else %}
-          <dt>Command</dt><dd>{{ card.command }}</dd>
-          <dt>Batted balls</dt><dd>{{ card.gbfb }}</dd>
+          <dt>Walks</dt><dd>{% if card.command|tag %}<span class="tag">{{ card.command|tag }}</span>{% else %}Normal{% endif %}</dd>
+          <dt>Home runs</dt><dd>{% if card.gbfb|tag %}<span class="tag">{{ card.gbfb|tag }}</span>{% else %}Normal{% endif %}</dd>
           <dt>Innings</dt><dd>{{ card.ip }}</dd>
           <dt>Hold</dt><dd>{{ '%+d' % card.hold if card.hold else '0' }}</dd>
         {% endif %}

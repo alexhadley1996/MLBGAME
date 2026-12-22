@@ -17,6 +17,7 @@ def _tier_note(chart, key, tiers):
         m = t["mult"]
         if m == 1.0:
             continue
+        tag = t.get("abbr", name)
         if m < 1:
             keep = tier_count(n, m)
             a, b = (lo, lo + keep - 1) if key != "HR" else (hi - keep + 1, hi)
@@ -24,21 +25,22 @@ def _tier_note(chart, key, tiers):
             st = positions(apply_mods(chart, {key: m})[3])[key]
             a, b = st
         if b < a:
-            parts.append(f"{name}: none")
+            parts.append(f"{tag}: none")
         else:
-            parts.append(f"{name} {_num(a)}" + ("" if a == b else f"-{_num(b)}"))
+            parts.append(f"{tag} {_num(a)}" + ("" if a == b else f"-{_num(b)}"))
     return "   (vs " + " · ".join(parts) + ")"
 
 
 def card_text(card):
     if card["kind"] == "hitter":
         head = f"{card['name'].upper()} · {card['year']} {card['team']} · Bats {card['bats']}"
-        sub = (f"ON-BASE {card['onbase']} · APPROACH: {card['approach']}"
-               f" · POWER: {card['power']}")
+        tags = " ".join(C.TRAIT_TAGS[x] for x in (card["approach"], card["power"]) if x in C.TRAIT_TAGS)
+        sub = f"ON-BASE {card['onbase']}" + (f"   {tags}" if tags else "")
     else:
         head = f"{card['name'].upper()} · {card['year']} {card['team']} · Throws {card['throws']}"
-        sub = (f"CONTROL {card['control']} · COMMAND: {card['command']}"
-               f" · {card['gbfb'].upper()} · IP {card['ip']} · HOLD {card['hold']:+d}")
+        tags = " ".join(C.TRAIT_TAGS[x] for x in (card["command"], card["gbfb"]) if x in C.TRAIT_TAGS)
+        sub = (f"CONTROL {card['control']}" + (f"   {tags}" if tags else "")
+               + f" · IP {card['ip']} · HOLD {card['hold']:+d}")
     if card.get("salary"):
         head = f"{head}{'':4}{card['salary']}"
     lines = [head, sub, ""]
@@ -104,7 +106,7 @@ def card_rows(card):
                     a, b = (lo, lo + keep - 1) if result != "HR" else (hi - keep + 1, hi)
                 else:
                     a, b = positions(apply_mods(chart, {result: m})[3])[result]
-                notes.append((name, "none" if b < a else (_num(a) if a == b else f"{_num(a)}–{_num(b)}")))
+                notes.append((t.get("abbr", name), "none" if b < a else (_num(a) if a == b else f"{_num(a)}–{_num(b)}")))
         rows.append({"range": label.replace("-", "–"), "result": NAMES.get(result, result),
                      "group": GROUP.get(result, "out"), "tiers": notes, "count": n})
     return rows

@@ -33,33 +33,38 @@ PITCHER_TILT = {
 # < 1 shrinks the range (cut-off rolls re-roll on the other card);
 # > 1 stretches it into the outs printed right after it.
 APPROACH_TIERS = {           # judged on K% / league K%
-    "Contact Hitter": {"max_ratio": 0.825, "mult": 0.55},
+    "Contact": {"abbr": "CONT", "max_ratio": 0.825, "mult": 0.55},
     "Normal":         {"mult": 1.00},
-    "Swing and Miss": {"min_ratio": 1.075, "mult": 1.15},
+    "Whiff":   {"abbr": "WHIF", "min_ratio": 1.075, "mult": 1.15},
 }
 COMMAND_TIERS = {            # judged on BB% / league BB%
-    "Painter": {"max_ratio": 0.825, "mult": 0.65},
+    "Command": {"abbr": "CMD", "max_ratio": 0.825, "mult": 0.65},
     "Normal":  {"mult": 1.00},
-    "Wild":    {"min_ratio": 1.10, "mult": 1.20},
+    "Wild":    {"abbr": "WILD", "min_ratio": 1.10, "mult": 1.20},
 }
 
 # Home runs. Shrinks round down, stretches take deep fly balls (which sit
 # right before HR on every card).
 POWER_TIERS = {              # hitters, judged on HR rate / league HR rate
-    "Slap":    {"max_ratio": 0.50, "mult": 0.50},
+    "Slap":    {"abbr": "SLAP", "max_ratio": 0.50, "mult": 0.50},
     "Normal":  {"mult": 1.00},
-    "Slugger": {"min_ratio": 1.50, "mult": 1.25},
+    "Slugger": {"abbr": "SLG", "min_ratio": 1.50, "mult": 1.25},
 }
 GBFB_TIERS = {               # pitchers, judged on HR rate allowed / league
-    "Groundball": {"max_ratio": 0.80, "mult": 0.60},
+    "Groundball": {"abbr": "GB", "max_ratio": 0.80, "mult": 0.60},
     "Normal":     {"mult": 1.00},
-    "Flyball":    {"min_ratio": 1.25, "mult": 1.20},
+    "Flyball":    {"abbr": "FB", "min_ratio": 1.25, "mult": 1.20},
 }
 GBFB_TIERS_TRUE_TALENT = {   # pitchers in True talent mode, judged on FB% / league FB%
-    "Groundball": {"max_ratio": 0.85, "mult": 0.60},
+    "Groundball": {"abbr": "GB", "max_ratio": 0.85, "mult": 0.60},
     "Normal":     {"mult": 1.00},
-    "Flyball":    {"min_ratio": 1.15, "mult": 1.20},
+    "Flyball":    {"abbr": "FB", "min_ratio": 1.15, "mult": 1.20},
 }
+
+# Trait tags shown on cards (and names from before the rename, for saved cards).
+TRAIT_TAGS = {name: t["abbr"] for tiers in (APPROACH_TIERS, POWER_TIERS, COMMAND_TIERS, GBFB_TIERS)
+              for name, t in tiers.items() if "abbr" in t}
+TRAIT_TAGS.update({"Contact Hitter": "CONT", "Swing and Miss": "WHIF", "Painter": "CMD"})
 
 # ------------------------------------------------------- regression ---
 # "as_happened": real stats. "small_sample" (default): blend toward a baseline by

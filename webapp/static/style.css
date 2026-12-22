@@ -103,6 +103,8 @@ input[type=search] { font-size: 1.3rem; width: min(560px, 100%); }
 .traits { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.7rem; align-content: center; }
 .traits dt { color: #4c5a52; font-size: 0.9rem; }
 .traits dd { margin: 0; font-weight: 700; }
+.tag { font-family: var(--display); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.03em;
+       border: 2px solid var(--green); color: var(--green); padding: 0 0.3rem; border-radius: 2px; }
 
 .ladder { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
 .ladder li { display: grid; grid-template-columns: 4.6rem 1fr; column-gap: 0.7rem;
