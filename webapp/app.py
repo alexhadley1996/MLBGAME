@@ -294,6 +294,61 @@ def save(request: Request, mlbam: int = Form(...), year: int = Form(...),
     return RedirectResponse(f"/collection/{cid}?saved=1", 303)
 
 
+# ------------------------------------------------------------- seasons ---
+HITTER_POS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
+SEASON_SORTS = [("best", "Best first"), ("name", "Name"), ("team", "Team"), ("pos", "Position")]
+
+
+def _season_row(mlbam, kind, card, regression):
+    tags = [C.TRAIT_TAGS[t] for t in ((card.get("approach"), card.get("power")) if kind == "hitter"
+                                      else (card.get("command"), card.get("gbfb")))
+            if t in C.TRAIT_TAGS]
+    if kind == "hitter":
+        d = sorted(card.get("defense") or [], key=lambda x: -x.get("innings", 0))
+        pos = [x["pos"] for x in d] or ["DH"]
+        rating, label = card.get("onbase"), "On-Base"
+    else:
+        pos = [card.get("role") or "P"]
+        rating, label = card.get("control"), "Control"
+    order = (HITTER_POS + ["SP", "RP", "P"])
+    return {"name": card.get("name", ""), "last": card.get("name", "").split(" ")[-1],
+            "team": card.get("team", ""), "kind": kind, "pos": pos,
+            "pos_order": order.index(pos[0]) if pos[0] in order else 99,
+            "rating": rating, "label": label, "tags": tags, "salary": card.get("salary"),
+            "href": f"/card?mlbam={mlbam}&year={card.get('year')}&kind={kind}&regression={regression}"}
+
+
+@app.get("/season", response_class=HTMLResponse)
+def season(request: Request, year: int = 0, show: str = "all", team: str = "", pos: str = "",
+           sort: str = "best", regression: str = C.DEFAULT_REGRESSION):
+    need_login(request)
+    if regression not in dict(REGRESSIONS):
+        regression = C.DEFAULT_REGRESSION
+    years = db.built_years(cardstore.VERSION)
+    year = year or (years[0] if years else 2026)
+    rows = [_season_row(m, k, c, regression)
+            for m, k, c in db.list_built(year, regression, cardstore.VERSION)]
+    teams = sorted({r["team"] for r in rows if r["team"]})
+    total = len(rows)
+    if show in ("hitter", "pitcher"):
+        rows = [r for r in rows if r["kind"] == show]
+    if team:
+        rows = [r for r in rows if r["team"] == team]
+    if pos:
+        rows = [r for r in rows if pos in r["pos"]]
+    keys = {
+        "best": lambda r: (r["kind"] != "hitter", -(r["rating"] or 0), r["last"]),
+        "name": lambda r: (r["last"], r["name"]),
+        "team": lambda r: (r["team"], r["kind"] != "hitter", r["pos_order"], r["last"]),
+        "pos": lambda r: (r["pos_order"], -(r["rating"] or 0), r["last"]),
+    }
+    rows.sort(key=keys.get(sort, keys["best"]))
+    return page(request, "season.html", rows=rows, total=total, years=years or [year], year=year,
+                show=show, team=team, pos=pos, sort=sort, teams=teams, sorts=SEASON_SORTS,
+                positions=HITTER_POS + ["SP", "RP"], regression=regression,
+                regressions=REGRESSIONS, is_admin=user(request)["is_admin"])
+
+
 @app.get("/collection", response_class=HTMLResponse)
 def collection(request: Request, who: str = ""):
     need_login(request)

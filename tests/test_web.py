@@ -228,3 +228,17 @@ def test_bad_photo_upload_is_rejected():
     assert "JPEG" in r.text or "photo" in r.text.lower()
 
 
+
+
+def test_season_page():
+    from webapp import db, cardstore
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    c.get("/card?mlbam=683002&year=2026&kind=hitter")
+    c.get("/card?mlbam=645261&year=2026&kind=pitcher")
+    page = c.get("/season?year=2026").text
+    assert "2026 cards" in page and "Gunnar Henderson" in page and "Sandy Alcantara" in page
+    assert page.index("Gunnar Henderson") < page.index("Sandy Alcantara")   # hitters first
+    only_p = c.get("/season?year=2026&show=pitcher").text
+    assert "Sandy Alcantara" in only_p and "Gunnar Henderson" not in only_p
+    assert "Gunnar Henderson" in c.get("/season?year=2026&pos=SS").text
+    assert "No ready-made cards for 1950" in c.get("/season?year=1950").text

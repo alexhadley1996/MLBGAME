@@ -14,6 +14,7 @@
     {% if user %}
     <nav aria-label="Main">
       <a href="/" {% if active == 'build' %}aria-current="page"{% endif %}>Build a card</a>
+      <a href="/season" {% if active == 'season' %}aria-current="page"{% endif %}>Seasons</a>
       <a href="/collection" {% if active == 'collection' %}aria-current="page"{% endif %}>Collection</a>
       <a href="/uploads" {% if active == 'uploads' %}aria-current="page"{% endif %}>FanGraphs uploads</a>
       {% if user.is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Accounts</a>{% endif %}

@@ -353,3 +353,18 @@ def save_photo_cache(mlbam, payload, year=None, team=None):
         else:
             con.execute(insert(photo_cache).values(
                 mlbam=mlbam, year=year, team=team, payload=body, fetched=time.time()))
+
+
+def list_built(year, regression, version):
+    """[(mlbam, kind, card dict)] of saved cards for one season and stat version."""
+    with engine.connect() as con:
+        rows = con.execute(select(built.c.mlbam, built.c.kind, built.c.card).where(and_(
+            built.c.year == int(year), built.c.regression == regression,
+            built.c.version == version))).all()
+    return [(r[0], r[1], json.loads(r[2])) for r in rows]
+
+
+def built_years(version):
+    with engine.connect() as con:
+        rows = con.execute(select(built.c.year).where(built.c.version == version).distinct()).all()
+    return sorted((r[0] for r in rows), reverse=True)
