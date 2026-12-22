@@ -1,0 +1,43 @@
+{
+  "_about": "Hand-entered 2026 test data (Baseball-Reference, FanGraphs, Baseball Savant), used until the live data pipeline is running.",
+  "league": {
+    "year": 2026,
+    "line": {"PA": 183849, "H": 39849, "D": 7493, "T": 671, "HR": 5575, "BB": 16337,
+             "SO": 40700, "HBP": 2118, "SF": 1298, "SB": 3289, "CS": 984},
+    "batted_ball": {"GB": 0.43, "LD": 0.24, "FB": 0.26, "PU": 0.07},
+    "woba_weights": {"wOBA": 0.316, "wOBAScale": 1.238, "wBB": 0.698, "wHBP": 0.729,
+                     "w1B": 0.890, "w2B": 1.261, "w3B": 1.596, "wHR": 2.049, "R/PA": 0.118},
+    "roe_rate": null,
+    "sb_pct": 0.7697
+  },
+  "parks": {
+    "BAL": {"single": 102, "double": 96, "triple": 98, "HR": 100, "SO": 98, "BB": 97, "GB": 100, "FB": 100, "LD": 101},
+    "CLE": {"single": 100, "double": 101, "triple": 89, "HR": 97, "SO": 101, "BB": 101, "GB": 101, "FB": 96, "LD": 97},
+    "MIA": {"single": 101, "double": 103, "triple": 109, "HR": 96, "SO": 99, "BB": 102, "GB": 102, "FB": 99, "LD": 103}
+  },
+  "hitters": [
+    {"name": "Gunnar Henderson", "year": 2026, "team": "BAL", "bats": "L",
+     "line": {"PA": 702, "H": 140, "D": 27, "T": 6, "HR": 24, "BB": 67, "SO": 156,
+              "HBP": 10, "SF": 2, "SH": 0, "SB": 10, "CS": 5},
+     "batted_ball": {"GB": 0.441, "LD": 0.232, "FB": 0.260, "PU": 0.066},
+     "spray": {"pull": 0.426, "center": 0.354, "oppo": 0.220},
+     "wrc_plus": 101, "sprint_speed": 28.2,
+     "fielding": [{"position": "SS", "innings": 1311.1, "oaa": 1}]},
+    {"name": "Steven Kwan", "year": 2026, "team": "CLE", "bats": "L",
+     "line": {"PA": 637, "H": 152, "D": 21, "T": 3, "HR": 3, "BB": 85, "SO": 62,
+              "HBP": 4, "SF": 3, "SH": 5, "SB": 10, "CS": 3},
+     "batted_ball": {"GB": 0.419, "LD": 0.309, "FB": 0.223, "PU": 0.049},
+     "spray": {"pull": 0.270, "center": 0.398, "oppo": 0.332},
+     "wrc_plus": 114, "sprint_speed": 27.6,
+     "fielding": [{"position": "LF", "innings": 626.2, "oaa": 3, "arm_mph": 87.6, "arm_pos_avg_mph": 87.6},
+                  {"position": "CF", "innings": 637.0, "oaa": 3, "arm_mph": 87.6, "arm_pos_avg_mph": 87.6}],
+     "notes": ["OAA +6 split evenly between LF and CF by innings (no split available)"]}
+  ],
+  "pitchers": [
+    {"name": "Sandy Alcantara", "year": 2026, "team": "MIA", "throws": "R",
+     "allowed": {"PA": 894, "H": 204, "D": 38, "T": 3, "HR": 24, "BB": 59, "SO": 153, "HBP": 9},
+     "batted_ball": {"GB": 0.423, "LD": 0.236, "FB": 0.248, "PU": 0.092},
+     "fip_minus": 97, "era_minus": 91, "G": 36, "GS": 33, "IP": 214.0,
+     "notes": ["doubles/triples allowed backed out of SLG against (38 / 3)"]}
+  ]
+}

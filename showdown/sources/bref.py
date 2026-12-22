@@ -1,0 +1,94 @@
+"""Baseball Reference player pages: OPS+, ERA+, reached on error, salaries,
+historical lines and fielding.
+
+Many Baseball Reference tables ship inside HTML comments and are revealed by
+JavaScript, which is why a plain page read can miss them (the Baserunning &
+Misc. table with ROE is one). This parser un-comments the page and reads every
+table, then looks columns up by their data-stat names.
+
+STATUS: not yet run live (this build environment can't reach
+baseball-reference.com). Requests are spaced 4+ seconds apart and cached.
+"""
+import re
+from bs4 import BeautifulSoup, Comment
+from .http import get
+
+SITE = "https://www.baseball-reference.com"
+
+
+def player_url(bref_id, kind="bat"):
+    """kind: '' main page, 'bat' batting detail, 'pitch' pitching detail, 'field' fielding."""
+    suffix = f"-{kind}" if kind else ""
+    return f"{SITE}/players/{bref_id[0]}/{bref_id}{suffix}.shtml"
+
+
+def tables(html):
+    """{table_id: [row dicts keyed by data-stat]} including commented-out tables."""
+    soup = BeautifulSoup(html, "html.parser")
+    for c in soup.find_all(string=lambda s: isinstance(s, Comment) and "<table" in s):
+        c.replace_with(BeautifulSoup(c, "html.parser"))
+    out = {}
+    for t in soup.find_all("table"):
+        rows = []
+        for tr in t.select("tbody tr"):
+            if "thead" in (tr.get("class") or []):
+                continue
+            cells = {td.get("data-stat"): td.get_text(strip=True)
+                     for td in tr.find_all(["th", "td"]) if td.get("data-stat")}
+            if cells:
+                rows.append(cells)
+        if t.get("id"):
+            out[t["id"]] = rows
+    return out
+
+
+def _year(row):
+    v = row.get("year_ID") or row.get("year_id") or row.get("year") or ""
+    m = re.match(r"(\d{4})", v)
+    return int(m.group(1)) if m else None
+
+
+def find(tbls, year, *stats, team_total=True):
+    """First matching value for `year` across all tables, trying each stat name.
+
+    For traded players the season-total row (team '2TM'/'TOT' etc.) is preferred.
+    """
+    for name in stats:
+        for rows in tbls.values():
+            hits = [r for r in rows if _year(r) == year and r.get(name) not in (None, "")]
+            if not hits:
+                continue
+            if team_total:
+                tot = [r for r in hits if re.match(r"(TOT|\dTM)", r.get("team_ID", r.get("team_name_abbr", "")))]
+                if tot:
+                    hits = tot
+            return hits[0][name]
+    return None
+
+
+def num(v):
+    try:
+        return float(str(v).replace(",", "").replace("$", "").replace("%", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def hitter_extras(bref_id, year):
+    """OPS+, ROE, salary for a batter-season."""
+    t = tables(get(player_url(bref_id, "bat")))
+    t.update(tables(get(player_url(bref_id, ""))))
+    return {
+        "ops_plus": num(find(t, year, "onbase_plus_slugging_plus", "b_onbase_plus_slugging_plus")),
+        "roe": num(find(t, year, "ROE", "roe", "b_roe")),
+        "salary": num(find(t, year, "Salary", "salary")),
+    }
+
+
+def pitcher_extras(bref_id, year):
+    t = tables(get(player_url(bref_id, "pitch")))
+    t.update(tables(get(player_url(bref_id, ""))))
+    return {
+        "era_plus": num(find(t, year, "earned_run_avg_plus", "p_earned_run_avg_plus")),
+        "fip": num(find(t, year, "fip", "p_fip")),
+        "salary": num(find(t, year, "Salary", "salary")),
+    }

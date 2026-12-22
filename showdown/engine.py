@@ -1,0 +1,262 @@
+"""Build hitter and pitcher cards.
+
+Calibration idea: a card's real stat line is the blend of its own chart (when
+it wins the advantage roll) and the average opponent's chart (when it loses),
+so the chart is solved for directly:
+
+  hitter:  real = P*h + (1-P)*(pitcher_after_approach + reroll_share*h)
+  pitcher: real = P*(hitter_after_command + reroll_share*pc) + (1-P)*pc
+"""
+from collections import OrderedDict, Counter
+from . import config as C
+from . import ratings as R
+from .adjust import per_pa, park_neutral, mix_park_neutral, era_convert, card_targets, take_out_from
+from .chart import HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots, reshape, OUTS
+from .matchup import p_hitter, expected, stats, rates_to_dist, simulate
+
+W = {"AVG": 1, "OBP": 3, "SLG": 2, "K%": 1, "BB%": 1, "HR/650": 4 / 650 ** 2,
+     "wOBA": 3, "ROE%": 1}
+
+
+def _err(got, want):
+    return sum(w * (got[k] - want[k]) ** 2 for k, w in W.items() if k in want and k in got)
+
+
+def polish(chart, err_fn, moves=10):
+    """Shift single slots while it improves accuracy (fixes rounding losses)."""
+    c, best = OrderedDict(chart), err_fn(chart)
+    for _ in range(moves):
+        move = None
+        for a in c:
+            if not c[a]:
+                continue
+            for b in c:
+                if a == b:
+                    continue
+                c[a] -= 1; c[b] += 1
+                e = err_fn(c)
+                if e < best - 1e-12:
+                    best, move = e, (a, b)
+                c[a] += 1; c[b] -= 1
+        if not move:
+            break
+        c[move[0]] -= 1; c[move[1]] += 1
+    return c
+
+
+def _solve(target, opp, P, cut, side):
+    """Card-space chart solve. side='H' (hitter) or 'P' (pitcher)."""
+    out = {}
+    for k in target:
+        o = opp.get(k, 0.0)
+        if side == "H":
+            out[k] = (target[k] - (1 - P) * o) / (P + (1 - P) * cut)
+        else:
+            out[k] = (target[k] - P * o) / ((1 - P) + P * cut)
+    # Solve the in-play outs as one pool, then spread it by the player's own
+    # out mix: which kind of out matters far less than how many.
+    pool = sum(out[k] for k in OUTS)
+    mix = sum(target[k] for k in OUTS)
+    if mix > 0:
+        for k in OUTS:
+            out[k] = pool * target[k] / mix
+    neg = -sum(min(0.0, v) for v in out.values())
+    return out, neg
+
+
+def _clean(raw, layout):
+    pos = {k: max(0.0, raw.get(k, 0.0)) for k in layout}
+    t = sum(pos.values())
+    return {k: v / t for k, v in pos.items()}
+
+
+def _prepare(line, mix, park, baseline, mode, ref):
+    rates = park_neutral(per_pa(line), park)
+    mix = mix_park_neutral(mix, park)
+    B = baseline
+    if mode == "neutral":
+        rates = era_convert(rates, baseline.league_rates, ref.league_rates)
+        B = ref
+    return rates, mix, B
+
+
+# ------------------------------------------------------------- hitters ---
+def build_hitter_card(s, baseline, mode="as_played", ref=None):
+    flags = list(s.notes)
+    rates, mix, B = _prepare(s.line, vars(s.batted_ball), s.park, baseline, mode, ref)
+    lg = B.league
+
+    if s.line.ROE is not None:
+        roe = s.line.ROE / s.line.PA
+    else:
+        roe = lg.roe_rate if lg.roe_rate is not None else C.DEFAULT_ROE_RATE
+        flags.append("ROE unknown: league average used")
+    if mode == "neutral" and baseline.league.roe_rate and ref.league.roe_rate:
+        roe *= ref.league.roe_rate / baseline.league.roe_rate
+
+    ifh = s.line.IFH / s.line.PA if s.line.IFH is not None else None
+    lg_ifh_share = None
+    if ifh is not None and lg.ifh_rate_of_gb:
+        lr = B.league_rates
+        bbe = 1 - lr["SO"] - lr["BB"] - lr["HBP"]
+        gb_share = lg.batted_ball.GB / sum(vars(lg.batted_ball).values())
+        lg_ifh_share = lg.ifh_rate_of_gb * gb_share * bbe / (C.HIT_SPLIT["1B"]["GB"] * lr["1B"])
+
+    T = card_targets(rates, mix, roe_rate=roe, ifh=ifh, league_ifh_share=lg_ifh_share)
+
+    lg_obp = stats(rates_to_dist(B.league_rates))["OBP"]
+    real = stats(rates_to_dist(rates), B.weights)
+    real["ROE%"] = roe
+    natural, src = R.natural_onbase(s.wrc_plus, s.ops_plus, real["OBP"], lg_obp)
+    if src != "wRC+":
+        flags.append(f"On-Base from {src} (no wRC+)")
+
+    approach, mult = R.tier(C.APPROACH_TIERS, rates["SO"] / B.league_rates["SO"])
+    p_eff, cut = reshape(B.pitcher_chart, "SO", mult)
+    p_eff = {k: v / 100 for k, v in p_eff.items()}
+
+    tries = []
+    for shift in [0] + [d for s_ in range(1, C.MAX_LEVEL_SHIFT + 1) for d in (-s_, s_)]:
+        ob = R.clamp(natural + shift, C.ONBASE_MIN, C.ONBASE_MAX)
+        P = p_hitter(ob, C.BASE_CONTROL)
+        raw, neg = _solve(T, p_eff, P, cut, "H")
+        tries.append((neg > C.INFEASIBLE_TOLERANCE, abs(shift), neg, ob, raw))
+        if shift == 0 and neg <= C.INFEASIBLE_TOLERANCE:
+            break
+    tries.sort(key=lambda t: (t[0], t[1], t[2]))
+    infeasible, _, neg, ob, raw = tries[0]
+    if ob != natural:
+        flags.append(f"On-Base moved {natural} -> {ob} so the chart could be built")
+    if infeasible:
+        flags.append(f"chart needed {neg:.1%} impossible slots even after shifting; clipped")
+
+    chart = round_to_slots(_clean(raw, HITTER_LAYOUT), HITTER_LAYOUT)
+
+    def err(c):
+        got = stats(expected(c, B.pitcher_chart, ob, C.BASE_CONTROL, mult, 1.0), B.weights)
+        return _err(got, real)
+
+    chart = polish(chart, err)
+
+    card = OrderedDict(
+        kind="hitter", name=s.name, year=s.year, team=s.team, bats=s.bats, mode=mode,
+        onbase=ob, natural_onbase=natural, onbase_source=src,
+        approach=approach, approach_mult=mult, chart=chart,
+        salary=R.salary_text(s.salary, s.year), flags=flags,
+    )
+    # Running
+    spd, spd_src = R.speed(s.sprint_speed, s.line)
+    card["speed"], card["speed_source"] = spd, spd_src
+    card["jump"] = R.jump(s.line, lg.sb_pct)
+    # Spray (d20)
+    sp = s.spray or _league_spray()
+    card["spray"] = _d20(R.spray_zones(sp.pull, sp.center, sp.oppo))
+    # Defense
+    chances = R.star_chances(B)
+    card["defense"] = []
+    for f in s.fielding:
+        if f.innings < 150:
+            continue
+        rng, rsrc = R.range_rating(f, chances)
+        arm, asrc = R.arm_rating(f)
+        card["defense"].append(dict(pos=f.position, range=rng, arm=arm,
+                                    range_source=rsrc, arm_source=asrc))
+    card["validation"] = validate(card, B, real)
+    if s.wrc_plus is not None and B.weights:
+        card["validation"]["wRC+"] = _wrc_check(s.wrc_plus, card["validation"], B.weights)
+    return card
+
+
+# ------------------------------------------------------------ pitchers ---
+def build_pitcher_card(s, baseline, mode="as_played", ref=None):
+    flags = list(s.notes)
+    rates, mix, B = _prepare(s.allowed, vars(s.batted_ball), s.park, baseline, mode, ref)
+    T = card_targets(rates, mix, roe_rate=None)
+
+    lg_obp = stats(rates_to_dist(B.league_rates))["OBP"]
+    real = stats(rates_to_dist(rates), B.weights)
+    natural, src = R.natural_control(s.fip_minus, s.era_minus, real["OBP"], lg_obp)
+    if src != "FIP-":
+        flags.append(f"Control from {src} (no FIP-)")
+
+    command, mult = R.tier(C.COMMAND_TIERS, rates["BB"] / B.league_rates["BB"])
+    b_eff, cut = reshape(B.hitter_chart, "BB", mult)
+    b_eff = {k: v / 100 for k, v in b_eff.items()}
+
+    tries = []
+    for shift in [0] + [d for s_ in range(1, C.MAX_LEVEL_SHIFT + 1) for d in (-s_, s_)]:
+        ctrl = R.clamp(natural + shift, C.CONTROL_MIN, C.CONTROL_MAX)
+        P = p_hitter(C.BASE_ONBASE, ctrl)
+        Tp = OrderedDict(T)
+        take_out_from(Tp, P * b_eff.get("E", 0.0), "E")   # hitters bring their own E results
+        raw, neg = _solve(Tp, b_eff, P, cut, "P")
+        raw["E"] = 0.0
+        tries.append((neg > C.INFEASIBLE_TOLERANCE, abs(shift), neg, ctrl, raw))
+        if shift == 0 and neg <= C.INFEASIBLE_TOLERANCE:
+            break
+    tries.sort(key=lambda t: (t[0], t[1], t[2]))
+    infeasible, _, neg, ctrl, raw = tries[0]
+    if ctrl != natural:
+        flags.append(f"Control moved {natural} -> {ctrl} so the chart could be built")
+    if infeasible:
+        flags.append(f"chart needed {neg:.1%} impossible slots even after shifting; clipped")
+
+    chart = round_to_slots(_clean(raw, PITCHER_LAYOUT), PITCHER_LAYOUT)
+
+    def err(c):
+        got = stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, 1.0, mult), B.weights)
+        return _err(got, {k: v for k, v in real.items() if k != "ROE%"})
+
+    chart = polish(chart, err)
+    real.pop("ROE%", None)
+    card = OrderedDict(
+        kind="pitcher", name=s.name, year=s.year, team=s.team, throws=s.throws, mode=mode,
+        control=ctrl, natural_control=natural, control_source=src,
+        command=command, command_mult=mult, chart=chart,
+        ip=R.innings_rating(s.G, s.GS, s.IP),
+        salary=R.salary_text(s.salary, s.year), flags=flags,
+    )
+    card["validation"] = validate(card, B, real)
+    return card
+
+
+# ---------------------------------------------------------- validation ---
+def validate(card, B, real, sims=10000):
+    if card["kind"] == "hitter":
+        args = (card["chart"], B.pitcher_chart, card["onbase"], C.BASE_CONTROL,
+                card["approach_mult"], 1.0)
+    else:
+        args = (B.hitter_chart, card["chart"], C.BASE_ONBASE, card["control"],
+                1.0, card["command_mult"])
+    exact = stats(expected(*args), B.weights)
+    res, rolls = simulate(*args, n=sims, seed=7)
+    sim = stats(res, B.weights)
+    return {"real": real, "exact": exact, "sim": sim,
+            "two_roll_share": rolls[2] / sims}
+
+
+def _wrc_check(wrc_real, v, w):
+    """Card wRC+ implied by its wOBA vs the real (park-neutral) wOBA."""
+    d = (v["exact"]["wOBA"] - v["real"]["wOBA"]) / w["wOBAScale"] / w["R/PA"] * 100
+    return {"real": wrc_real, "card": wrc_real + d}
+
+
+def _d20(zones):
+    raw = [z * 20 for z in zones]
+    out = [max(1, int(r)) for r in raw]
+    while sum(out) > 20:
+        i = max(range(5), key=lambda i: out[i] - raw[i])
+        out[i] -= 1
+    while sum(out) < 20:
+        i = max(range(5), key=lambda i: raw[i] - out[i])
+        out[i] += 1
+    rows, lo = [], 1
+    for name, n in zip(C.ZONES, out):
+        rows.append((name, lo, lo + n - 1))
+        lo += n
+    return rows
+
+
+def _league_spray():
+    from .models import Spray
+    return Spray(0.40, 0.35, 0.25)
