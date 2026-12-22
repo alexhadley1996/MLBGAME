@@ -116,17 +116,22 @@ def test_fixtures_lookup_stays_offline(monkeypatch):
     monkeypatch.setattr(photos, "_fetch_bytes", boom)
     monkeypatch.setattr(photos, "_wiki_search", boom)
     monkeypatch.setattr(photos, "_wiki_category", boom)
+    monkeypatch.setattr(photos, "openverse_candidates", boom)
+    monkeypatch.setattr(photos, "_openverse_search", boom)
+    monkeypatch.setattr(photos, "_flickr_feed", boom)
     monkeypatch.setattr(photos, "current_team_id", boom)
     found = photos.lookup(683002, 2026, "BAL")
     assert found["auto"] is None and found["candidates"] == []
 
 
-def _wiki_page(title, desc="", year=None, width=1200, height=1600):
+def _wiki_page(title, desc="", year=None, width=1200, height=1600, artist=""):
     meta = {}
     if desc:
         meta["ImageDescription"] = {"value": desc}
     if year:
         meta["DateTimeOriginal"] = {"value": f"{year}-06-01"}
+    if artist:
+        meta["Artist"] = {"value": artist}
     return {
         "title": title,
         "imageinfo": [{
@@ -197,6 +202,7 @@ def test_lookup_without_fetch_does_not_hit_network(monkeypatch, tmp_path):
 
         monkeypatch.setattr(photos, "mlb_photo_if_real", boom)
         monkeypatch.setattr(photos, "wikimedia_candidates", boom)
+        monkeypatch.setattr(photos, "openverse_candidates", boom)
         monkeypatch.setattr(photos, "current_team_id", boom)
         found = photos.lookup(665742, 2022, "SD", fetch=False)
         assert found["pending"] is True
@@ -226,6 +232,7 @@ def test_historical_lookup_prefers_wikimedia_over_mlb_current(monkeypatch, tmp_p
                             lambda url: "https://img.mlbstatic.com/current-soto.jpg")
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 121)  # Mets
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
+        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
         monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [{
             "url": "https://example.com/soto-2022.jpg",
             "thumb": "https://example.com/soto-2022.jpg",
@@ -269,6 +276,7 @@ def test_current_season_matching_team_can_use_mlb_action(monkeypatch, tmp_path):
                             lambda url: "https://img.mlbstatic.com/current-gunnar.jpg")
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 110)  # Orioles
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
+        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
         monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [{
             "url": "https://example.com/gunnar.jpg",
             "thumb": "https://example.com/gunnar.jpg",
@@ -359,6 +367,7 @@ def test_visual_ranking_prefers_better_composed_candidate(monkeypatch, tmp_path)
         monkeypatch.setattr(photos, "mlb_photo_if_real", lambda url: None)
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 121)
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: blobs.get(url))
+        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
         monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [
             {"url": "https://example.com/tiny.jpg", "thumb": "https://example.com/tiny.jpg",
              "label": "tiny distant.jpg", "source": "wikimedia", "score": 22},
@@ -395,6 +404,7 @@ def test_visual_inspection_falls_back_when_fetch_fails(monkeypatch, tmp_path):
         monkeypatch.setattr(photos, "mlb_photo_if_real", lambda url: None)
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: None)
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
+        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
         monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [
             {"url": "https://example.com/meta.jpg", "thumb": "https://example.com/meta.jpg",
              "label": "meta.jpg", "source": "wikimedia", "score": 20},
@@ -406,4 +416,127 @@ def test_visual_inspection_falls_back_when_fetch_fails(monkeypatch, tmp_path):
     finally:
         db.engine = old_engine
         db.URL = old_url
+
+
+def test_wikimedia_quality_boosts_photographer_and_rejects_practice():
+    from webapp import photos
+    game = _wiki_page(
+        "File:Mike Trout batting 2018.jpg",
+        desc="Mike Trout batting for the Los Angeles Angels in 2018.",
+        year=2018, width=2400, height=3000, artist="Keith Allison",
+    )
+    practice = _wiki_page(
+        "File:Mike Trout batting practice.jpg",
+        desc="Mike Trout takes batting practice during All-Star Workout Day.",
+        year=2018, width=2400, height=1600, artist="Someone",
+    )
+    low = _wiki_page(
+        "File:Mike Trout snapshot.jpg",
+        desc="Mike Trout of the Angels.",
+        year=2018, width=640, height=800,
+    )
+    game_score = photos._wiki_score(game, "Mike Trout", year=2018, team="LAA")
+    practice_score = photos._wiki_score(practice, "Mike Trout", year=2018, team="LAA")
+    low_score = photos._wiki_score(low, "Mike Trout", year=2018, team="LAA")
+    assert game_score > 0
+    assert practice_score < 0
+    assert game_score > low_score
+
+
+def test_openverse_candidates_score_and_stay_offline_in_fixtures(monkeypatch):
+    from webapp import photos
+    monkeypatch.setenv("DATA_MODE", "fixtures")
+    assert photos.openverse_candidates("Mike Trout", year=2018, team="LAA") == []
+
+    monkeypatch.setenv("DATA_MODE", "live")
+    hits = [
+        {
+            "title": "Mike Trout batting",
+            "creator": "Keith Allison",
+            "description": "Mike Trout of the Los Angeles Angels swings in 2018.",
+            "tags": [{"name": "miketrout"}, {"name": "angels"}, {"name": "2018"}],
+            "url": "https://live.staticflickr.com/trout-game.jpg",
+            "thumbnail": "https://api.openverse.org/thumb/trout",
+            "width": 2048, "height": 1365,
+        },
+        {
+            "title": "Angel Stadium facade",
+            "creator": "Tourist",
+            "description": "A sign honoring Mike Trout.",
+            "tags": [{"name": "stadium"}],
+            "url": "https://live.staticflickr.com/stadium.jpg",
+            "thumbnail": "https://api.openverse.org/thumb/stadium",
+            "width": 1600, "height": 1000,
+        },
+        {
+            "title": "Mike Trout interview",
+            "creator": "Beat Writer",
+            "description": "Mike Trout press conference interview.",
+            "tags": [{"name": "interview"}],
+            "url": "https://live.staticflickr.com/interview.jpg",
+            "thumbnail": "https://api.openverse.org/thumb/int",
+            "width": 1800, "height": 1200,
+        },
+    ]
+    monkeypatch.setattr(photos, "_openverse_search", lambda *a, **k: hits)
+    found = photos.openverse_candidates("Mike Trout", year=2018, team="LAA")
+    assert found and found[0]["url"] == "https://live.staticflickr.com/trout-game.jpg"
+    assert all("stadium" not in c["url"] and "interview" not in c["url"] for c in found)
+
+
+def test_openverse_falls_back_when_rate_limited(monkeypatch):
+    from webapp import photos
+    monkeypatch.setenv("DATA_MODE", "live")
+
+    def limited(*a, **k):
+        raise RuntimeError("Openverse rate limited")
+
+    monkeypatch.setattr(photos, "_openverse_search", limited)
+    monkeypatch.setattr(photos, "_flickr_feed", lambda *a, **k: [{
+        "title": "Mike Trout batting",
+        "creator": "All-Pro Reels",
+        "description": "Mike Trout Angels 2018",
+        "tags": [{"name": "baseball"}],
+        "url": "https://live.staticflickr.com/trout-b.jpg",
+        "thumbnail": "https://live.staticflickr.com/trout-m.jpg",
+        "width": 1024, "height": 768,
+    }])
+    found = photos.openverse_candidates("Mike Trout", year=2018, team="LAA")
+    assert found and found[0]["source"] == "flickr"
+    assert found[0]["url"].endswith("trout-b.jpg")
+
+
+def test_lookup_includes_openverse_when_wikimedia_is_empty(monkeypatch, tmp_path):
+    from sqlalchemy import create_engine
+    from webapp import db, photos
+
+    monkeypatch.setenv("DATA_MODE", "live")
+    path = tmp_path / "openverse.sqlite"
+    eng = create_engine(f"sqlite:///{path}", future=True)
+    old_engine, old_url = db.engine, db.URL
+    try:
+        db.engine = eng
+        db.URL = f"sqlite:///{path}"
+        db.meta.create_all(eng)
+        db._migrate()
+        monkeypatch.setattr(photos, "mlb_photo_if_real", lambda url: None)
+        monkeypatch.setattr(photos, "current_team_id", lambda mlbam: None)
+        monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
+        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [])
+        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [{
+            "url": "https://example.com/openverse-trout.jpg",
+            "thumb": "https://example.com/openverse-trout.jpg",
+            "label": "Mike Trout batting",
+            "source": "openverse",
+            "score": 24,
+        }])
+        found = photos.lookup(545361, 2018, "LAA")
+        assert found["auto"]["source"] == "openverse"
+        assert found["auto"]["url"] == "https://example.com/openverse-trout.jpg"
+        cached = db.get_photo_cache(545361, 2018, "LAA")
+        assert cached["payload"]["auto"]["source"] == "openverse"
+    finally:
+        db.engine = old_engine
+        db.URL = old_url
+
 

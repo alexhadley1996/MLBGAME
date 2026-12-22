@@ -16,9 +16,10 @@ BOTTOM_BAND = 142.0
 VISIBLE_H = CARD_H - BOTTOM_BAND          # ~306 px of photo above the chart
 TOP_CHROME = 48.0                         # logo / medallion strip
 FACE_TARGET_X = 50.0
-FACE_TARGET_Y = 30.0                      # face sits in the visible window
+FACE_TARGET_Y = 34.0                      # face sits in the visible window
+HEADROOM_PX = 28.0                        # space above cap / helmet / head
 ZOOM_MIN = 1.0
-ZOOM_MAX = 1.42
+ZOOM_MAX = 1.18
 ANALYZE_MAX = 480
 
 FALLBACK = {
@@ -425,11 +426,32 @@ def _object_position(im_w, im_h, subj_x, subj_y, target_x, target_y, zoom=1.0):
         offset_x = _clamp(sx - tx, 0.0, overflow_x)
         pos_x = 100.0 * offset_x / overflow_x
     if overflow_y <= 0.5:
-        pos_y = 50.0
+        pos_y = float(target_y)
     else:
         offset_y = _clamp(sy - ty, 0.0, overflow_y)
         pos_y = 100.0 * offset_y / overflow_y
     return pos_x, pos_y, scale, dw, dh
+
+
+def _smooth_focus_x(pos_x, cx, fw=0.12):
+    """Keep centered portraits near 50%; shift only when the player is off-center."""
+    cx = float(cx)
+    # A subject already near the middle of the photo should not peg at 0/100
+    # just because cover-fit overflow is only a few dozen pixels.
+    if 0.40 <= cx <= 0.60:
+        return round(_clamp(50.0 + (cx - 0.5) * 36.0, 44.0, 56.0), 1)
+    # Ease moderate offsets so the crop slides instead of jumping to an edge.
+    if 0.22 <= cx <= 0.78:
+        eased = 50.0 + (float(pos_x) - 50.0) * 0.82
+        return round(_clamp(eased, 14.0, 86.0), 1)
+    # Truly off-center: follow the crop, but leave a little margin unless the
+    # face itself sits on the image edge.
+    lo, hi = 4.0, 96.0
+    if cx <= 0.08 or (cx - fw / 2) <= 0.02:
+        lo = 0.0
+    if cx >= 0.92 or (cx + fw / 2) >= 0.98:
+        hi = 100.0
+    return round(_clamp(pos_x, lo, hi), 1)
 
 
 def compute_framing(im_w, im_h, subject=None):
@@ -446,54 +468,56 @@ def compute_framing(im_w, im_h, subject=None):
 
     pos_x, pos_y, scale, dw, dh = _object_position(
         im_w, im_h, cx, cy, FACE_TARGET_X, FACE_TARGET_Y, zoom=1.0)
+    fw = float(subject.get("fw") or 0.12)
+    pos_x = _smooth_focus_x(pos_x, cx, fw)
 
     face_px = fh * im_h * scale
-    # Aim for a face about 42–58 px tall in the visible window.
-    desired = 44.0
-    zoom = 1.0
-    if face_px > 1:
-        zoom = desired / face_px
-    zoom = _clamp(zoom, ZOOM_MIN, ZOOM_MAX)
-    # Don't zoom a subject that already fills the window.
     torso_h = float(subject.get("h") or 0)
-    subj_area = float(subject.get("w") or 0) * torso_h
-    if face_px >= 40 or torso_h >= 0.42:
-        zoom = 1.0
-    # Tiny distant players get the max gentle zoom.
-    if 0 < face_px < 22:
+    # Portraits and medium shots that already fill the window stay at 1.00×.
+    zoom = 1.0
+    well_framed = face_px >= 34 or torso_h >= 0.36 or fh >= 0.16
+    if not well_framed and 0 < face_px < 30:
+        zoom = _clamp(32.0 / face_px, ZOOM_MIN, ZOOM_MAX)
+    # Distant players can take the gentle max, never the old 1.42× crop.
+    if not well_framed and 0 < face_px < 20:
         zoom = ZOOM_MAX
-    # A compact player in a wide action shot still needs a nudge even when
-    # the skin blob overestimates face height.
-    if subj_area and subj_area < 0.12 and zoom < 1.22:
-        zoom = min(ZOOM_MAX, 1.28)
 
     # After cover, keep the head below the top chrome and above the chart band.
-    headroom = TOP_CHROME * 0.35
+    headroom = HEADROOM_PX
     face_top_px = face_top * im_h * scale
-    # Position of the face top on the card after object-position (zoom=1).
     overflow_y = dh - CARD_H
     offset_y = 0.0 if overflow_y <= 0.5 else (pos_y / 100.0) * overflow_y
     face_top_on_card = face_top_px - offset_y
     if face_top_on_card < headroom and overflow_y > 0.5:
-        # Shift crop toward the top of the photo.
         need = headroom - face_top_on_card
         offset_y = _clamp(offset_y - need, 0.0, overflow_y)
         pos_y = 100.0 * offset_y / overflow_y
+        face_top_on_card = face_top_px - offset_y
     face_bottom_on_card = (face_top + fh) * im_h * scale - offset_y
     if face_bottom_on_card > VISIBLE_H - 8 and overflow_y > 0.5:
-        # Face/torso slipping behind the chart: show more of the lower photo
-        # only if that still leaves headroom; otherwise keep the face high.
         overflow_shift = face_bottom_on_card - (VISIBLE_H - 18)
         new_offset = _clamp(offset_y + overflow_shift, 0.0, overflow_y)
         new_top = face_top_px - new_offset
-        if new_top >= 4:
+        if new_top >= headroom:
             offset_y = new_offset
             pos_y = 100.0 * offset_y / overflow_y
+            face_top_on_card = new_top
 
-    # Recompute x/y at the chosen zoom so the face stays on the target.
+    # Zoom from the focal point still eats top margin. Drop zoom rather than
+    # pin the cap to the card edge.
     if zoom > 1.001:
-        pos_x, pos_y, _s, _dw, _dh = _object_position(
-            im_w, im_h, cx, cy, FACE_TARGET_X, FACE_TARGET_Y, zoom=1.0)
+        grown_top = FACE_TARGET_Y / 100.0 * CARD_H - (fh * im_h * scale * zoom) / 2.0
+        if grown_top < headroom or face_top < 0.10:
+            zoom = 1.0
+        else:
+            pos_x, pos_y, _s, _dw, _dh = _object_position(
+                im_w, im_h, cx, cy, FACE_TARGET_X, FACE_TARGET_Y, zoom=1.0)
+            pos_x = _smooth_focus_x(pos_x, cx, fw)
+
+    # Prefer a focal y that leaves headroom instead of a generic 50% origin.
+    if overflow_y <= 0.5:
+        pos_y = FACE_TARGET_Y
+    pos_y = _clamp(pos_y, 18.0, 48.0)
 
     return {
         "focus_x": round(_clamp(pos_x, 0.0, 100.0), 1),

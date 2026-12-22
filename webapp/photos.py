@@ -1,16 +1,18 @@
-"""Card photos: MLB action shots, Wikimedia Commons, custom URL/upload.
+"""Card photos: MLB action shots, Wikimedia Commons, Openverse/Flickr, custom URL/upload.
 
 Auto lookup order:
   1. MLB vertical/hero action shot, when the card's season and team still
      match the player's current uniform
-  2. Wikimedia Commons baseball photos scored for the player, team, and year
+  2. Wikimedia Commons and Openverse/Flickr CC photos scored for the player,
+     team, year, photographer, resolution, and game-action quality
   3. MLB current action/headshot as a fallback
   4. none (the card shows the team-colored gradient)
 
 MLB's photo CDN only serves `.../current` URLs (year-specific paths 404), so
-historical or team-switch cards lean on Wikimedia. Generic MLB placeholders
-are detected by matching the official generic image hashes. Lookups are
-cached per player + season + team. DATA_MODE=fixtures skips the network.
+historical or team-switch cards lean on Wikimedia and Openverse. Generic MLB
+placeholders are detected by matching the official generic image hashes.
+Lookups are cached per player + season + team. DATA_MODE=fixtures skips the
+network.
 """
 from __future__ import annotations
 
@@ -40,6 +42,10 @@ MAX_REMOTE = 12 * 1024 * 1024
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp", "image/jpg"}
 MLB = "https://img.mlbstatic.com/mlb-photos/image/upload"
 STATSAPI = "https://statsapi.mlb.com/api/v1"
+OPENVERSE = "https://api.openverse.org/v1/images/"
+FLICKR_FEED = "https://www.flickr.com/services/feeds/photos_public.gne"
+OPENVERSE_TIMEOUT = 6
+FLICKR_TIMEOUT = 6
 
 # Known generic MLB placeholders (etag/md5). Runtime also hashes the official
 # generic URLs so a CDN change still gets caught.
@@ -64,10 +70,58 @@ GROUP_WORDS = (
     " with ", " and ", " vs ", " versus ", "teammates", "group photo",
     "group shot", "ceremony", "opening ceremonies",
 )
+WEAK_SCENE_WORDS = (
+    "batting practice", "bp session", "warmup", "warm-up", "warm up",
+    "warming up", "bullpen", "in the dugout", "dugout candid",
+    "press conference", "interview", "award ceremony", "awards ceremony",
+    "autograph", "signing session", "red carpet", "media day",
+    "workout day", "all-star workout", "all star workout",
+    "stretching", "on-deck circle candid",
+)
+GAME_ACTION_WORDS = (
+    "batting", "pitching", "swing", "at bat", "at-bat", "delivery",
+    "in action", "game action", "during the game", "slides", "sliding",
+)
+PHOTOGRAPHERS = (
+    "keith allison", "all-pro reels", "all pro reels", "erik drost",
+    "minda haas", "minda haas kuhlmann", "doug pensinger",
+    "jeff kowalsky", "patrick smith", "elsa garrison",
+)
 
 _generic_hashes = set(KNOWN_GENERIC_HASHES)
 _generic_loaded = False
 _current_team_ids = {}
+
+
+def _weak_scene(blob_l):
+    return any(w in (blob_l or "") for w in WEAK_SCENE_WORDS)
+
+
+def _game_action(blob_l):
+    text = (blob_l or "").replace("batting practice", " ")
+    return any(w in text for w in GAME_ACTION_WORDS)
+
+
+def _quality_bonus(blob_l, width, height, title_l=""):
+    """Resolution, photographer, and scene adjustments shared by photo sources."""
+    score = 0.0
+    width = int(width or 0)
+    height = int(height or 0)
+    if width >= 1600:
+        score += 6
+    elif width >= 1000:
+        score += 4
+    elif width and width < 700:
+        score -= 5
+    if any(name in (blob_l or "") for name in PHOTOGRAPHERS):
+        score += 8
+    if _weak_scene(blob_l):
+        score -= 16
+    if "crop" in (title_l or "") or "cropped" in (blob_l or ""):
+        score -= 3
+    if height and width and height >= width:
+        score += 1
+    return score
 
 
 def fixtures_mode():
@@ -277,7 +331,7 @@ def _wiki_get(params):
 _WIKI_INFO = {
     "prop": "imageinfo",
     "iiprop": "url|size|mime|extmetadata",
-    "iiextmetadatafilter": "ImageDescription|ObjectName|Categories|DateTimeOriginal",
+    "iiextmetadatafilter": "ImageDescription|ObjectName|Categories|DateTimeOriginal|Artist|Credit|Attribution",
     "iiurlwidth": 1200,
 }
 
@@ -328,7 +382,12 @@ def _wiki_fields(page):
     obj = _meta_value(info, "ObjectName")
     cats = _meta_value(info, "Categories")
     date = _meta_value(info, "DateTimeOriginal")
-    blob = " ".join((title, obj, desc, cats, date))
+    artist = " ".join((
+        _meta_value(info, "Artist"),
+        _meta_value(info, "Credit"),
+        _meta_value(info, "Attribution"),
+    ))
+    blob = " ".join((title, obj, desc, cats, date, artist))
     return info, title, desc, blob, date
 
 
@@ -357,6 +416,8 @@ def _wiki_score(page, name, from_category=False, year=None, team=None):
     blob_l = blob.lower()
     if any(w in title_l or w in blob_l for w in SKIP_WORDS):
         return -1
+    if _weak_scene(blob_l) and not _game_action(blob_l):
+        return -1
     width = int(info.get("width") or 0)
     height = int(info.get("height") or 0)
     if width < 400 or height < 400:
@@ -374,14 +435,13 @@ def _wiki_score(page, name, from_category=False, year=None, team=None):
     if any(w in padded_title for w in GROUP_WORDS):
         return -1
     score = min(width, 4000) / 400
+    score += _quality_bonus(blob_l, width, height, title_l)
     if named_title:
         score += 10
     elif named_desc:
         score += 4
     if any(w in title_l or w in blob_l for w in ACTION_WORDS):
         score += 6
-    if "crop" in title_l:
-        score += 2
     if height >= width:
         score += 2
 
@@ -513,6 +573,178 @@ def wikimedia_candidates(name, limit=5, year=None, team=None):
     return ranked[:limit]
 
 
+def _candidate_blob(item):
+    tags = item.get("tags") or []
+    tag_text = " ".join(
+        (t.get("name") if isinstance(t, dict) else str(t)) for t in tags
+    )
+    return " ".join((
+        str(item.get("title") or ""),
+        str(item.get("creator") or ""),
+        str(item.get("description") or ""),
+        tag_text,
+        str(item.get("foreign_landing_url") or ""),
+    ))
+
+
+def _score_open_photo(item, name, year=None, team=None):
+    """Score an Openverse/Flickr hit with the same name/team/year/quality rules."""
+    blob = _candidate_blob(item)
+    blob_l = blob.lower()
+    title_l = (item.get("title") or "").lower()
+    if any(w in title_l or w in blob_l for w in SKIP_WORDS):
+        return -1
+    if _weak_scene(blob_l) and not _game_action(blob_l):
+        return -1
+    width = int(item.get("width") or 0)
+    height = int(item.get("height") or 0)
+    if width and height and (width < 400 or height < 400):
+        return -1
+    if not _player_named(blob, name):
+        return -1
+    padded = f" {title_l} "
+    if any(w in padded for w in GROUP_WORDS):
+        return -1
+    score = min(width or 800, 4000) / 400
+    score += _quality_bonus(blob_l, width, height, title_l)
+    if _player_named(item.get("title") or "", name):
+        score += 10
+    else:
+        score += 4
+    if any(w in blob_l for w in ACTION_WORDS):
+        score += 6
+    years = {int(y) for y in re.findall(r"\b(?:19|20)\d{2}\b", blob)}
+    if year:
+        year = int(year)
+        if year in years:
+            score += 8
+        elif any(abs(year - y) == 1 for y in years):
+            score += 4
+        elif years and min(abs(year - y) for y in years) >= 4:
+            score -= 3
+    team_match = False
+    if team:
+        words = _team_words(team)
+        folded = _fold_name(blob)
+        if any(w in folded for w in words):
+            score += 7
+            team_match = True
+        else:
+            from .cardface import TEAMS, team_info
+            card_id = team_info(team).get("id")
+            seen_ids = set()
+            for abbr, info_t in TEAMS.items():
+                tid = info_t.get("id")
+                if not tid or tid in seen_ids or tid == card_id:
+                    continue
+                seen_ids.add(tid)
+                nick = _fold_name(info_t.get("name") or "").split()
+                needles = {w for w in _team_words(abbr) if w == (nick[-1] if nick else "") or len(w) >= 6}
+                if any(w in folded for w in needles):
+                    score -= 14
+                    break
+    return score, team_match
+
+
+def _openverse_search(query, limit=8):
+    r = _session().get(
+        OPENVERSE,
+        params={
+            "q": query[:200],
+            "page_size": int(limit),
+            "license_type": "commercial",
+            "category": "photograph",
+            "mature": "false",
+        },
+        timeout=OPENVERSE_TIMEOUT,
+    )
+    if r.status_code == 429:
+        raise RuntimeError("Openverse rate limited")
+    r.raise_for_status()
+    return r.json().get("results") or []
+
+
+def _flickr_feed(tags, limit=8):
+    r = _session().get(
+        FLICKR_FEED,
+        params={"tags": tags, "tagmode": "all", "format": "json", "nojsoncallback": 1},
+        timeout=FLICKR_TIMEOUT,
+    )
+    r.raise_for_status()
+    items = []
+    for raw in (r.json().get("items") or [])[:limit]:
+        media = (raw.get("media") or {}).get("m") or ""
+        # Public feed thumbs are small; the _b replacement is the 1024px file.
+        url = media.replace("_m.jpg", "_b.jpg") if media else ""
+        items.append({
+            "title": raw.get("title") or "",
+            "creator": raw.get("author") or "",
+            "description": raw.get("description") or "",
+            "tags": [{"name": t} for t in str(raw.get("tags") or "").split()],
+            "url": url,
+            "thumbnail": media,
+            "width": 1024 if url else 0,
+            "height": 768 if url else 0,
+            "foreign_landing_url": raw.get("link") or "",
+        })
+    return items
+
+
+def openverse_candidates(name, limit=6, year=None, team=None):
+    """CC Flickr/Wikimedia hits from Openverse, with a Flickr public-feed fallback."""
+    if fixtures_mode() or not name:
+        return []
+    from .cardface import team_info
+    team_name = team_info(team).get("name") if team else ""
+    queries = []
+    if team_name and year:
+        queries.append(f"{name} {team_name} {year} baseball")
+    if year:
+        queries.append(f"{name} {year} baseball")
+    queries.append(f"{name} baseball")
+    hits = []
+    source = "openverse"
+    for q in queries:
+        try:
+            hits = _openverse_search(q, limit=10)
+        except Exception:
+            hits = []
+        if hits:
+            break
+    if not hits:
+        source = "flickr"
+        tag = "".join(ch for ch in name.lower() if ch.isalnum())
+        try:
+            hits = _flickr_feed(f"{tag},baseball", limit=10)
+        except Exception:
+            hits = []
+    ranked, seen = [], set()
+    for item in hits:
+        scored = _score_open_photo(item, name, year=year, team=team)
+        if scored == -1:
+            continue
+        score, team_match = scored
+        url = item.get("url")
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        ranked.append({
+            "url": url,
+            "thumb": item.get("thumbnail") or url,
+            "label": item.get("title") or "Openverse photo",
+            "source": source,
+            "score": score,
+            "team_match": team_match,
+            "creator": item.get("creator") or "",
+        })
+    ranked.sort(key=lambda c: -c["score"])
+    if team:
+        matched = [c for c in ranked if c.get("team_match")]
+        if matched:
+            ranked = matched + [c for c in ranked if not c.get("team_match")]
+    return ranked[:limit]
+
+
 def _empty_lookup(pending=False):
     return {"auto": None, "candidates": [], "pending": pending}
 
@@ -533,7 +765,7 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         age = time.time() - cached["fetched"]
         payload = cached["payload"] or {}
         ttl = CACHE_SECONDS if (payload.get("auto") or payload.get("candidates")) else EMPTY_CACHE_SECONDS
-        if age < ttl and _cache_has_framing(payload):
+        if age < ttl and _cache_has_framing(payload) and _cache_zoom_ok(payload):
             payload = dict(payload)
             payload["pending"] = False
             return payload
@@ -565,6 +797,16 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         candidates.append(c)
         if auto is None:
             auto = {"url": c["url"], "source": "wikimedia", "label": c["label"]}
+
+    try:
+        extra = openverse_candidates(name, limit=6, year=year, team=team)
+    except Exception:
+        extra = []
+    for c in extra:
+        candidates.append(c)
+        if auto is None:
+            auto = {"url": c["url"], "source": c.get("source") or "openverse",
+                    "label": c["label"]}
 
     if mlb_action and not prefer_mlb:
         candidates.append(mlb_action)
@@ -685,6 +927,15 @@ def _cache_has_framing(payload):
     if not auto:
         return True
     return auto.get("focus_x") is not None and auto.get("focus_y") is not None
+
+
+def _cache_zoom_ok(payload):
+    auto = (payload or {}).get("auto") or {}
+    try:
+        zoom = float(auto.get("zoom") if auto.get("zoom") is not None else 1.0)
+    except (TypeError, ValueError):
+        return False
+    return zoom <= photoframe.ZOOM_MAX + 0.001
 
 
 def analysis_thumb_url(url):

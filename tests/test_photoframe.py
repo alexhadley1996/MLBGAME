@@ -36,7 +36,7 @@ def test_detects_off_center_player_and_shifts_framing():
     assert subject["detected"]
     assert subject["cx"] > 0.65
     framing = photoframe.compute_framing(*im.size, subject)
-    assert framing["focus_x"] > 70
+    assert framing["focus_x"] > 60
     assert 1.0 <= framing["zoom"] <= photoframe.ZOOM_MAX
 
 
@@ -47,7 +47,9 @@ def test_tiny_subject_is_penalized_and_zoomed():
     assert tiny["detected"] and close["detected"]
     assert tiny["visual"] < close["visual"]
     assert tiny["zoom"] > close["zoom"]
+    assert close["zoom"] == 1.0
     assert tiny["zoom"] <= photoframe.ZOOM_MAX
+    assert photoframe.ZOOM_MAX <= 1.20
 
 
 def test_group_shot_scores_below_single_player():
@@ -84,8 +86,8 @@ def test_unreadable_bytes_fall_back_safely():
 
 def test_css_manual_focus_ignores_auto_values():
     from webapp import photoframe
-    auto = photoframe.css_for_focus("auto", {"focus_x": 82, "focus_y": 24, "zoom": 1.2})
-    assert "82.0%" in auto and "1.2" in auto
+    auto = photoframe.css_for_focus("auto", {"focus_x": 82, "focus_y": 24, "zoom": 1.15})
+    assert "82.0%" in auto and "1.15" in auto
     top = photoframe.css_for_focus("top", {"focus_x": 82, "focus_y": 24, "zoom": 1.2})
     assert "center top" in top
     center = photoframe.css_for_focus("center", {"focus_x": 82, "focus_y": 24, "zoom": 1.2})
@@ -97,4 +99,28 @@ def test_analyze_jpeg_round_trip():
     data = _jpeg(_player(640, 360, 500, 90, face=22))
     got = photoframe.analyze_bytes(data)
     assert got["detected"]
-    assert got["focus_x"] > 70
+    assert got["focus_x"] > 60
+
+
+def test_centered_portrait_stays_near_fifty_and_does_not_zoom():
+    from webapp import photoframe
+    subject = {
+        "detected": True, "cx": 0.54, "cy": 0.24, "fh": 0.22, "fw": 0.20,
+        "h": 0.55, "w": 0.40, "face_box": (0.44, 0.13, 0.20, 0.22),
+    }
+    framing = photoframe.compute_framing(330, 422, subject)
+    assert 44 <= framing["focus_x"] <= 56
+    assert framing["zoom"] == 1.0
+    assert framing["focus_y"] <= 40
+
+
+def test_headroom_blocks_aggressive_zoom():
+    from webapp import photoframe
+    subject = {
+        "detected": True, "cx": 0.68, "cy": 0.18, "fh": 0.07, "fw": 0.08,
+        "h": 0.22, "w": 0.18, "face_box": (0.64, 0.08, 0.08, 0.07),
+    }
+    framing = photoframe.compute_framing(330, 390, subject)
+    assert framing["zoom"] <= photoframe.ZOOM_MAX
+    assert framing["zoom"] < 1.42
+    assert framing["focus_y"] <= 40
