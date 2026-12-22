@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_icons.html" import emblem %}
 {% set active = 'collection' %}
 {% block main %}
 <div class="page-head">
@@ -17,7 +16,7 @@
 {% endif %}
 {% if not cards %}
 <div class="empty-state">
-  {{ emblem() }}
+  <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="Diamond Dice" width="512" height="512">
   <h2>The binder is empty</h2>
   <p>No cards saved yet. <a href="/">Build a card</a> and press “Save to collection”.</p>
 </div>

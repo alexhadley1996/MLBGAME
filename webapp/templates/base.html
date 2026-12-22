@@ -1,11 +1,11 @@
-{% from "_icons.html" import emblem, icon %}
+{% from "_icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Diamond Dice{% endblock %}</title>
-<link rel="icon" href="/static/diamond-mark.svg" type="image/svg+xml">
+<link rel="icon" href="/static/images/diamond-dice-favicon.png" type="image/png">
 {% block head %}{% endblock %}
 <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -13,7 +13,7 @@
 <header class="board">
   <div class="board-inner">
     <a class="wordmark" href="/">
-      {{ emblem() }}
+      <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="" width="512" height="512">
       <span class="wordmark-text">
         <span class="wordmark-name">Diamond Dice</span>
         <span class="wordmark-sub">Manual scoreboard cards</span>
@@ -36,7 +36,7 @@
 <main>{% block main %}{% endblock %}</main>
 <footer class="site-footer">
   <div class="site-footer-inner">
-    {{ emblem() }}
+    <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="" width="512" height="512">
     <p>Diamond Dice: Fenway-green scoreboard, chalk stock, and hand-turned plates. Cards print from the face alone.</p>
   </div>
 </footer>
