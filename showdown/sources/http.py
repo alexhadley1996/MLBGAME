@@ -10,6 +10,7 @@ import hashlib
 from urllib.parse import urlparse
 
 import requests
+from curl_cffi import requests as curl_requests
 from sqlalchemy import create_engine, MetaData, Table, Column, String, Float, Text, select, delete, insert
 
 USER_AGENT = "MLBGAME card builder (personal, non-commercial)"
@@ -20,6 +21,20 @@ MIN_GAP = {
     "statsapi.mlb.com": 0.2,
 }
 _last = {}
+
+
+def _is_bref(host):
+    host = (host or "").lower()
+    return host == "baseball-reference.com" or host.endswith(".baseball-reference.com")
+
+
+def _fetch(url, host):
+    """Baseball Reference gets Chrome TLS impersonation; every other host stays on requests."""
+    if _is_bref(host):
+        # Omit the custom User-Agent so curl_cffi can send Chrome's own headers.
+        return curl_requests.get(url, impersonate="chrome", timeout=45)
+    return requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=45)
+
 
 _url = os.environ.get("DATABASE_URL", "sqlite:///data/cache.sqlite")
 if _url.startswith("postgres://"):
@@ -58,7 +73,7 @@ def get(url, max_age_days=30, as_json=False):
     if wait > 0:
         time.sleep(wait)
     for attempt in range(3):
-        r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=45)
+        r = _fetch(url, host)
         _last[host] = time.time()
         if r.status_code == 429:
             time.sleep(60 * (attempt + 1))
