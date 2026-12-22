@@ -48,8 +48,10 @@ def get(url, max_age_days=30, as_json=False):
     eng = _db()
     with eng.connect() as con:
         row = con.execute(select(_cache.c.t, _cache.c.body).where(_cache.c.k == key)).first()
-    if row and time.time() - row.t < max_age_days * 86400:
-        return json.loads(row.body) if as_json else row.body
+    if row:
+        fetched_at, body = row[0], row[1]        # (row.t is a built-in Row method, not the column)
+        if time.time() - fetched_at < max_age_days * 86400:
+            return json.loads(body) if as_json else body
 
     host = urlparse(url).netloc
     wait = _last.get(host, 0) + MIN_GAP.get(host, 1.0) - time.time()
