@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>No card for that season</h1>
+<p>{{ reason|capitalize }}. Check the season, or switch between hitter and pitcher.</p>
+<p><a href="/card?mlbam={{ mlbam }}&year={{ year }}&kind={{ 'hitter' if kind == 'pitcher' else 'pitcher' }}">Try a {{ 'hitter' if kind == 'pitcher' else 'pitcher' }} card for {{ year }}</a></p>
+{% endblock %}

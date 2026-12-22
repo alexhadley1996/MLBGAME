@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% set active = 'uploads' %}
+{% block main %}
+<h1>FanGraphs uploads</h1>
+<p>FanGraphs doesn't allow automatic downloads, so its stats come from the CSV exports in your membership.
+Upload any of these; the site recognizes each file from its columns, and you can upload several for the same season.</p>
+<ul class="notes">
+  <li><b>Batting leaderboards</b> (Standard, Advanced, Batted Ball): wRC+, batted balls before 2015, infield hits.</li>
+  <li><b>Pitching leaderboards</b> (Advanced, Batted Ball): FIP-, ERA-.</li>
+  <li><b>Guts: Park Factors</b>: needed for park-neutral cards.</li>
+  <li><b>Guts: wOBA and FIP constants</b>: otherwise they're estimated.</li>
+</ul>
+<p class="quiet">Leaderboard exports need the MLBAMID column; turn it on in the export settings if it's missing.</p>
+{% if message %}<p class="ok">{{ message }}</p>{% endif %}
+<form method="post" action="/uploads" enctype="multipart/form-data" class="row">
+  <div><label for="f">CSV files</label><input id="f" name="files" type="file" accept=".csv" multiple required></div>
+  <button class="btn btn-primary">Upload</button>
+</form>
+{% if summary %}
+<h2>What's uploaded</h2>
+<table class="ledger" style="max-width:560px">
+  <thead><tr><th>Season</th><th>Player rows</th><th>Parks</th><th>Constants</th></tr></thead>
+  <tbody>{% for season, k in summary.items() %}
+  <tr><td>{{ season }}</td><td>{{ k.players or '' }}</td><td>{{ k.parks or '' }}</td><td>{{ 'Yes' if k.constants else '' }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% endif %}
+{% endblock %}

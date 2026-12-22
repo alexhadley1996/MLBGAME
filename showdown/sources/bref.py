@@ -77,11 +77,57 @@ def hitter_extras(bref_id, year):
     """OPS+, ROE, salary for a batter-season."""
     t = tables(get(player_url(bref_id, "bat")))
     t.update(tables(get(player_url(bref_id, ""))))
+    xbt = num(find(t, year, "extra_bases_taken_perc", "XBT_perc", "b_extra_bases_taken_perc"))
     return {
         "ops_plus": num(find(t, year, "onbase_plus_slugging_plus", "b_onbase_plus_slugging_plus")),
         "roe": num(find(t, year, "ROE", "roe", "b_roe")),
+        "xbt": xbt / 100 if xbt and xbt > 1 else xbt,
         "salary": num(find(t, year, "Salary", "salary")),
     }
+
+
+def fielding(bref_id, year):
+    """[{position, innings, runs, sb, cs}] for one season (one row per position)."""
+    t = tables(get(player_url(bref_id, "field")))
+    out = []
+    for rows in t.values():
+        for r in rows:
+            if _year(r) != year:
+                continue
+            pos = r.get("pos") or r.get("f_position") or r.get("position")
+            inn = num(r.get("Inn_def") or r.get("f_innings") or r.get("innings"))
+            if not pos or not inn or pos in ("P", "DH", "OF", "TOT"):
+                continue
+            runs = num(r.get("bis_runs_total") or r.get("f_drs_total") or r.get("tz_runs_total")
+                       or r.get("f_tz_runs_total"))
+            out.append({"position": pos, "innings": inn, "runs": runs,
+                        "sb": num(r.get("SB") or r.get("f_sb")), "cs": num(r.get("CS") or r.get("f_cs"))})
+    # one row per position (keep the largest, e.g. a season-total row over team rows)
+    best = {}
+    for f in out:
+        if f["position"] not in best or f["innings"] > best[f["position"]]["innings"]:
+            best[f["position"]] = f
+    return list(best.values())
+
+
+def league_baserunning(year):
+    """League ROE per PA, XBT% and SB% from the team baserunning table."""
+    t = tables(get(f"{SITE}/leagues/majors/{year}-baserunning-batting.shtml"))
+    roe = pa = sb = cs = 0
+    xbts = []
+    for rows in t.values():
+        for r in rows:
+            name = r.get("team_name") or r.get("team_ID") or ""
+            if not name or "Average" in name:
+                continue
+            roe += num(r.get("ROE") or r.get("roe")) or 0
+            sb += num(r.get("SB") or r.get("sb")) or 0
+            cs += num(r.get("CS") or r.get("cs")) or 0
+            x = num(r.get("extra_bases_taken_perc") or r.get("XBT_perc"))
+            if x is not None:
+                xbts.append(x / 100 if x > 1 else x)
+    return {"roe": roe, "sb_pct": sb / (sb + cs) if sb + cs else None,
+            "xbt": sum(xbts) / len(xbts) if xbts else None}
 
 
 def pitcher_extras(bref_id, year):

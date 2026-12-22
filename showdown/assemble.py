@@ -1,0 +1,252 @@
+"""Put a player-season together from every source.
+
+Each source is optional: if one fails or has no data for that season, the
+card is still built and the gap is listed in the card's notes.
+
+`store` supplies the FanGraphs uploads (see webapp/db.py). Set
+DATA_MODE=fixtures to build only from data/fixtures (no network).
+"""
+import os
+from . import config as C
+from . import fixtures, players
+from .models import (BattingLine, BattedBall, Spray, ParkFactors, League,
+                     Fielding, HitterSeason, PitcherSeason)
+from .baseline import build_baseline
+
+# 2026 FanGraphs weights, used (rescaled) when a season's constants weren't uploaded.
+W2026 = {"wBB": 0.698, "wHBP": 0.729, "w1B": 0.890, "w2B": 1.261, "w3B": 1.596,
+         "wHR": 2.049, "wOBAScale": 1.238, "cFIP": 3.100}
+DEFAULT_MIX = {"GB": 0.43, "LD": 0.24, "FB": 0.26, "PU": 0.07}
+
+
+class EmptyStore:
+    def fg_player(self, season, mlb_id): return None
+    def fg_park(self, season, nickname): return None
+    def fg_constants(self, season): return None
+
+
+class NoData(Exception):
+    pass
+
+
+def fixtures_mode():
+    return os.environ.get("DATA_MODE", "").lower() == "fixtures"
+
+
+def _try(notes, label, fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:                      # a source being down shouldn't stop a card
+        notes.append(f"{label} unavailable ({type(e).__name__})")
+        return None
+
+
+# -------------------------------------------------------------- league ---
+_LEAGUES = {}
+
+
+def league(year, store=None):
+    """(League, Baseline) for a season, cached in memory."""
+    if year in _LEAGUES:
+        return _LEAGUES[year]
+    if fixtures_mode():
+        if not (fixtures.ROOT / f"{year}.json").exists():
+            raise NoData(f"the test data only covers {', '.join(sorted(p.stem for p in fixtures.ROOT.glob('*.json')))}")
+        lg, _, _ = fixtures.load(year)
+        out = (lg, build_baseline(lg), [])
+        _LEAGUES[year] = out
+        return out
+    from .sources import mlb_statsapi as mlb, bref, savant
+    store = store or EmptyStore()
+    notes = []
+    line = mlb.league_totals(year)
+    runs = _try(notes, "league runs", mlb.league_runs, year)
+    br = _try(notes, "B-Ref league baserunning", bref.league_baserunning, year) or {}
+
+    mix = None
+    if year >= 2015:
+        bb = _try(notes, "Savant batted balls", savant.batted_ball, year, "batter")
+        if bb:
+            n = len(bb)
+            mix = {k: sum(v[k] for v in bb.values()) / n for k in DEFAULT_MIX}
+    if not mix:
+        mix = dict(DEFAULT_MIX)
+        notes.append("league batted-ball mix estimated")
+
+    w = store.fg_constants(year)
+    if not w:
+        w = approx_weights(line, runs)
+        notes.append("wOBA weights estimated (upload FanGraphs Guts constants to fix)")
+    lg = League(year=year, line=line, batted_ball=BattedBall(**mix), woba_weights=w,
+                roe_rate=(br.get("roe") / line.PA) if br.get("roe") else None,
+                sb_pct=br.get("sb_pct") or (line.SB / (line.SB + line.CS) if line.SB + line.CS else None))
+    lg.baserunning = {"XBT": br.get("xbt")}
+    out = (lg, build_baseline(lg), notes)
+    _LEAGUES[year] = out
+    return out
+
+
+def approx_weights(line, runs=None):
+    """Rescale the 2026 weights so league wOBA equals league OBP (FanGraphs' convention)."""
+    pa = line.PA
+    r = {"BB": line.BB / pa, "HBP": line.HBP / pa, "1B": line.singles / pa,
+         "2B": line.D / pa, "3B": line.T / pa, "HR": line.HR / pa}
+    raw = sum(W2026["w" + k] * v for k, v in r.items())
+    obp = (line.H + line.BB + line.HBP) / pa
+    s = obp / raw
+    w = {k: v * s for k, v in W2026.items() if k.startswith("w") and k != "wOBAScale"}
+    w["wOBA"] = obp
+    w["wOBAScale"] = W2026["wOBAScale"] * s
+    w["R/PA"] = runs / pa if runs else 0.118
+    w["cFIP"] = W2026["cFIP"]
+    return w
+
+
+# ------------------------------------------------------------- players ---
+def _team(splits, teams):
+    """(abbr, nickname) of the team he played most for."""
+    team_rows = [s for s in splits if "team" in s]
+    if not team_rows:
+        return "", ""
+    key = "plateAppearances" if "plateAppearances" in team_rows[0]["stat"] else "battersFaced"
+    top = max(team_rows, key=lambda s: s["stat"].get(key, 0))
+    t = teams.get(top["team"]["id"], {})
+    return t.get("abbr", ""), t.get("nickname", "")
+
+
+def _park(store, year, nickname, notes):
+    pf = store.fg_park(year, nickname) if nickname else None
+    if not pf:
+        notes.append("park factors not uploaded for this season: park-neutral assumed")
+        return ParkFactors()
+    return ParkFactors(**{k: pf.get(k) or 100 for k in
+                          ("single", "double", "triple", "HR", "SO", "BB", "GB", "FB", "LD")})
+
+
+def hitter(mlbam, year, store=None):
+    if fixtures_mode():
+        _, hs, _ = fixtures.load(year)
+        for h in hs:
+            r = players.search(h.name)
+            if r and r[0]["mlbam"] == str(mlbam):
+                return h
+        raise NoData("not in the test data")
+    from .sources import mlb_statsapi as mlb, bref, savant
+    store = store or EmptyStore()
+    notes = []
+    ids = players.by_mlbam(mlbam) or {}
+    splits = mlb.season_splits(mlbam, year, "hitting")
+    if not splits:
+        raise NoData(f"no {year} batting stats")
+    total = [s for s in splits if "team" not in s] or splits
+    line = mlb.batting_line(total[0]["stat"])
+    info = mlb.person(mlbam)
+    abbr, nick = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
+    if len([s for s in splits if "team" in s]) > 1:
+        notes.append(f"played for more than one team: park factors from {nick or 'his main team'}")
+
+    fg = store.fg_player(year, mlbam) or {}
+    mix = spray = sprint = None
+    xstats, fielding = {}, []
+    if year >= 2015:
+        bb = (_try(notes, "Savant batted balls", savant.batted_ball, year, "batter") or {}).get(mlbam)
+        if bb:
+            mix = {k: bb[k] for k in DEFAULT_MIX}
+            spray = Spray(bb["pull"], bb["center"], bb["oppo"]) if bb.get("pull") else None
+        sprint = (_try(notes, "Savant sprint speed", savant.sprint_speed, year) or {}).get(mlbam)
+        xstats = (_try(notes, "Savant expected stats", savant.expected_stats, year, "batter") or {}).get(mlbam, {})
+    if not mix:
+        from .sources.fangraphs_csv import batted_ball_from_fg
+        mix = batted_ball_from_fg(fg)
+        if not mix:
+            mix = dict(DEFAULT_MIX)
+            notes.append("batted-ball mix estimated from league average")
+    if not spray and fg.get("pull"):
+        spray = Spray(fg["pull"], fg["center"], fg["oppo"])
+
+    ex = {}
+    if ids.get("bbref"):
+        ex = _try(notes, "Baseball Reference", bref.hitter_extras, ids["bbref"], year) or {}
+        rows = _try(notes, "B-Ref fielding", bref.fielding, ids["bbref"], year) or []
+        oaa = {}
+        if year >= 2016:
+            for o in (_try(notes, "Savant OAA", savant.outs_above_average, year) or {}).get(mlbam, []):
+                oaa[o["position"]] = o["oaa"]
+        arm = (_try(notes, "Savant arm strength", savant.arm_strength, year) or {}).get(mlbam) if year >= 2020 else None
+        for f in rows:
+            pos = f["position"]
+            fielding.append(Fielding(
+                position=pos, innings=f["innings"], oaa=oaa.get(pos),
+                runs=None if pos in oaa else f["runs"],
+                arm_mph=arm if pos in ("LF", "CF", "RF") else None,
+                arm_pos_avg_mph=87.0 if arm and pos in ("LF", "CF", "RF") else None,
+                sb_against=f["sb"] if pos == "C" else None, cs=f["cs"] if pos == "C" else None))
+    line.ROE = int(ex["roe"]) if ex.get("roe") is not None else None
+    if fg.get("IFH") is not None:
+        line.IFH = int(fg["IFH"])
+
+    wrc = fg.get("wrc_plus")
+    if wrc is None and not ex.get("ops_plus"):
+        notes.append("no wRC+ or OPS+: On-Base estimated from OBP")
+    return HitterSeason(
+        name=info["name"], year=year, team=abbr, bats=info["bats"], line=line,
+        batted_ball=BattedBall(**mix), spray=spray, wrc_plus=wrc, ops_plus=ex.get("ops_plus"),
+        park=_park(store, year, nick, notes), sprint_speed=sprint, xbt_pct=ex.get("xbt"),
+        xstats={k: v for k, v in xstats.items() if v is not None},
+        fielding=fielding, salary=ex.get("salary"), notes=notes)
+
+
+def pitcher(mlbam, year, store=None):
+    if fixtures_mode():
+        _, _, ps = fixtures.load(year)
+        for p in ps:
+            r = players.search(p.name)
+            if r and r[0]["mlbam"] == str(mlbam):
+                return p
+        raise NoData("not in the test data")
+    from .sources import mlb_statsapi as mlb, bref, savant
+    store = store or EmptyStore()
+    notes = []
+    ids = players.by_mlbam(mlbam) or {}
+    splits = mlb.season_splits(mlbam, year, "pitching")
+    if not splits:
+        raise NoData(f"no {year} pitching stats")
+    total = ([s for s in splits if "team" not in s] or splits)[0]["stat"]
+    line = mlb.batting_line(total, pitching=True)
+    info = mlb.person(mlbam)
+    abbr, nick = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
+
+    fg = store.fg_player(year, mlbam) or {}
+    mix, xstats = None, {}
+    if year >= 2015:
+        bb = (_try(notes, "Savant batted balls", savant.batted_ball, year, "pitcher") or {}).get(mlbam)
+        if bb:
+            mix = {k: bb[k] for k in DEFAULT_MIX}
+        xstats = (_try(notes, "Savant expected stats", savant.expected_stats, year, "pitcher") or {}).get(mlbam, {})
+    if not mix:
+        from .sources.fangraphs_csv import batted_ball_from_fg
+        mix = batted_ball_from_fg(fg) or dict(DEFAULT_MIX)
+        if not batted_ball_from_fg(fg):
+            notes.append("batted-ball mix estimated from league average")
+
+    ex = _try(notes, "Baseball Reference", bref.pitcher_extras, ids["bbref"], year) if ids.get("bbref") else None
+    ex = ex or {}
+    era_minus = fg.get("era_minus")
+    if era_minus is None and ex.get("era_plus"):
+        era_minus = 10000 / ex["era_plus"]
+    ip = float(str(total.get("inningsPitched", "0")).replace(".1", ".333").replace(".2", ".667"))
+    return PitcherSeason(
+        name=info["name"], year=year, team=abbr, throws=info["throws"], allowed=line,
+        batted_ball=BattedBall(**mix), fip_minus=fg.get("fip_minus"), era_minus=era_minus,
+        park=_park(store, year, nick, notes), G=total.get("gamesPlayed", 0),
+        GS=total.get("gamesStarted", 0), IP=ip,
+        sb_against=total.get("stolenBases"), cs_against=total.get("caughtStealing"),
+        pickoffs=total.get("pickoffs"),
+        xstats={k: v for k, v in xstats.items() if v is not None},
+        salary=ex.get("salary"), notes=notes)
+
+
+def seasons_for(row):
+    """Season list for a register row (newest first)."""
+    a, b = int(row["first_year"] or 0), int(row["last_year"] or 0)
+    return list(range(b, a - 1, -1)) if a and b else []

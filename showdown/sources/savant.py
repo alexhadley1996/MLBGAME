@@ -72,3 +72,15 @@ def arm_strength(year):
     rows = _rows(f"{BASE}/arm-strength?type=player&year={year}&minThrows=1&pos=&team=&csv=true")
     return {int(r["player_id"]): _num(r, "arm_overall", "max_arm_strength")
             for r in rows if r.get("player_id")}
+
+
+def expected_stats(year, kind="batter"):
+    """{mlb_id: {xBA, xSLG, xwOBA}} (2015+)."""
+    rows = _rows(f"{BASE}/expected_statistics?type={kind}&year={year}&position=&team="
+                 f"&min=1&csv=true")
+    out = {}
+    for r in rows:
+        if r.get("player_id"):
+            out[int(r["player_id"])] = {"xBA": _num(r, "est_ba"), "xSLG": _num(r, "est_slg"),
+                                        "xwOBA": _num(r, "est_woba")}
+    return out

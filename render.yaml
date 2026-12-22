@@ -1,0 +1,19 @@
+# Render blueprint: Render reads this when you choose "New > Blueprint".
+services:
+  - type: web
+    name: mlbgame
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn webapp.app:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: DATABASE_URL       # Supabase "Session pooler" connection string
+        sync: false
+      - key: SETUP_CODE         # any phrase you choose; needed once to create your account
+        sync: false
+      - key: SECRET_KEY         # signs login cookies
+        generateValue: true
+      - key: HTTPS_ONLY
+        value: "1"

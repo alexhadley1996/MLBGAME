@@ -135,9 +135,13 @@ def test_bref_reads_commented_tables():
 
 
 def test_fangraphs_csv():
-    text = 'Name,Season,PA,wRC+,GB%,LD%,FB%,IFFB%\nGunnar Henderson,2026,702,101,44.1%,17.5%,38.4%,10.6%\n'
-    rec = read(text)[("Gunnar Henderson", 2026)]
+    text = 'Name,Season,PA,wRC+,GB%,LD%,FB%,IFFB%,PlayerId,MLBAMID\nGunnar Henderson,2026,702,101,44.1%,17.5%,38.4%,10.6%,26289,683002\n'
+    kind, rows = read(text)
+    rec = rows[0]
+    assert kind == "players" and rec["mlb_id"] == 683002
     assert rec["wrc_plus"] == 101 and abs(rec["GB"] - 0.441) < 1e-9
+    kind, rows = read('Season,Team,Basic (5yr),3yr,1yr,1B,2B,3B,HR,SO,BB,GB,FB,LD,IFFB,FIP\n2026,Orioles,98,98,98,102,96,98,100,98,97,100,100,101,97,99\n')
+    assert kind == "parks" and rows[0]["team"] == "Orioles" and rows[0]["single"] == 102
     bb = batted_ball_from_fg(rec)
     assert abs(bb["PU"] - 0.384 * 0.106) < 1e-9
 

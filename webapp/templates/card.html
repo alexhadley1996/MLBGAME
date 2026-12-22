@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% set active = 'collection' if saved else 'build' %}
+{% block title %}{{ card.name }} {{ card.year }} · MLBGAME{% endblock %}
+{% block main %}
+{% set hitter = card.kind == 'hitter' %}
+{% set bats = {'L': 'left', 'R': 'right', 'S': 'both sides'} %}
+{% if saved and saved.just %}<p class="ok no-print">Saved to the collection.</p>{% endif %}
+<div class="card-page">
+  <article class="card" aria-label="{{ card.name }} {{ card.year }} card">
+    <div class="card-head">
+      <div>
+        <h1 class="card-name">{{ card.name }}</h1>
+        <div class="card-sub">{{ card.year }} {{ card.team }},
+          {% if hitter %}bats {{ bats.get(card.bats, card.bats) }}{% else %}throws {{ 'left' if card.throws == 'L' else 'right' }}{% endif %}</div>
+      </div>
+      {% if card.salary %}<div class="salary" title="Salary that season">{{ card.salary }}</div>{% endif %}
+    </div>
+
+    <div class="level">
+      <div class="plate"><b>{{ card.onbase if hitter else card.control }}</b><span>{{ 'On-Base' if hitter else 'Control' }}</span></div>
+      <dl class="traits">
+        {% if hitter %}
+          <dt>Approach</dt><dd>{{ card.approach }}</dd>
+          <dt>Power</dt><dd>{{ card.power }}</dd>
+        {% else %}
+          <dt>Command</dt><dd>{{ card.command }}</dd>
+          <dt>Batted balls</dt><dd>{{ card.gbfb }}</dd>
+          <dt>Innings</dt><dd>{{ card.ip }}</dd>
+          <dt>Hold</dt><dd>{{ '%+d' % card.hold if card.hold else '0' }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+
+    <ol class="ladder" aria-label="d100 chart">
+      {% for r in rows %}
+      <li class="{{ r.group }}{% if r.result == 'HR' %} hr{% endif %}">
+        <span class="n">{{ r.range }}</span><span class="r">{{ r.result }}</span>
+        {% if r.tiers %}<span class="t">{% for name, rng in r.tiers %}vs {{ name }}: {{ rng }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+
+    {% if hitter %}
+    <table class="spray" aria-label="Spray, roll d20 for star plays">
+      <caption>Spray (d20)</caption>
+      <tr>{% for z, lo, hi in card.spray %}<th scope="col">{{ z }}</th>{% endfor %}</tr>
+      <tr>{% for z, lo, hi in card.spray %}<td>{{ lo }}{% if hi != lo %}–{{ hi }}{% endif %}</td>{% endfor %}</tr>
+    </table>
+    <dl class="facts">
+      {% for d in card.defense %}
+        <dt>{{ d.pos }}</dt>
+        <dd>{% if 'range' in d %}Range {{ '%+d' % d.range if d.range else '0' }}{% endif %}{% if 'arm' in d %}, Arm {{ '%+d' % d.arm if d.arm else '0' }}{% endif %}{% if 'turn' in d %}, Turn {{ '%+d' % d.turn if d.turn else '0' }}{% endif %}{% if 'framing' in d %}Framing {{ '%+d' % d.framing if d.framing else '0' }}, Run game {{ '%+d' % d.run_game if d.run_game else '0' }}{% endif %}</dd>
+      {% endfor %}
+      <dt>Bases</dt>
+      <dd>Steal {{ '%+d' % card.steal if card.steal else '0' }}, Running {{ '%+d' % card.running if card.running else '0' }}{% if card.green_light %}, <span class="green-light">Green light</span>{% endif %}</dd>
+    </dl>
+    {% endif %}
+  </article>
+
+  <section class="analysis">
+    <h2 style="margin-top:0">How this card plays</h2>
+    <p class="quiet">Against an average {{ 'pitcher' if hitter else 'hitter' }} from {{ card.year }}. “Target” is his real line after park adjustment{% if card.regression != 'as_happened' %} and the {{ dict(regressions)[card.regression]|lower }} setting{% endif %}.</p>
+    {% set v = card.validation %}
+    <table class="check">
+      <thead><tr><th>Stat</th><th>Target</th><th>Card</th><th>10,000 rolls</th></tr></thead>
+      <tbody>
+      {% for k in ['AVG', 'OBP', 'SLG', 'K%', 'BB%', 'HR/650'] %}
+        {% if k in v.real %}
+        <tr><td>{{ k }}</td>
+          {% for src in [v.real, v.exact, v.sim] %}<td>{{ ('%.1f' % src[k]) if k == 'HR/650' else ('%.1f%%' % (src[k] * 100)) if '%' in k else ('%.3f' % src[k]).lstrip('0') }}</td>{% endfor %}</tr>
+        {% endif %}
+      {% endfor %}
+      {% if v['wRC+'] %}<tr><td>wRC+</td><td>{{ '%.0f' % v['wRC+'].real }}</td><td>{{ '%.0f' % v['wRC+'].card }}</td><td></td></tr>{% endif %}
+      </tbody>
+    </table>
+    <p class="quiet">{{ '%.0f' % (v.two_roll_share * 100) }}% of plate appearances settle in two rolls.</p>
+
+    {% if card.flags or card.league_notes %}
+    <h3>Notes</h3>
+    <ul class="notes">
+      {% for f in card.flags %}<li {% if 'impossible' in f or 'unavailable' in f %}class="warn"{% endif %}>{{ f|replace('*', '★')|capitalize_first }}</li>{% endfor %}
+      {% for f in card.league_notes %}<li>League: {{ f }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    <div class="panel no-print">
+      {% if not saved %}
+      <form method="get" action="/card" class="row" style="margin-bottom:0.8rem">
+        <input type="hidden" name="mlbam" value="{{ opts.mlbam }}"><input type="hidden" name="year" value="{{ opts.year }}">
+        <input type="hidden" name="kind" value="{{ opts.kind }}">
+        <div><label for="reg">Stat version</label>
+        <select id="reg" name="regression">{% for val, lab in regressions %}<option value="{{ val }}" {% if val == opts.regression %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
+        <button class="btn">Rebuild card</button>
+      </form>
+      <form method="post" action="/collection">
+        {% for k in ['mlbam', 'year', 'kind', 'regression'] %}<input type="hidden" name="{{ k }}" value="{{ opts[k] }}">{% endfor %}
+        <button class="btn btn-primary">Save to collection</button>
+      </form>
+      {% else %}
+      <p>Saved by {{ saved.by }}.</p>
+      <div class="row">
+        <button class="btn" onclick="window.print()">Print card</button>
+        {% if saved.mine or user.is_admin %}
+        <form method="post" action="/collection/{{ saved.id }}/delete" onsubmit="return confirm('Remove this card from the collection?')">
+          <button class="btn btn-danger">Remove from collection</button></form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

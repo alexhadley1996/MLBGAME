@@ -19,6 +19,27 @@ def search(name):
              "debut": p.get("mlbDebutDate")} for p in d.get("people", [])]
 
 
+def person(person_id):
+    d = get(f"{API}/people/{person_id}", as_json=True)
+    p = d["people"][0]
+    return {"name": p["fullName"], "bats": p.get("batSide", {}).get("code", "R"),
+            "throws": p.get("pitchHand", {}).get("code", "R")}
+
+
+def teams(year):
+    """{team_id: {abbr, nickname}} for a season."""
+    d = get(f"{API}/teams?season={year}&sportId=1", as_json=True)
+    return {t["id"]: {"abbr": t.get("abbreviation", ""), "nickname": t.get("teamName", "")}
+            for t in d.get("teams", [])}
+
+
+def season_splits(person_id, year, group):
+    """All splits for a season: one per team, plus a total row when traded."""
+    d = get(f"{API}/people/{person_id}/stats?stats=season&season={year}&group={group}",
+            as_json=True)
+    return d["stats"][0]["splits"] if d.get("stats") else []
+
+
 def season_stats(person_id, year, group):
     """group = 'hitting' or 'pitching'. Returns the raw stat dict (combined teams)."""
     d = get(f"{API}/people/{person_id}/stats?stats=season&season={year}&group={group}",
@@ -39,6 +60,12 @@ def batting_line(stat, pitching=False):
         BB=stat["baseOnBalls"], SO=stat["strikeOuts"], HBP=stat.get("hitByPitch", 0),
         SF=stat.get("sacFlies", 0), SH=stat.get("sacBunts", 0),
         SB=stat.get("stolenBases", 0), CS=stat.get("caughtStealing", 0))
+
+
+def league_runs(year):
+    d = get(f"{API}/teams/stats?season={year}&group=hitting&stats=season&sportIds=1",
+            as_json=True)
+    return sum(int(s["stat"].get("runs", 0)) for s in d["stats"][0]["splits"])
 
 
 def league_totals(year):

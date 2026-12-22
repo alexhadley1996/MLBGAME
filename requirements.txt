@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+itsdangerous
+sqlalchemy>=2
+psycopg[binary]
+requests
+beautifulsoup4

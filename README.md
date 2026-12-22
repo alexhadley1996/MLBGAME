@@ -4,8 +4,20 @@ A reimagined MLB Showdown with cards built from real stats: a d20 advantage
 roll, a d100 outcome chart, real defense and baserunning, and the three true
 outcomes built into how hitter and pitcher cards interact.
 
-This repository holds the card engine and the data pipeline (Phase 1). The
-website, card images and online play come in later phases.
+This repository holds the card engine, the data pipeline and the website
+(a private site for building cards and keeping a shared collection).
+Printable card images and online play come in later phases.
+
+**Putting the site online:** see [DEPLOY.md](DEPLOY.md).
+
+Run it on your own computer with the built-in 2026 test data:
+
+```bash
+pip install -r requirements.txt
+DATA_MODE=fixtures SETUP_CODE=test uvicorn webapp.app:app --reload
+```
+
+then open http://localhost:8000 (the setup code is `test`).
 
 ## How a plate appearance works
 
@@ -120,6 +132,10 @@ pytest                                 # tests
 ```
 
 ## Data sources
+
+Player search covers every MLB player via the Chadwick Bureau register
+(`data/players.csv`, refresh with `scripts/refresh_players.py`), which also
+links each player's MLB, Baseball Reference and FanGraphs IDs.
 
 | Source | Used for | Status |
 |---|---|---|

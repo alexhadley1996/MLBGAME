@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set active = 'build' %}
+{% block main %}
+<h1>Build a card</h1>
+<form method="get" action="/" role="search">
+  <label for="q">Find a player</label>
+  <div class="row"><input id="q" name="q" type="search" value="{{ q }}" placeholder="Gunnar Henderson" autofocus>
+  <button class="btn btn-primary">Search</button></div>
+</form>
+
+{% if q and not results %}<p>No MLB player matches “{{ q }}”. Try just a last name.</p>{% endif %}
+{% if results %}
+<ul class="results">
+  {% for r in results %}
+  <li>
+    <span class="who">{{ r.full }}<span class="years">{{ r.first_year }}–{{ r.last_year }}</span></span>
+    <form method="get" action="/card">
+      <input type="hidden" name="mlbam" value="{{ r.mlbam }}">
+      <select name="year" aria-label="Season for {{ r.full }}">{% for y in r.seasons %}<option>{{ y }}</option>{% endfor %}</select>
+      <select name="kind" aria-label="Card type for {{ r.full }}"><option value="hitter">Hitter</option><option value="pitcher">Pitcher</option></select>
+      <select name="regression" aria-label="Stats for {{ r.full }}">{% for v, l in regressions %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+      <button class="btn btn-primary">Build card</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% if recent %}
+<h2>Latest in the collection</h2>
+<table class="ledger">
+  <thead><tr><th>Player</th><th>Season</th><th>On-Base / Control</th><th>Saved by</th></tr></thead>
+  <tbody>{% for c in recent %}
+  <tr><td class="name"><a href="/collection/{{ c.id }}">{{ c.name }}</a></td><td>{{ c.year }} {{ c.team }}</td>
+      <td><span class="plate-sm">{{ c.level }}</span> {{ 'Control' if c.kind == 'pitcher' else 'On-Base' }}</td><td>{{ c.by }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% endif %}
+{% endblock %}

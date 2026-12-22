@@ -3,10 +3,11 @@ name = "mlbgame"
 version = "0.1.0"
 description = "Real-stat cards for a reimagined MLB Showdown"
 requires-python = ">=3.10"
-dependencies = ["requests", "beautifulsoup4"]
+dependencies = ["requests", "beautifulsoup4", "fastapi", "uvicorn", "jinja2",
+                "python-multipart", "itsdangerous", "sqlalchemy>=2", "psycopg[binary]"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "httpx"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

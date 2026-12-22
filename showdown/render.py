@@ -78,3 +78,33 @@ def validation_text(card):
     if card["flags"]:
         rows += ["  notes:"] + [f"   - {f}" for f in card["flags"]]
     return "\n".join(rows)
+
+
+GROUP = {"BB": "tto", "SO": "tto", "HR": "tto", "HBP": "tto", "3-2": "tto",
+         "1B": "hit", "2B": "hit", "3B": "hit", "E": "safe",
+         "GB*": "star", "LD*": "star", "FB*": "star"}
+NAMES = {"GB*": "GB★", "LD*": "LD★", "FB*": "FB★", "FB out (shallow)": "FB out, shallow",
+         "FB out (deep)": "FB out, deep", "3-2": "3-2 count", "E": "Reached on error"}
+
+
+def card_rows(card):
+    """Chart rows for the web card: range, result, group, opponent-tier ranges."""
+    tiers = OPPONENT_TIERS[card["kind"]]
+    chart = card["chart"]
+    rows = []
+    for label, result, n, lo, hi in ranges(chart):
+        notes = []
+        if result in tiers:
+            for name, t in tiers[result].items():
+                m = t["mult"]
+                if m == 1.0:
+                    continue
+                if m < 1:
+                    keep = tier_count(n, m)
+                    a, b = (lo, lo + keep - 1) if result != "HR" else (hi - keep + 1, hi)
+                else:
+                    a, b = positions(apply_mods(chart, {result: m})[3])[result]
+                notes.append((name, "none" if b < a else (_num(a) if a == b else f"{_num(a)}–{_num(b)}")))
+        rows.append({"range": label.replace("-", "–"), "result": NAMES.get(result, result),
+                     "group": GROUP.get(result, "out"), "tiers": notes, "count": n})
+    return rows
