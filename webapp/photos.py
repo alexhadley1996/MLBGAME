@@ -22,6 +22,7 @@ import os
 import re
 import socket
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from io import BytesIO
 from urllib.parse import quote, urlparse
@@ -76,6 +77,22 @@ SKIP_WORDS = (
     "caricature", "cartoon", "illustration", "comic", "postage stamp",
     "beckett", "psa 10", "psa 9", "psa 8", "psa 7",
 )
+BLOCKED_IMAGE_DOMAINS = (
+    "shutterstock.com", "istockphoto.com", "alamy.com", "123rf.com",
+    "dreamstime.com", "depositphotos.com", "vecteezy.com", "gettyimages.com",
+    "ebay.com", "ebayimg.com", "psacard.com", "beckett.com", "comc.com",
+    "tcdb.com", "tradingcarddb.com", "cardboardconnection.com",
+    "pwccmarketplace.com", "goldin.co", "sportsmemorabilia.com",
+    "pristineauction.com", "worthpoint.com", "mercari.com", "etsy.com",
+    "amazon.com", "media-amazon.com",
+)
+
+
+def _blocked_domain(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    return any(host == d or host.endswith("." + d) for d in BLOCKED_IMAGE_DOMAINS)
+
+
 GROUP_WORDS = (
     " with ", " and ", " vs ", " versus ", "teammates", "group photo",
     "group shot", "ceremony", "opening ceremonies",
@@ -755,6 +772,193 @@ def openverse_candidates(name, limit=6, year=None, team=None):
     return ranked[:limit]
 
 
+def _team_query_name(team):
+    if not team:
+        return ""
+    from .cardface import team_info
+    info = team_info(team) or {}
+    return (info.get("name") or team).strip()
+
+
+def _score_web_photo(url, thumb, title, width, height, name, year=None, team=None, source="web"):
+    if not url or not url.startswith(("http://", "https://")):
+        return None
+    if _blocked_domain(url):
+        return None
+    low_url = url.lower()
+    if any(low_url.endswith(ext) for ext in (".svg", ".gif", ".ico", ".webp.svg")):
+        return None
+    title_l = (title or "").lower()
+    blob_l = f"{title_l} {low_url}"
+    if any(w in blob_l for w in SKIP_WORDS):
+        return None
+    if _weak_scene(blob_l) and not _game_action(blob_l):
+        return None
+    if not _player_named(title or "", name) and not _player_named(low_url, name):
+        return None
+    padded = f" {title_l} "
+    if any(w in padded for w in GROUP_WORDS):
+        return None
+    w, h = int(width or 0), int(height or 0)
+    if (w and w < 400) or (h and h < 400):
+        return None
+    score = 18.0 + min(w, 2400) / 400.0
+    score += _quality_bonus(blob_l, w or 800, h or 800, title_l)
+    if any(word in blob_l for word in ACTION_WORDS):
+        score += 6.0
+    if h >= w and h > 0:
+        score += 3.0
+    if year and str(year) in blob_l:
+        score += 6.0
+    if team:
+        words = _team_words(team)
+        folded = _fold_name(blob_l)
+        if any(tw in folded for tw in words):
+            score += 6.0
+    return {
+        "url": url,
+        "thumb": thumb or url,
+        "label": (title or f"{name} ({source})")[:120],
+        "source": source,
+        "score": round(score, 2),
+    }
+
+
+def brave_image_candidates(name, limit=6, year=None, team=None):
+    key = (os.environ.get("BRAVE_SEARCH_API_KEY") or "").strip()
+    if not key or not name:
+        return []
+    team_name = _team_query_name(team)
+    q = f'"{name}" {year or ""} {team_name} baseball action'.strip()
+    try:
+        r = _session().get(
+            "https://api.search.brave.com/res/v1/images/search",
+            params={"q": q, "count": 15, "safesearch": "strict"},
+            headers={"X-Subscription-Token": key, "Accept": "application/json"},
+            timeout=6,
+        )
+        if r.status_code != 200:
+            return []
+        items = (r.json() or {}).get("results") or []
+    except Exception:
+        return []
+    out = []
+    for it in items:
+        props = it.get("properties") or {}
+        url = props.get("url") or it.get("url") or ""
+        thumb = (it.get("thumbnail") or {}).get("src") or url
+        cand = _score_web_photo(
+            url, thumb, it.get("title") or "",
+            props.get("width") or 0, props.get("height") or 0,
+            name, year=year, team=team, source="brave",
+        )
+        if cand:
+            out.append(cand)
+    out.sort(key=lambda c: -c["score"])
+    return out[:limit]
+
+
+def google_cse_candidates(name, limit=6, year=None, team=None):
+    key = (os.environ.get("GOOGLE_CSE_API_KEY") or "").strip()
+    cx = (os.environ.get("GOOGLE_CSE_CX") or "").strip()
+    if not key or not cx or not name:
+        return []
+    team_name = _team_query_name(team)
+    q = f'"{name}" {year or ""} {team_name} baseball action'.strip()
+    try:
+        r = _session().get(
+            "https://www.googleapis.com/customsearch/v1",
+            params={
+                "key": key, "cx": cx, "q": q, "searchType": "image",
+                "imgType": "photo", "imgSize": "large", "safe": "active", "num": 10,
+            },
+            timeout=6,
+        )
+        if r.status_code != 200:
+            return []
+        items = (r.json() or {}).get("items") or []
+    except Exception:
+        return []
+    out = []
+    for it in items:
+        img = it.get("image") or {}
+        cand = _score_web_photo(
+            it.get("link") or "", img.get("thumbnailLink") or "",
+            it.get("title") or "", img.get("width") or 0, img.get("height") or 0,
+            name, year=year, team=team, source="google",
+        )
+        if cand:
+            out.append(cand)
+    out.sort(key=lambda c: -c["score"])
+    return out[:limit]
+
+
+def duckduckgo_image_candidates(name, limit=6, year=None, team=None):
+    if (os.environ.get("DISABLE_WEB_IMAGE_SEARCH") or "").strip() == "1" or not name:
+        return []
+    team_name = _team_query_name(team)
+    q = f"{name} {year or ''} {team_name} baseball action".strip()
+    headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
+    try:
+        sess = _session()
+        r1 = sess.get(
+            "https://duckduckgo.com/",
+            params={"q": q, "iax": "images", "ia": "images"},
+            headers=headers,
+            timeout=5,
+        )
+        if r1.status_code != 200:
+            return []
+        m = re.search(r"vqd=([\d-]+)", r1.text) or re.search(r"vqd='([^']+)'", r1.text)
+        if not m:
+            return []
+        r2 = sess.get(
+            "https://duckduckgo.com/i.js",
+            params={"l": "us-en", "o": "json", "q": q, "vqd": m.group(1), "f": ",,,,,", "p": "1"},
+            headers={**headers, "Referer": "https://duckduckgo.com/"},
+            timeout=5,
+        )
+        if r2.status_code != 200:
+            return []
+        items = (r2.json() or {}).get("results") or []
+    except Exception:
+        return []
+    out = []
+    for it in items[:25]:
+        cand = _score_web_photo(
+            it.get("image") or "", it.get("thumbnail") or "",
+            it.get("title") or "", it.get("width") or 0, it.get("height") or 0,
+            name, year=year, team=team, source="web",
+        )
+        if cand:
+            out.append(cand)
+    out.sort(key=lambda c: -c["score"])
+    return out[:limit]
+
+
+def web_image_candidates(name, limit=6, year=None, team=None):
+    """Search configured web image APIs (Brave / Google CSE), falling back to DDG."""
+    if os.environ.get("BRAVE_SEARCH_API_KEY"):
+        got = brave_image_candidates(name, limit=limit, year=year, team=team)
+        if got:
+            return got
+    if os.environ.get("GOOGLE_CSE_API_KEY") and os.environ.get("GOOGLE_CSE_CX"):
+        got = google_cse_candidates(name, limit=limit, year=year, team=team)
+        if got:
+            return got
+    return duckduckgo_image_candidates(name, limit=limit, year=year, team=team)
+
+
+def _cache_has_bad_auto(payload):
+    auto = (payload or {}).get("auto") or {}
+    if not auto:
+        return False
+    url = (auto.get("url") or "").lower()
+    label = (auto.get("label") or "").lower()
+    blob = f"{label} {url}"
+    return _blocked_domain(url) or any(w in blob for w in SKIP_WORDS)
+
+
 def _empty_lookup(pending=False):
     return {"auto": None, "candidates": [], "pending": pending}
 
@@ -775,7 +979,7 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         age = time.time() - cached["fetched"]
         payload = cached["payload"] or {}
         ttl = CACHE_SECONDS if (payload.get("auto") or payload.get("candidates")) else EMPTY_CACHE_SECONDS
-        if age < ttl and _cache_has_framing(payload) and _cache_zoom_ok(payload):
+        if age < ttl and _cache_has_framing(payload) and _cache_zoom_ok(payload) and not _cache_has_bad_auto(payload):
             payload = dict(payload)
             payload["pending"] = False
             return payload
@@ -789,11 +993,32 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
     name = _player_name(mlbam)
     candidates = []
     auto = None
-    prefer_mlb = mlb_current_matches_card(mlbam, year, team)
 
-    vertical = mlb_photo_if_real(mlb_action_vertical(mlbam))
-    hero = None if vertical else mlb_photo_if_real(mlb_action_hero(mlbam))
-    action = vertical or hero
+    def _safe(fn, *args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except Exception:
+            return None
+
+    def _mlb_action():
+        v = mlb_photo_if_real(mlb_action_vertical(mlbam))
+        return v or mlb_photo_if_real(mlb_action_hero(mlbam))
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        f_prefer = pool.submit(_safe, mlb_current_matches_card, mlbam, year, team)
+        f_action = pool.submit(_safe, _mlb_action)
+        f_head = pool.submit(_safe, mlb_photo_if_real, mlb_headshot(mlbam))
+        f_wiki = pool.submit(_safe, wikimedia_candidates, name, 6, year, team)
+        f_open = pool.submit(_safe, openverse_candidates, name, 6, year, team)
+        f_web = pool.submit(_safe, web_image_candidates, name, 6, year, team)
+
+        prefer_mlb = bool(f_prefer.result())
+        action = f_action.result()
+        head = f_head.result()
+        wiki = f_wiki.result() or []
+        extra = f_open.result() or []
+        web = f_web.result() or []
+
     mlb_action = None
     if action:
         mlb_action = {"url": action, "source": "mlb-action", "label": "MLB action photo",
@@ -802,16 +1027,16 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
             auto = {"url": action, "source": "mlb-action", "label": "MLB action photo"}
             candidates.append(mlb_action)
 
-    wiki = wikimedia_candidates(name, limit=6, year=year, team=team)
+    for c in web:
+        candidates.append(c)
+        if auto is None:
+            auto = {"url": c["url"], "source": c.get("source") or "web", "label": c["label"]}
+
     for c in wiki:
         candidates.append(c)
         if auto is None:
             auto = {"url": c["url"], "source": "wikimedia", "label": c["label"]}
 
-    try:
-        extra = openverse_candidates(name, limit=6, year=year, team=team)
-    except Exception:
-        extra = []
     for c in extra:
         candidates.append(c)
         if auto is None:
@@ -823,8 +1048,6 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         if auto is None:
             auto = {"url": mlb_action["url"], "source": "mlb-action",
                     "label": "MLB action photo"}
-
-    head = mlb_photo_if_real(mlb_headshot(mlbam))
     if head:
         candidates.append({
             "url": head, "thumb": head, "label": "MLB headshot", "source": "mlb-headshot",
@@ -1011,15 +1234,23 @@ def inspect_candidate(candidate):
 
 
 def rank_candidates_visually(candidates):
-    """Inspect the top metadata candidates and re-rank by composition + metadata."""
-    ranked = []
-    for c in candidates:
-        item = dict(c)
+    """Inspect the top metadata candidates in parallel and re-rank by composition + metadata."""
+    items = [dict(c) for c in candidates]
+    if not items:
+        return []
+
+    def _inspect_one(item):
         try:
             inspect_candidate(item)
         except Exception:
             _apply_fallback_framing(item)
-        ranked.append(item)
+        return item
+
+    if len(items) == 1:
+        ranked = [_inspect_one(items[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=min(4, len(items))) as pool:
+            ranked = list(pool.map(_inspect_one, items))
     ranked.sort(key=lambda c: (-float(c.get("rank") or 0), -float(c.get("score") or 0)))
     return ranked
 

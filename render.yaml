@@ -17,3 +17,9 @@ services:
         generateValue: true
       - key: HTTPS_ONLY
         value: "1"
+      - key: BRAVE_SEARCH_API_KEY   # optional: Brave Image Search API key for even cleaner action photos
+        sync: false
+      - key: GOOGLE_CSE_API_KEY     # optional: Google Custom Search API key
+        sync: false
+      - key: GOOGLE_CSE_CX          # optional: Google Custom Search Engine ID
+        sync: false
