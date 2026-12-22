@@ -18,6 +18,7 @@ from showdown.sources.fangraphs_csv import read as read_fg
 from . import db, auth, cardstore
 from .cardface import card_face
 from . import photos
+from . import printsheet
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI(title="MLBGAME")
@@ -408,6 +409,96 @@ def collection(request: Request, who: str = ""):
     for c in cards:
         c["face"] = card_face(c["card"], c.get("mlbam"))
     return page(request, "collection.html", cards=cards, people=people, who=who)
+
+
+def _parse_id_list(values):
+    """Parse ?ids=1,2&ids=3 into a deduplicated ordered list of positive ints."""
+    out = []
+    seen = set()
+    for raw in values or []:
+        for part in str(raw).split(","):
+            part = part.strip()
+            if part.isdigit():
+                val = int(part)
+                if val > 0 and val not in seen:
+                    seen.add(val)
+                    out.append(val)
+    return out
+
+
+def _flag_on(values, default=True):
+    """HTML checkbox pattern uses a hidden '0' followed by checkbox '1'; last value wins."""
+    if not values:
+        return default
+    last = str(values[-1]).strip().lower()
+    return last not in ("0", "false", "no", "off", "")
+
+
+@app.get("/collection/print")
+def collection_print_redirect(request: Request):
+    need_login(request)
+    qs = request.url.query
+    return RedirectResponse(f"/print?{qs}" if qs else "/print", 307)
+
+
+@app.get("/print", response_class=HTMLResponse)
+def print_sheets(request: Request, layout: str = printsheet.DEFAULT_LAYOUT,
+                 who: str = "", team: str = "", copies: int = 1):
+    need_login(request)
+    lo = printsheet.get_layout(layout)
+    include_backs = _flag_on(request.query_params.getlist("backs"), default=True)
+    include_cuts = _flag_on(request.query_params.getlist("cuts"), default=True)
+    selected_ids = _parse_id_list(request.query_params.getlist("ids"))
+    copies = max(1, min(19, int(copies or 1)))
+
+    all_cards = db.list_cards()
+    people = sorted({c["by"] for c in all_cards if c.get("by")})
+    teams = sorted({(c.get("team") or "").upper() for c in all_cards if c.get("team")})
+
+    cards = all_cards
+    if selected_ids:
+        by_id = {c["id"]: c for c in all_cards}
+        cards = [by_id[cid] for cid in selected_ids if cid in by_id]
+    else:
+        if who:
+            cards = [c for c in cards if c["by"] == who]
+        if team:
+            team_up = team.strip().upper()
+            cards = [c for c in cards if (c.get("team") or "").upper() == team_up]
+
+    for c in cards:
+        c["face"] = card_face(c["card"], c.get("mlbam"))
+
+    expanded = []
+    for c in cards:
+        for _ in range(copies):
+            expanded.append(c)
+
+    pages = printsheet.paginate(
+        expanded,
+        lo.key,
+        include_backs=include_backs,
+        include_cut_marks=include_cuts,
+    )
+    sheet_count = len([p for p in pages if p.side == "front"])
+
+    return page(
+        request,
+        "print_sheet.html",
+        layout=lo,
+        layouts=printsheet.LAYOUTS,
+        pages=pages,
+        total_cards=len(expanded),
+        sheet_count=sheet_count,
+        include_backs=include_backs,
+        include_cuts=include_cuts,
+        who=who,
+        team=team.strip().upper(),
+        people=people,
+        teams=teams,
+        selected_ids=selected_ids,
+        copies=copies,
+    )
 
 
 @app.get("/collection/{cid}", response_class=HTMLResponse)

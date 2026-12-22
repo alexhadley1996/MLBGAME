@@ -87,7 +87,8 @@
       {% else %}
       <p>Saved by {{ saved.by }}.</p>
       <div class="row">
-        <button class="btn" onclick="window.print()">{{ icon('print') }} Print card</button>
+        <a class="btn btn-primary" href="/print?ids={{ saved.id }}">{{ icon('print') }} Print sheet</a>
+        <button class="btn" onclick="window.print()">{{ icon('print') }} Quick print</button>
         {% if saved.mine or user.is_admin %}
         <form method="post" action="/collection/{{ saved.id }}/delete" onsubmit="return confirm('Remove this card from the collection?')">
           <button class="btn btn-danger">Remove from collection</button></form>

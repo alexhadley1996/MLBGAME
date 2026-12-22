@@ -289,3 +289,73 @@ def test_rebuild_card_and_force_build(monkeypatch):
         time.sleep(0.05)
     assert cardstore.STATE["built"] == 1
     assert "STALE" not in db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION)
+
+def test_print_sheet_routes():
+    import re
+    from webapp import db
+
+    # Unauthenticated /print redirects to login
+    c.post("/logout")
+    assert c.get("/print", follow_redirects=False).status_code == 303
+
+    # Log back in as alex
+    c.post("/login", data={"username": "alex", "password": "password123"})
+
+    # Ensure we have at least two saved cards (Gunnar Henderson + Sandy Alcantara)
+    r1 = c.post("/collection", data={"mlbam": 683002, "year": 2026, "kind": "hitter",
+                                     "regression": "small_sample"}, follow_redirects=False)
+    cid1 = int(r1.headers["location"].split("/collection/")[1].split("?")[0])
+    r2 = c.post("/collection", data={"mlbam": 645261, "year": 2026, "kind": "pitcher",
+                                     "regression": "small_sample"}, follow_redirects=False)
+    cid2 = int(r2.headers["location"].split("/collection/")[1].split("?")[0])
+
+    # Collection page links to /print and has selection checkboxes
+    coll = c.get("/collection")
+    assert coll.status_code == 200
+    assert 'href="/print"' in coll.text
+    assert 'class="collection-check"' in coll.text
+
+    # Saved card page links to /print?ids=<id>
+    card_pg = c.get(f"/collection/{cid1}")
+    assert f"/print?ids={cid1}" in card_pg.text
+
+    # Default 9-up Letter with mirrored backs and cut marks
+    l9 = c.get("/print?layout=letter9&backs=1&cuts=1")
+    assert l9.status_code == 200
+    assert "size: 8.5in 11in;" in l9.text
+    assert 'data-side="front"' in l9.text
+    assert 'data-side="back"' in l9.text
+    assert "/static/images/diamond-dice-card-back.png" in l9.text
+    assert '<svg class="print-cut-marks"' in l9.text
+    assert "GUNNAR HENDERSON" in l9.text and "SANDY ALCANTARA" in l9.text
+
+    # Single-sided without cut marks
+    single = c.get("/print?layout=letter9&backs=0&cuts=0")
+    assert single.status_code == 200
+    assert 'data-side="front"' in single.text
+    assert 'data-side="back"' not in single.text
+    assert '<svg class="print-cut-marks"' not in single.text
+
+    # 19-up Tabloid with copies=6 (hits rotated slots 8, 9, 10!)
+    t19 = c.get(f"/print?layout=tabloid19&backs=1&ids={cid1},{cid2}&copies=6")
+    assert t19.status_code == 200
+    assert "size: 11in 17in;" in t19.text
+    assert "print-slot-rot-ccw" in t19.text and 'data-angle="-90"' in t19.text
+    assert "print-slot-rot-cw" in t19.text and 'data-angle="90"' in t19.text
+
+    # Filter by selected card ID only
+    only1 = c.get(f"/print?ids={cid1}&backs=0")
+    assert only1.status_code == 200
+    assert "GUNNAR HENDERSON" in only1.text
+    assert "SANDY ALCANTARA" not in only1.text
+    assert len(re.findall(r'data-slot-index="', only1.text)) == 1
+
+    # Empty state when filter matches nothing
+    empty = c.get("/print?ids=999999")
+    assert empty.status_code == 200
+    assert "No cards ready to print" in empty.text
+
+    # /collection/print redirects cleanly preserving query string
+    redir = c.get("/collection/print?layout=tabloid19", follow_redirects=False)
+    assert redir.status_code == 307
+    assert redir.headers["location"] == "/print?layout=tabloid19"

@@ -1,47 +1,79 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% set active = 'collection' %}
 {% block main %}
 <div class="page-head">
   <p class="kicker">Collector’s binder</p>
   <h1>Collection</h1>
-  <p class="lede">Saved cards sit on a display mat. Open one to print, reframe the photo, or check the line.</p>
+  <p class="lede">Saved cards sit on a display mat. Open one to reframe the photo, or print 9-up Letter &amp; 19-up Tabloid sheets with mirrored Diamond Dice backs.</p>
 </div>
-{% if people %}
-<form method="get" class="filter-bar">
-  <div><label for="who">Saved by</label>
-  <select id="who" name="who" onchange="this.form.submit()"><option value="">Everyone</option>
-    {% for p in people %}<option {% if p == who %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
-  <noscript><button class="btn">Filter</button></noscript>
-</form>
-{% endif %}
+<div class="collection-toolbar no-print">
+  {% if people %}
+  <form method="get" class="filter-bar">
+    <div><label for="who">Saved by</label>
+    <select id="who" name="who" onchange="this.form.submit()"><option value="">Everyone</option>
+      {% for p in people %}<option {% if p == who %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+    <noscript><button class="btn">Filter</button></noscript>
+  </form>
+  {% endif %}
+  {% if cards %}
+  <div class="collection-print-actions">
+    <a class="btn btn-primary" href="/print{% if who %}?who={{ who|urlencode }}{% endif %}">{{ icon('print') }} Print sheets ({{ cards|length }})</a>
+    <button type="submit" form="collection-select-form" class="btn" id="print-selected-btn" disabled>Print selected (<span id="selected-count">0</span>)</button>
+  </div>
+  {% endif %}
+</div>
 {% if not cards %}
 <div class="empty-state">
-  <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="Diamond Dice" width="512" height="512">
+  <img class="brand-card-lg" src="/static/images/diamond-dice-card-back.png" alt="Diamond Dice card back" width="750" height="1050">
   <h2>The binder is empty</h2>
   <p>No cards saved yet. <a href="/">Build a card</a> and press “Save to collection”.</p>
 </div>
 {% else %}
+<form method="get" action="/print" id="collection-select-form">
 <div class="binder-mat">
   <div class="collection-grid">
     {% for c in cards %}
-    <a class="collection-card" href="/collection/{{ c.id }}">
-      <div class="card-slot">
-        <div class="sd-scale">
-          {% set face = c.face %}
-          {% set card = c.card %}
-          {% set compact = false %}
-          {% include "card_face.html" %}
+    <div class="collection-item">
+      <label class="collection-select no-print" title="Select {{ c.name }} for print sheet">
+        <input type="checkbox" name="ids" value="{{ c.id }}" class="collection-check">
+        <span>Select</span>
+      </label>
+      <a class="collection-card" href="/collection/{{ c.id }}">
+        <div class="card-slot">
+          <div class="sd-scale">
+            {% set face = c.face %}
+            {% set card = c.card %}
+            {% set compact = false %}
+            {% include "card_face.html" %}
+          </div>
         </div>
-      </div>
-      <span class="collection-meta">
-        <strong>{{ c.name }}</strong>
-        <span class="pill">{{ c.year }} {{ c.team }}</span>
-        <span class="pill">{{ c.kind|capitalize }}</span>
-        <span class="quiet">{{ c.by }}</span>
-      </span>
-    </a>
+        <span class="collection-meta">
+          <strong>{{ c.name }}</strong>
+          <span class="pill">{{ c.year }} {{ c.team }}</span>
+          <span class="pill">{{ c.kind|capitalize }}</span>
+          <span class="quiet">{{ c.by }}</span>
+        </span>
+      </a>
+    </div>
     {% endfor %}
   </div>
 </div>
+</form>
+<script>
+(function () {
+  const checks = Array.from(document.querySelectorAll(".collection-check"));
+  const btn = document.getElementById("print-selected-btn");
+  const countEl = document.getElementById("selected-count");
+  if (!checks.length || !btn || !countEl) return;
+  function sync() {
+    const n = checks.filter((c) => c.checked).length;
+    countEl.textContent = String(n);
+    btn.disabled = n === 0;
+  }
+  checks.forEach((c) => c.addEventListener("change", sync));
+  sync();
+})();
+</script>
 {% endif %}
 {% endblock %}
