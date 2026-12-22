@@ -4,6 +4,20 @@
 {% block main %}
 {% set hitter = card.kind == 'hitter' %}
 {% if saved and saved.just %}<p class="ok no-print">Saved to the collection.</p>{% endif %}
+{% if not saved %}
+  <form method="get" action="/card" class="row switcher no-print">
+    <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+    <div><label for="sw-year">Season</label>
+    <select id="sw-year" name="year" onchange="this.form.submit()">{% for y in seasons %}<option {% if y == opts.year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
+    <div><label for="sw-kind">Card type</label>
+    <select id="sw-kind" name="kind" onchange="this.form.submit()">
+      <option value="hitter" {% if opts.kind == 'hitter' %}selected{% endif %}>Hitter</option>
+      <option value="pitcher" {% if opts.kind == 'pitcher' %}selected{% endif %}>Pitcher</option></select></div>
+    <div><label for="reg">Stat version</label>
+    <select id="reg" name="regression" onchange="this.form.submit()">{% for val, lab in regressions %}<option value="{{ val }}" {% if val == opts.regression %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
+    <noscript><button class="btn">Rebuild card</button></noscript>
+  </form>
+{% endif %}
 <div class="card-page">
   <div class="card-stage">
     {% set compact = false %}
@@ -41,13 +55,6 @@
 
     <div class="panel no-print">
       {% if not saved %}
-      <form method="get" action="/card" class="row" style="margin-bottom:0.8rem">
-        <input type="hidden" name="mlbam" value="{{ opts.mlbam }}"><input type="hidden" name="year" value="{{ opts.year }}">
-        <input type="hidden" name="kind" value="{{ opts.kind }}">
-        <div><label for="reg">Stat version</label>
-        <select id="reg" name="regression">{% for val, lab in regressions %}<option value="{{ val }}" {% if val == opts.regression %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
-        <button class="btn">Rebuild card</button>
-      </form>
       <form method="post" action="/collection">
         {% for k in ['mlbam', 'year', 'kind', 'regression'] %}<input type="hidden" name="{{ k }}" value="{{ opts[k] }}">{% endfor %}
         <button class="btn btn-primary">Save to collection</button>

@@ -207,22 +207,34 @@ def build(kind, mlbam, year, regression):
 
 
 @app.get("/card", response_class=HTMLResponse)
-def card_page(request: Request, mlbam: int, year: int, kind: str = "hitter",
+def card_page(request: Request, mlbam: int, year: int, kind: str = "auto",
               regression: str = C.DEFAULT_REGRESSION):
     need_login(request)
-    if kind not in ("hitter", "pitcher") or regression not in dict(REGRESSIONS):
+    if kind not in ("hitter", "pitcher", "auto") or regression not in dict(REGRESSIONS):
         raise HTTPException(400, "Unknown card options.")
+    if kind == "auto":
+        kind = assemble.guess_kind(mlbam, year)
     try:
         card = build(kind, mlbam, year, regression)
     except assemble.NoData as e:
-        return page(request, "nodata.html", reason=str(e), mlbam=mlbam, year=year, kind=kind)
+        return page(request, "nodata.html", reason=str(e), mlbam=mlbam, year=year, kind=kind,
+                    regression=regression, seasons=_seasons(mlbam, year))
     except Exception as e:                      # a stats site down or changed its format
         return page(request, "nodata.html", mlbam=mlbam, year=year, kind=kind,
+                    regression=regression, seasons=_seasons(mlbam, year),
                     reason=f"a stats source failed while building this card "
                            f"({type(e).__name__}: {str(e)[:160]}). Try again in a minute")
     opts = {"mlbam": mlbam, "year": year, "kind": kind, "regression": regression}
     return page(request, "card.html", card=card, rows=card_rows(card), opts=opts,
-                face=card_face(card, mlbam), regressions=REGRESSIONS, saved=None)
+                face=card_face(card, mlbam), regressions=REGRESSIONS, saved=None,
+                seasons=_seasons(mlbam, year))
+
+
+def _seasons(mlbam, year):
+    """Season list for the card page's switcher (always includes the current one)."""
+    row = players.by_mlbam(mlbam)
+    ys = assemble.seasons_for(row) if row else []
+    return ys if year in ys else sorted(set(ys) | {year}, reverse=True)
 
 
 @app.post("/collection")

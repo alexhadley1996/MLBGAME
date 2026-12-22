@@ -26,6 +26,10 @@ def test_flow():
     pit = c.get("/card?mlbam=645261&year=2026&kind=pitcher")
     assert "Control" in pit.text and "SANDY ALCANTARA" in pit.text and "COMMAND" in pit.text
     assert "sd-spray" not in pit.text
+    # no card type given: the site works it out, and the switcher is on the page
+    auto = c.get("/card?mlbam=645261&year=2026").text
+    assert "CONTROL" in auto.upper() and 'id="sw-year"' in auto and 'value="pitcher" selected' in auto
+    assert 'value="hitter" selected' in c.get("/card?mlbam=683002&year=2026").text
     assert "No card" in c.get("/card?mlbam=683002&year=1990&kind=hitter").text
     r = c.post("/collection", data={"mlbam": 683002, "year": 2026, "kind": "hitter",
                                     "regression": "small_sample"}, follow_redirects=False)
@@ -41,3 +45,12 @@ def test_flow():
     assert "wrong" in c.post("/login", data={"username": "brother", "password": "x"}).text
     assert c.post("/login", data={"username": "brother", "password": "brother123"},
                   follow_redirects=False).status_code == 303
+
+
+def test_search_forgives_typos():
+    from showdown import players
+    assert players.search("Rustchman")[0]["last"] == "Rutschman"
+    assert players.search("jd martinez")[0]["last"] == "Martinez"
+    assert players.search("henderson")[0]["first"]
+
+

@@ -240,3 +240,6 @@ input[type=search] { font-size: 1.3rem; width: min(560px, 100%); }
   .sd-scale { width: 2.5in; height: 3.5in; }
   .sd-scale .sd-card { transform: scale(0.75); width: 320px; height: 448px; }
 }
+
+/* season / card type / stat version, above the card */
+.switcher { margin: 0 0 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid rgba(30, 77, 54, 0.2); }
