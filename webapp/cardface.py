@@ -111,12 +111,12 @@ def logo_url(team):
     return f"https://www.mlbstatic.com/team-logos/{tid}.svg" if tid else ""
 
 
-def photo_urls(mlbam, year=None, kind=None, stamp=None):
+def photo_urls(mlbam, year=None, kind=None, stamp=None, team=None):
     """Card photos are served through /photo so auto lookup and custom picks match."""
     if not mlbam or not year or not kind:
         return "", ""
     from .photos import photo_src
-    return photo_src(mlbam, year, kind, stamp), ""
+    return photo_src(mlbam, year, kind, stamp, team), ""
 
 
 def fmt_rating(n):
@@ -302,12 +302,11 @@ def card_face(card, mlbam=None):
     stamp, focus = None, "top"
     if mlbam and year and kind:
         from . import db
-        db.init()
         row = db.get_card_photo(mlbam, year, kind) or {}
         focus = "center" if (row.get("focus") or "top") == "center" else "top"
         if row.get("updated") and hasattr(row["updated"], "timestamp"):
             stamp = str(int(row["updated"].timestamp()))
-    photo, photo_fallback = photo_urls(mlbam, year, kind, stamp)
+    photo, photo_fallback = photo_urls(mlbam, year, kind, stamp, card.get("team"))
     icons = list(card.get("icons") or season_icons(mlbam, card.get("year")))
     return {
         "hitter": card["kind"] == "hitter",

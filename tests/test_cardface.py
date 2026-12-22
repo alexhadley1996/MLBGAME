@@ -1,10 +1,14 @@
 import os
 os.environ.setdefault("DATA_MODE", "fixtures")
+os.environ.setdefault("DATABASE_URL", "sqlite:///data/test_cardface.sqlite")
 
 from showdown import fixtures
 from showdown.baseline import build_baseline
 from showdown.engine import build_hitter_card, build_pitcher_card
+from webapp import db
 from webapp.cardface import card_face, chart_rows, team_info, fmt_rating
+
+db.init()
 
 
 def _cards():

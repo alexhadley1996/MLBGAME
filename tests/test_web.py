@@ -6,7 +6,13 @@ if os.path.exists("data/test_web.sqlite"):
     os.remove("data/test_web.sqlite")
 
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from webapp import db
+# Other test modules may import db first with the default SQLite URL.
+db.URL = os.environ["DATABASE_URL"]
+db.engine = create_engine(db.URL, pool_pre_ping=True, future=True)
 from webapp.app import app
+db.init()
 
 c = TestClient(app)
 
@@ -68,6 +74,7 @@ def test_card_photos_persist_on_card_and_collection():
     assert card.status_code == 200
     assert "Change photo" in card.text
     assert "/photo/683002/2026/hitter" in card.text
+    assert "team=BAL" in card.text
 
     bad = c.post("/card/photo", data={
         "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "url",
@@ -120,6 +127,40 @@ def test_card_photos_persist_on_card_and_collection():
         "focus": "center", "next": "/card?mlbam=683002&year=2026&kind=hitter",
     }, follow_redirects=True)
     assert "sd-photo-center" in focus.text
+
+
+def test_card_html_does_not_run_photo_lookup(monkeypatch):
+    from webapp import photos
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    calls = []
+
+    orig = photos.lookup
+
+    def wrapped(*a, **k):
+        calls.append((a, k))
+        if k.get("fetch", True):
+            raise AssertionError("card HTML render ran a blocking photo lookup")
+        return orig(*a, **k)
+
+    monkeypatch.setattr(photos, "lookup", wrapped)
+    card = c.get("/card?mlbam=683002&year=2026&kind=hitter")
+    assert card.status_code == 200
+    assert "Change photo" in card.text
+    grid = c.get("/collection")
+    assert grid.status_code == 200
+    assert calls
+    assert all(k.get("fetch") is False for _a, k in calls)
+
+
+def test_photo_candidates_endpoint_stays_offline_in_fixtures():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    r = c.get("/card/photo/candidates?mlbam=683002&year=2026&kind=hitter&team=BAL")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["offline"] is True
+    assert data["candidates"] == []
+    missing = c.get("/photo/683002/2026/hitter?team=BAL", follow_redirects=False)
+    assert missing.status_code == 404
 
 
 def test_bad_photo_upload_is_rejected():

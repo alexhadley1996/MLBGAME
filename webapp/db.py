@@ -62,10 +62,16 @@ card_photos = Table("card_photos", meta,
                     UniqueConstraint("mlbam", "year", "kind", name="uq_card_photos_player"))
 
 # Cached auto-photo lookup (MLB + Wikimedia) so page loads don't hammer the APIs.
+# Keyed by player + card season + team so a 2019 Padres card does not reuse a
+# current-uniform lookup from another year.
 photo_cache = Table("photo_cache", meta,
-                    Column("mlbam", Integer, primary_key=True),
+                    Column("id", Integer, primary_key=True),
+                    Column("mlbam", Integer, nullable=False),
+                    Column("year", Integer, nullable=False, default=0),
+                    Column("team", String(8), nullable=False, default=""),
                     Column("payload", Text, nullable=False),
-                    Column("fetched", Float, nullable=False))
+                    Column("fetched", Float, nullable=False),
+                    UniqueConstraint("mlbam", "year", "team", name="uq_photo_cache_card"))
 
 
 def init():
@@ -101,6 +107,14 @@ def _migrate():
                     con.exec_driver_sql(sql)
     if "photo_cache" not in names:
         photo_cache.create(engine, checkfirst=True)
+    else:
+        have = {c["name"] for c in insp.get_columns("photo_cache")}
+        # Older caches were keyed only by player. Lookups are disposable, so
+        # rebuild the table when year/team columns are missing.
+        if "year" not in have or "team" not in have or "id" not in have:
+            with engine.begin() as con:
+                con.exec_driver_sql("DROP TABLE photo_cache")
+            photo_cache.create(engine, checkfirst=True)
 
 
 def now():
@@ -252,22 +266,32 @@ def reset_card_photo(mlbam, year, kind):
             source="auto", url=None, mime=None, data=None, updated=now()))
 
 
-def get_photo_cache(mlbam):
+def _cache_key(mlbam, year=None, team=None):
+    return int(mlbam), int(year or 0), (team or "").strip().upper()
+
+
+def get_photo_cache(mlbam, year=None, team=None):
+    mlbam, year, team = _cache_key(mlbam, year, team)
     with engine.connect() as con:
-        r = con.execute(select(photo_cache.c.payload, photo_cache.c.fetched)
-                        .where(photo_cache.c.mlbam == mlbam)).first()
+        r = con.execute(select(photo_cache.c.payload, photo_cache.c.fetched).where(and_(
+            photo_cache.c.mlbam == mlbam, photo_cache.c.year == year,
+            photo_cache.c.team == team))).first()
     if not r:
         return None
     return {"payload": json.loads(r.payload), "fetched": r.fetched}
 
 
-def save_photo_cache(mlbam, payload):
+def save_photo_cache(mlbam, payload, year=None, team=None):
     import time
+    mlbam, year, team = _cache_key(mlbam, year, team)
     body = json.dumps(payload)
     with engine.begin() as con:
-        old = con.execute(select(photo_cache.c.mlbam).where(photo_cache.c.mlbam == mlbam)).first()
+        old = con.execute(select(photo_cache.c.id).where(and_(
+            photo_cache.c.mlbam == mlbam, photo_cache.c.year == year,
+            photo_cache.c.team == team))).first()
         if old:
-            con.execute(update(photo_cache).where(photo_cache.c.mlbam == mlbam)
+            con.execute(update(photo_cache).where(photo_cache.c.id == old.id)
                         .values(payload=body, fetched=time.time()))
         else:
-            con.execute(insert(photo_cache).values(mlbam=mlbam, payload=body, fetched=time.time()))
+            con.execute(insert(photo_cache).values(
+                mlbam=mlbam, year=year, team=team, payload=body, fetched=time.time()))

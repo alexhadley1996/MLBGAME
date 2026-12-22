@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Form, UploadFile, File, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -228,7 +228,8 @@ def card_page(request: Request, mlbam: int, year: int, kind: str = "auto",
     opts = {"mlbam": mlbam, "year": year, "kind": kind, "regression": regression}
     return page(request, "card.html", card=card, rows=card_rows(card), opts=opts,
                 face=card_face(card, mlbam), regressions=REGRESSIONS, saved=None,
-                seasons=_seasons(mlbam, year), **_photo_ctx(request, opts, saved=None))
+                seasons=_seasons(mlbam, year), **_photo_ctx(request, opts, saved=None,
+                                                            team=card.get("team")))
 
 
 def _seasons(mlbam, year):
@@ -272,10 +273,10 @@ def saved_card(request: Request, cid: int, saved: int = 0):
     return page(request, "card.html", card=r["card"], rows=card_rows(r["card"]), opts=opts,
                 face=card_face(r["card"], r["mlbam"]),
                 regressions=REGRESSIONS, saved=saved_info,
-                **_photo_ctx(request, opts, saved=saved_info))
+                **_photo_ctx(request, opts, saved=saved_info, team=r["card"].get("team")))
 
 
-def _photo_ctx(request, opts, saved):
+def _photo_ctx(request, opts, saved, team=None):
     if saved:
         nxt = f"/collection/{saved['id']}"
     else:
@@ -284,10 +285,12 @@ def _photo_ctx(request, opts, saved):
     err = request.query_params.get("photo_error")
     ok = request.query_params.get("photo_ok")
     return {
-        "picker": photos.picker_state(opts["mlbam"], opts["year"], opts["kind"]),
+        "picker": photos.picker_state(opts["mlbam"], opts["year"], opts["kind"],
+                                      team=team, fetch=False),
         "photo_next": nxt,
         "photo_error": err,
         "photo_ok": ok,
+        "photo_team": (team or "").strip().upper(),
     }
 
 
@@ -309,12 +312,28 @@ def _photo_redirect(nxt, error=None, ok=None):
     return RedirectResponse(nxt, 303)
 
 
-@app.get("/photo/{mlbam}/{year}/{kind}")
-def card_photo(request: Request, mlbam: int, year: int, kind: str):
+@app.get("/card/photo/candidates")
+def photo_candidates(request: Request, mlbam: int, year: int, kind: str = "hitter",
+                     team: str = ""):
+    """Load auto-photo candidates after the card HTML has already been sent."""
     need_login(request)
     if kind not in ("hitter", "pitcher"):
         raise HTTPException(400, "Unknown card options.")
-    found = photos.resolve(mlbam, year, kind)
+    found = photos.lookup(mlbam, year, team or None, fetch=True)
+    return JSONResponse({
+        "candidates": found.get("candidates") or [],
+        "auto_label": ((found.get("auto") or {}).get("label") or ""),
+        "offline": photos.fixtures_mode(),
+        "pending": False,
+    })
+
+
+@app.get("/photo/{mlbam}/{year}/{kind}")
+def card_photo(request: Request, mlbam: int, year: int, kind: str, team: str = ""):
+    need_login(request)
+    if kind not in ("hitter", "pitcher"):
+        raise HTTPException(400, "Unknown card options.")
+    found = photos.resolve(mlbam, year, kind, team=team or None)
     if found["kind"] == "upload":
         return Response(found["data"], media_type=found["mime"],
                         headers={"Cache-Control": "private, max-age=60"})

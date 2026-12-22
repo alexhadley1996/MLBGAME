@@ -1,22 +1,26 @@
 """Card photos: MLB action shots, Wikimedia Commons, custom URL/upload.
 
 Auto lookup order:
-  1. MLB vertical action shot, then MLB hero action shot
-  2. Wikimedia Commons baseball action photos for the player
-  3. MLB headshot
+  1. MLB vertical/hero action shot, when the card's season and team still
+     match the player's current uniform
+  2. Wikimedia Commons baseball photos scored for the player, team, and year
+  3. MLB current action/headshot as a fallback
   4. none (the card shows the team-colored gradient)
 
-Generic MLB placeholders are detected by matching the official generic
-image hashes, so a missing player photo never lands on the card.
-Lookups are cached in the site database. DATA_MODE=fixtures skips the network.
+MLB's photo CDN only serves `.../current` URLs (year-specific paths 404), so
+historical or team-switch cards lean on Wikimedia. Generic MLB placeholders
+are detected by matching the official generic image hashes. Lookups are
+cached per player + season + team. DATA_MODE=fixtures skips the network.
 """
 from __future__ import annotations
 
 import hashlib
 import ipaddress
 import os
+import re
 import socket
 import time
+from datetime import datetime, timezone
 from io import BytesIO
 from urllib.parse import quote, urlparse
 
@@ -32,6 +36,7 @@ MAX_UPLOAD = 8 * 1024 * 1024
 MAX_REMOTE = 12 * 1024 * 1024
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp", "image/jpg"}
 MLB = "https://img.mlbstatic.com/mlb-photos/image/upload"
+STATSAPI = "https://statsapi.mlb.com/api/v1"
 
 # Known generic MLB placeholders (etag/md5). Runtime also hashes the official
 # generic URLs so a CDN change still gets caught.
@@ -40,6 +45,7 @@ KNOWN_GENERIC_HASHES = {
     "1331818ec47bbddda4424fe0b8dc5304",  # action/vertical generic
     "622900d784340b8721a12436d0c71e39",  # headshot/67 home-plate graphic
     "1769f8f765a09bb8512b402e9865867b",  # headshot/silo generic
+    "a1ad7d2b7386e9748dc91f64bfe0e3ef",  # resized generic vertical (w_720)
 }
 
 ACTION_WORDS = (
@@ -48,11 +54,17 @@ ACTION_WORDS = (
 )
 SKIP_WORDS = (
     "logo", "signature", "autograph", "map", "jersey", "cap", "hat",
-    "stadium", "ballpark only", "wordmark",
+    "stadium", "ballpark only", "wordmark", "facade", "façade", "signage",
+    "statue", "ticket", "program cover",
+)
+GROUP_WORDS = (
+    " with ", " and ", " vs ", " versus ", "teammates", "group photo",
+    "group shot", "ceremony", "opening ceremonies",
 )
 
 _generic_hashes = set(KNOWN_GENERIC_HASHES)
 _generic_loaded = False
+_current_team_ids = {}
 
 
 def fixtures_mode():
@@ -71,12 +83,17 @@ def mlb_headshot(mlbam):
     return f"{MLB}/v1/people/{int(mlbam)}/headshot/67/current"
 
 
-def photo_src(mlbam, year, kind, stamp=None):
+def photo_src(mlbam, year, kind, stamp=None, team=None):
     if not mlbam:
         return ""
     url = f"/photo/{int(mlbam)}/{int(year)}/{kind}"
+    params = []
     if stamp:
-        url += f"?v={stamp}"
+        params.append(f"v={quote(str(stamp))}")
+    if team:
+        params.append(f"team={quote(str(team).strip().upper())}")
+    if params:
+        url += "?" + "&".join(params)
     return url
 
 
@@ -154,6 +171,87 @@ def _player_name(mlbam):
     return (row.get("full") or "").strip()
 
 
+def _fold_name(s):
+    return "".join(ch for ch in (s or "").lower() if ch.isalnum() or ch.isspace()).strip()
+
+
+def _name_parts(name):
+    folded = _fold_name(name)
+    parts = [p for p in folded.split() if p not in {"jr", "sr", "ii", "iii", "iv"}]
+    first = parts[0] if parts else ""
+    last = parts[-1] if parts else ""
+    return folded, first, last
+
+
+def _team_words(team):
+    from .cardface import team_info
+    info = team_info(team)
+    name = _fold_name(info.get("name") or "")
+    parts = name.split()
+    words = set()
+    if name:
+        words.add(name)
+        words.add(name.replace(" ", ""))
+    if parts:
+        words.add(parts[-1])
+        if parts[-1] in {"sox", "jays"} and len(parts) >= 2:
+            words.add(" ".join(parts[-2:]))
+        if len(parts) >= 2 and parts[0] not in {"los", "san", "new", "st", "saint"}:
+            words.add(parts[0])
+    abbr = _fold_name(team or "")
+    if abbr:
+        words.add(abbr)
+    extras = {
+        "diamondbacks": ("arizona diamondbacks", "dbacks"),
+        "angels": ("los angeles angels", "anaheim", "halos"),
+        "yankees": ("yanks",),
+        "dodgers": (),
+    }
+    nick = parts[-1] if parts else ""
+    words.update(extras.get(nick, ()))
+    return {w for w in words if len(w) >= 3}
+
+
+def current_team_id(mlbam):
+    """MLB club id for the player's current team, or None if unknown/offline."""
+    if fixtures_mode() or not mlbam:
+        return None
+    mlbam = int(mlbam)
+    if mlbam in _current_team_ids:
+        return _current_team_ids[mlbam]
+    tid = None
+    try:
+        r = _session().get(f"{STATSAPI}/people/{mlbam}",
+                           params={"hydrate": "currentTeam"}, timeout=12)
+        r.raise_for_status()
+        person = (r.json().get("people") or [{}])[0]
+        tid = ((person.get("currentTeam") or {}).get("id"))
+        if tid is not None:
+            tid = int(tid)
+    except Exception:
+        tid = None
+    _current_team_ids[mlbam] = tid
+    return tid
+
+
+def mlb_current_matches_card(mlbam, year=None, team=None):
+    """True when MLB's `current` photo is a reasonable match for this card."""
+    if not year:
+        return True
+    year = int(year)
+    now_year = datetime.now(timezone.utc).year
+    if year < now_year:
+        return False
+    if not team:
+        return True
+    from .cardface import team_info
+    card_id = team_info(team).get("id")
+    live_id = current_team_id(mlbam)
+    if card_id and live_id and int(card_id) != int(live_id):
+        return False
+    return True
+
+
 def _wiki_get(params):
     """Commons/Wikipedia GET with a short retry when search is busy."""
     last = None
@@ -173,139 +271,299 @@ def _wiki_get(params):
     raise last or RuntimeError("Wikimedia search failed")
 
 
+_WIKI_INFO = {
+    "prop": "imageinfo",
+    "iiprop": "url|size|mime|extmetadata",
+    "iiextmetadatafilter": "ImageDescription|ObjectName|Categories|DateTimeOriginal",
+    "iiurlwidth": 1200,
+}
+
+
+def _wiki_pages(params, max_rounds=6):
+    """Follow MediaWiki continue so generator+imageinfo results are complete."""
+    pages = {}
+    cont = {}
+    for _ in range(max_rounds):
+        data = _wiki_get({**params, **cont})
+        for pid, page in ((data.get("query") or {}).get("pages") or {}).items():
+            old = pages.get(str(pid)) or {}
+            merged = {**old, **page}
+            if old.get("imageinfo") and not page.get("imageinfo"):
+                merged["imageinfo"] = old["imageinfo"]
+            pages[str(pid)] = merged
+        nxt = data.get("continue")
+        if not nxt:
+            break
+        cont = nxt
+    return list(pages.values())
+
+
 def _wiki_search(query, limit=10):
-    data = _wiki_get({
+    return _wiki_pages({
         "action": "query", "generator": "search", "gsrsearch": query,
-        "gsrnamespace": 6, "gsrlimit": int(limit), "prop": "imageinfo",
-        "iiprop": "url|size|mime", "iiurlwidth": 1200,
+        "gsrnamespace": 6, "gsrlimit": int(limit), **_WIKI_INFO,
     })
-    pages = (data.get("query") or {}).get("pages") or {}
-    return list(pages.values())
 
 
-def _wiki_category(name, limit=20):
-    title = "Category:" + name.replace(" ", "_")
-    data = _wiki_get({
+def _wiki_category(name, limit=20, title=None):
+    title = title or ("Category:" + name.replace(" ", "_"))
+    return _wiki_pages({
         "action": "query", "generator": "categorymembers", "gcmtitle": title,
-        "gcmtype": "file", "gcmlimit": int(limit), "prop": "imageinfo",
-        "iiprop": "url|size|mime", "iiurlwidth": 1200,
+        "gcmtype": "file", "gcmlimit": int(limit), **_WIKI_INFO,
     })
-    pages = (data.get("query") or {}).get("pages") or {}
-    return list(pages.values())
 
 
-def _fold_name(s):
-    return "".join(ch for ch in (s or "").lower() if ch.isalnum() or ch.isspace()).strip()
+def _meta_value(info, key):
+    raw = ((info.get("extmetadata") or {}).get(key) or {}).get("value") or ""
+    return re.sub(r"<[^>]+>", " ", str(raw))
 
 
-def _wiki_score(page, name, from_category=False):
+def _wiki_fields(page):
     info = (page.get("imageinfo") or [{}])[0]
+    title = page.get("title") or ""
+    desc = _meta_value(info, "ImageDescription")
+    obj = _meta_value(info, "ObjectName")
+    cats = _meta_value(info, "Categories")
+    date = _meta_value(info, "DateTimeOriginal")
+    blob = " ".join((title, obj, desc, cats, date))
+    return info, title, desc, blob, date
+
+
+def _player_named(text, name):
+    folded_text = _fold_name(text)
+    compact = folded_text.replace(" ", "")
+    full, first, last = _name_parts(name)
+    if not last:
+        return False
+    if full and (full in folded_text or full.replace(" ", "") in compact):
+        return True
+    if first and last and first in folded_text and last in folded_text:
+        return True
+    # Distinctive last names in a title still identify the player.
+    if last in folded_text and len(last) >= 5:
+        return True
+    return False
+
+
+def _wiki_score(page, name, from_category=False, year=None, team=None):
+    info, title, desc, blob, date = _wiki_fields(page)
     mime = (info.get("mime") or "").lower()
     if mime not in ("image/jpeg", "image/png", "image/webp"):
         return -1
-    title = (page.get("title") or "").lower()
-    if any(w in title for w in SKIP_WORDS):
+    title_l = title.lower()
+    blob_l = blob.lower()
+    if any(w in title_l or w in blob_l for w in SKIP_WORDS):
         return -1
     width = int(info.get("width") or 0)
     height = int(info.get("height") or 0)
     if width < 400 or height < 400:
         return -1
-    folded_title = _fold_name(title.replace("file:", ""))
-    last = _fold_name(name.split()[-1] if name else "")
-    full = _fold_name(name)
-    named = bool(last and last in folded_title) or bool(full and full.replace(" ", "") in folded_title.replace(" ", ""))
-    if not named and not from_category:
+    # Category membership is not enough: stadiums, signs, and group shots
+    # often sit in a player's category. Require the player's name in the
+    # title or description, not just the category list.
+    named_title = _player_named(title, name)
+    named_desc = _player_named(desc, name) or _player_named(_meta_value(info, "ObjectName"), name)
+    if not named_title and not named_desc:
+        return -1
+    if not named_title and from_category and not named_desc:
+        return -1
+    padded_title = f" {title_l} "
+    if any(w in padded_title for w in GROUP_WORDS):
         return -1
     score = min(width, 4000) / 400
-    if named:
-        score += 8
-    if any(w in title for w in ACTION_WORDS):
+    if named_title:
+        score += 10
+    elif named_desc:
+        score += 4
+    if any(w in title_l or w in blob_l for w in ACTION_WORDS):
         score += 6
-    if "crop" in title:
+    if "crop" in title_l:
         score += 2
     if height >= width:
         score += 2
+
+    years = {int(y) for y in re.findall(r"\b(?:19|20)\d{2}\b", blob)}
+    if date:
+        m = re.match(r"(\d{4})", date.strip())
+        if m:
+            years.add(int(m.group(1)))
+    if year:
+        year = int(year)
+        if year in years:
+            score += 8
+        elif any(abs(year - y) == 1 for y in years):
+            score += 4
+        elif years and min(abs(year - y) for y in years) >= 4:
+            score -= 3
+
+    if team:
+        words = _team_words(team)
+        folded_blob = _fold_name(blob)
+        if any(w in folded_blob for w in words):
+            score += 7
+        else:
+            # Downrank photos that clearly name a different club.
+            from .cardface import TEAMS
+            other = False
+            card_id = None
+            try:
+                from .cardface import team_info
+                card_id = team_info(team).get("id")
+            except Exception:
+                card_id = None
+            seen_ids = set()
+            for abbr, info_t in TEAMS.items():
+                tid = info_t.get("id")
+                if not tid or tid in seen_ids or tid == card_id:
+                    continue
+                seen_ids.add(tid)
+                other_words = _team_words(abbr)
+                nick = _fold_name(info_t.get("name") or "").split()
+                needles = {w for w in other_words if w == (nick[-1] if nick else "") or len(w) >= 6}
+                if any(w in folded_blob for w in needles):
+                    other = True
+                    break
+            if other:
+                # A clearly labeled wrong-club photo should lose to a weaker
+                # shot that at least matches the card's team or season.
+                score -= 14
     return score
 
 
-def _wiki_rank(pages, name, from_category=False):
+def _wiki_rank(pages, name, from_category=False, year=None, team=None):
     ranked = []
     for page in pages:
         title = page.get("title") or ""
-        score = _wiki_score(page, name, from_category=from_category)
+        score = _wiki_score(page, name, from_category=from_category, year=year, team=team)
         if score < 0:
             continue
         info = (page.get("imageinfo") or [{}])[0]
         url = info.get("thumburl") or info.get("url")
         if not url:
             continue
+        team_match = False
+        if team:
+            blob = _fold_name(_wiki_fields(page)[3])
+            team_match = any(w in blob for w in _team_words(team) if len(w) >= 4)
         ranked.append({
             "url": url,
             "thumb": info.get("thumburl") or url,
             "label": title.replace("File:", ""),
             "source": "wikimedia",
             "score": score,
+            "team_match": team_match,
         })
     ranked.sort(key=lambda c: -c["score"])
     return ranked
 
 
-def wikimedia_candidates(name, limit=5):
+def wikimedia_candidates(name, limit=5, year=None, team=None):
     if fixtures_mode() or not name:
         return []
     ranked, seen = [], set()
-    try:
-        for c in _wiki_rank(_wiki_category(name, limit=24), name, from_category=True):
+
+    def _absorb(pages, from_category):
+        for c in _wiki_rank(pages, name, from_category=from_category, year=year, team=team):
             if c["label"] not in seen:
                 seen.add(c["label"])
                 ranked.append(c)
+
+    # Year categories hold the era-matched shots. Traded players can have 100+
+    # files in one season, so pull a wide slice and let team scoring pick.
+    if year:
+        try:
+            _absorb(_wiki_category(name, limit=200, title=f"Category:{name} in {int(year)}"), True)
+        except Exception:
+            pass
+    try:
+        _absorb(_wiki_category(name, limit=40), True)
     except Exception:
         pass
     if len(ranked) < limit:
-        for q in (f"{name} baseball", f"{name} batting", name):
+        from .cardface import team_info
+        team_name = team_info(team).get("name") if team else ""
+        queries = []
+        if team_name and year:
+            queries.append(f"{name} {team_name} {year}")
+        if year:
+            queries.append(f"{name} {year} baseball")
+        if team_name:
+            queries.append(f"{name} {team_name} baseball")
+        queries.extend((f"{name} baseball", f"{name} batting", name))
+        for q in queries:
             try:
                 pages = _wiki_search(q, limit=12)
             except Exception:
                 continue
-            for c in _wiki_rank(pages, name, from_category=False):
+            for c in _wiki_rank(pages, name, from_category=False, year=year, team=team):
                 if c["label"] not in seen:
                     seen.add(c["label"])
                     ranked.append(c)
             if len(ranked) >= limit:
                 break
     ranked.sort(key=lambda c: -c["score"])
+    if team:
+        matched = [c for c in ranked if c.get("team_match")]
+        if matched:
+            rest = [c for c in ranked if not c.get("team_match")]
+            ranked = matched + rest
     return ranked[:limit]
 
 
-def lookup(mlbam, force=False):
-    """Cached auto-photo lookup for one player. Empty/offline in fixtures mode."""
+def _empty_lookup(pending=False):
+    return {"auto": None, "candidates": [], "pending": pending}
+
+
+def lookup(mlbam, year=None, team=None, force=False, fetch=True):
+    """Cached auto-photo lookup for one player-season. Empty/offline in fixtures mode.
+
+    fetch=False returns a cached payload or a pending stub without hitting the
+    network, so HTML renders stay fast on a cache miss.
+    """
     mlbam = int(mlbam)
+    year = int(year) if year else None
+    team = (team or "").strip().upper() or None
     if fixtures_mode():
-        return {"auto": None, "candidates": []}
-    cached = db.get_photo_cache(mlbam)
+        return _empty_lookup()
+    cached = db.get_photo_cache(mlbam, year, team)
     if cached and not force:
         age = time.time() - cached["fetched"]
         payload = cached["payload"] or {}
         ttl = CACHE_SECONDS if (payload.get("auto") or payload.get("candidates")) else EMPTY_CACHE_SECONDS
         if age < ttl:
+            payload = dict(payload)
+            payload["pending"] = False
             return payload
+    if not fetch:
+        return _empty_lookup(pending=True)
 
     name = _player_name(mlbam)
     candidates = []
     auto = None
+    prefer_mlb = mlb_current_matches_card(mlbam, year, team)
 
     vertical = mlb_photo_if_real(mlb_action_vertical(mlbam))
     hero = None if vertical else mlb_photo_if_real(mlb_action_hero(mlbam))
     action = vertical or hero
+    mlb_action = None
     if action:
-        auto = {"url": action, "source": "mlb-action", "label": "MLB action photo"}
-        candidates.append({**auto, "thumb": action})
+        mlb_action = {"url": action, "source": "mlb-action", "label": "MLB action photo",
+                      "thumb": action}
+        if prefer_mlb:
+            auto = {"url": action, "source": "mlb-action", "label": "MLB action photo"}
+            candidates.append(mlb_action)
 
-    wiki = wikimedia_candidates(name, limit=5)
+    wiki = wikimedia_candidates(name, limit=5, year=year, team=team)
     for c in wiki:
         candidates.append(c)
         if auto is None:
             auto = {"url": c["url"], "source": "wikimedia", "label": c["label"]}
+
+    if mlb_action and not prefer_mlb:
+        candidates.append(mlb_action)
+        if auto is None:
+            auto = {"url": mlb_action["url"], "source": "mlb-action",
+                    "label": "MLB action photo"}
 
     head = mlb_photo_if_real(mlb_headshot(mlbam))
     if head:
@@ -315,8 +573,17 @@ def lookup(mlbam, force=False):
         if auto is None:
             auto = {"url": head, "source": "mlb-headshot", "label": "MLB headshot"}
 
-    payload = {"auto": auto, "candidates": candidates[:6]}
-    db.save_photo_cache(mlbam, payload)
+    # De-dupe by URL while keeping rank order.
+    uniq, seen = [], set()
+    for c in candidates:
+        url = c.get("url")
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        uniq.append(c)
+
+    payload = {"auto": auto, "candidates": uniq[:6], "pending": False}
+    db.save_photo_cache(mlbam, payload, year, team)
     return payload
 
 
@@ -391,7 +658,7 @@ def current_focus(mlbam, year, kind):
     return "center" if focus == "center" else "top"
 
 
-def resolve(mlbam, year, kind):
+def resolve(mlbam, year, kind, team=None):
     """What the /photo endpoint should serve.
 
     Returns dict: kind upload|redirect|missing, plus bytes or url.
@@ -406,20 +673,21 @@ def resolve(mlbam, year, kind):
             url = None
         if url:
             return {"kind": "redirect", "url": url}
-    found = lookup(mlbam)
+    found = lookup(mlbam, year, team)
     auto = (found or {}).get("auto") or {}
     if auto.get("url"):
         return {"kind": "redirect", "url": auto["url"]}
     return {"kind": "missing"}
 
 
-def picker_state(mlbam, year, kind):
+def picker_state(mlbam, year, kind, team=None, fetch=False):
     row = db.get_card_photo(mlbam, year, kind) or {}
-    found = lookup(mlbam) if mlbam else {"auto": None, "candidates": []}
+    found = lookup(mlbam, year, team, fetch=fetch) if mlbam else _empty_lookup()
     custom = row.get("source") in ("url", "upload")
     stamp = ""
     if row.get("updated"):
         stamp = str(int(row["updated"].timestamp())) if hasattr(row["updated"], "timestamp") else ""
+    pending = bool(found.get("pending")) and not fixtures_mode()
     return {
         "candidates": found.get("candidates") or [],
         "custom": custom,
@@ -427,6 +695,8 @@ def picker_state(mlbam, year, kind):
         "url": row.get("url") or "",
         "focus": current_focus(mlbam, year, kind),
         "offline": fixtures_mode(),
+        "pending": pending,
         "stamp": stamp,
         "auto_label": ((found.get("auto") or {}).get("label") or ""),
+        "team": (team or "").strip().upper(),
     }
