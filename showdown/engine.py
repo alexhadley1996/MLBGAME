@@ -308,6 +308,7 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None)
         control=ctrl, natural_control=natural, control_source=src,
         command=command, gbfb=gbfb, mods=mods, chart=chart,
         ip=R.innings_rating(s.G, s.GS, s.IP),
+        role="RP" if reliever else "SP",
         hold=RUN.hold(s.sb_against, s.cs_against,
                       B.league.sb_pct if B.league.sb_pct is not None else 0.75, s.pickoffs),
         salary=R.salary_text(s.salary, s.year), flags=flags,
