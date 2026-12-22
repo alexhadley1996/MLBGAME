@@ -239,3 +239,23 @@ def test_bundled_constants():
     w = bundled_constants(2014)
     assert w["wOBAScale"] == 1.304 and w["cFIP"] == 3.132 and w["runCS"] == -0.377
     assert bundled_constants(1871)["wHR"] == 1.584 and bundled_constants(1700) is None
+
+
+def test_park_fallbacks():
+    from showdown import parks
+    col = parks.lahman(2025, "Rockies", "COL")          # BPF 112 -> hits +7.2%
+    assert abs(col.HR - 107.2) < 1e-9 and col.SO == 100
+    assert parks.lahman(2025, "Rockies", role="pitcher").HR > col.HR   # PPF 115
+    assert parks.lahman(1927, "Yankees") is not None and parks.lahman(2025, "Nobody") is None
+    sv = parks.from_savant({"1B": 110, "2B": 104, "3B": 140, "HR": 112, "BB": 98, "SO": 90})
+    assert (sv.single, sv.triple, sv.HR, sv.SO) == (105, 120, 106, 95)
+
+
+def test_savant_park_page_parsing(monkeypatch):
+    from showdown.sources import savant
+    page = ('<script>var data = [{"venue_id": 19, "venue_name": "Coors Field", '
+            '"name_display_club": "Rockies", "main_team_id": 115, "index_1b": "110", '
+            '"index_hr": "112", "index_so": "90"}];</script>')
+    monkeypatch.setattr(savant, "get", lambda url: "<html>" if "csv" in url else page)
+    t = savant.park_factors(2025)
+    assert t["115"]["HR"] == 112 and t["rockies"]["1B"] == 110 and t["coors field"]["SO"] == 90

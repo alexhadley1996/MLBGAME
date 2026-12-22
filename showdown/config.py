@@ -227,3 +227,8 @@ DP_RUNS_PER_TURN = 1.2
 # still come from the MLB Stats API, OPS+/ERA+ fall back to the site's own
 # wRC+/FIP-, ROE uses the league rate, and RUNNING uses sprint speed alone.
 BREF_ENABLED = os.environ.get("BREF_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
+
+# Park factors without a FanGraphs upload (see showdown/parks.py).
+SAVANT_PF_SEASON_SHARE = 0.5   # Savant venue factors -> a half-home season
+SAVANT_PF_ROLLING = 3          # years in Savant's rolling window
+LAHMAN_HIT_SHARE = 0.6         # share of a Lahman run factor given to each hit type
