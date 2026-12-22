@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% set active = 'collection' if saved else 'build' %}
-{% block title %}{{ card.name }} {{ card.year }} · MLBGAME{% endblock %}
+{% block title %}{{ card.name }} {{ card.year }} · Diamond Dice{% endblock %}
 {% block main %}
 {% set hitter = card.kind == 'hitter' %}
 {% if saved and saved.just %}<p class="ok banner-ok no-print">Saved to the collection.</p>{% endif %}
@@ -22,9 +22,20 @@
 <div class="card-page">
   <div class="card-stage">
     <div class="card-showcase">
-      <p class="showcase-label no-print">{{ card.year }} {{ card.team }} · {{ 'Hitter' if hitter else 'Pitcher' }}</p>
-      {% set compact = false %}
-      {% include "card_face.html" %}
+      <div class="showcase-toolbar no-print">
+        <p class="showcase-label">{{ card.year }} {{ card.team }} · {{ 'Hitter' if hitter else 'Pitcher' }}</p>
+        <div class="face-toggle" role="group" aria-label="Card side">
+          <button type="button" class="face-toggle-btn" data-face="front" aria-pressed="true">Front</button>
+          <button type="button" class="face-toggle-btn" data-face="back" aria-pressed="false">Back</button>
+        </div>
+      </div>
+      <div class="card-face-front" id="card-face-front">
+        {% set compact = false %}
+        {% include "card_face.html" %}
+      </div>
+      <div class="card-face-back" id="card-face-back" hidden>
+        {% include "card_back.html" %}
+      </div>
     </div>
     {% include "photo_picker.html" %}
   </div>

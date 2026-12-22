@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}MLBGAME{% endblock %}</title>
+<title>{% block title %}Diamond Dice{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -13,7 +13,7 @@
     <a class="wordmark" href="/">
       {{ emblem() }}
       <span class="wordmark-text">
-        <span class="wordmark-name">MLBGAME</span>
+        <span class="wordmark-name">Diamond Dice</span>
         <span class="wordmark-sub">Manual scoreboard cards</span>
       </span>
     </a>
@@ -34,7 +34,7 @@
 <footer class="site-footer">
   <div class="site-footer-inner">
     {{ emblem() }}
-    <p>Fenway-green scoreboard, chalk stock, and hand-turned plates. Cards print from the face alone.</p>
+    <p>Diamond Dice: Fenway-green scoreboard, chalk stock, and hand-turned plates. Cards print from the face alone.</p>
   </div>
 </footer>
 <script>
@@ -64,6 +64,22 @@ function sdPhotoFail(img) {
 function sdPhotoCheck(img) {
   if (sdLooksGeneric(img)) sdPhotoFail(img);
 }
+(function () {
+  const toggle = document.querySelector(".face-toggle");
+  if (!toggle) return;
+  const front = document.getElementById("card-face-front");
+  const back = document.getElementById("card-face-back");
+  toggle.addEventListener("click", function (ev) {
+    const btn = ev.target.closest("[data-face]");
+    if (!btn) return;
+    const showBack = btn.dataset.face === "back";
+    front.hidden = showBack;
+    back.hidden = !showBack;
+    toggle.querySelectorAll("[data-face]").forEach(function (el) {
+      el.setAttribute("aria-pressed", el.dataset.face === btn.dataset.face ? "true" : "false");
+    });
+  });
+})();
 </script>
 </body>
 </html>
