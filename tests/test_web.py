@@ -96,7 +96,7 @@ def test_regulars_list():
 def test_prebuild_runs_in_background(monkeypatch):
     import time
     from webapp import cardstore, db
-    monkeypatch.setattr(cardstore, "regulars", lambda *a: [
+    monkeypatch.setattr(cardstore, "regulars", lambda *a, **k: [
         ("hitter", 683002, "Gunnar Henderson"), ("pitcher", 645261, "Sandy Alcantara"),
         ("hitter", 1, "Nobody")])
     db.clear_built()
