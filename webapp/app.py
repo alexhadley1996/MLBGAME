@@ -170,6 +170,9 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
     results = []
     import time as _time
     for name, fn in checks:
+        if name.startswith("Savant") and year < 2015:
+            results.append((name, True, "skipped: Savant data starts in 2015 (cards skip it too)"))
+            continue
         t0 = _time.time()
         try:
             out = repr(fn())[:600]
