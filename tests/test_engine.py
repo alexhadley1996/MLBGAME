@@ -60,7 +60,7 @@ def test_tiers(cards):
     assert cs["Steven Kwan"]["power"] == "Slap"
     assert cs["Gunnar Henderson"]["approach"] == "Normal"
     assert cs["Sandy Alcantara"]["command"] == "Command"
-    assert C.TRAIT_TAGS["Contact"] == "CONT" and C.TRAIT_TAGS["Painter"] == "CMD"
+    assert C.TRAIT_TAGS["Contact"] == "CON" and C.TRAIT_TAGS["Painter"] == "CMD"
 
 
 def test_shrink_and_stretch():

@@ -33,9 +33,9 @@ PITCHER_TILT = {
 # < 1 shrinks the range (cut-off rolls re-roll on the other card);
 # > 1 stretches it into the outs printed right after it.
 APPROACH_TIERS = {           # judged on K% / league K%
-    "Contact": {"abbr": "CONT", "max_ratio": 0.825, "mult": 0.55},
+    "Contact": {"abbr": "CON", "max_ratio": 0.825, "mult": 0.55},
     "Normal":         {"mult": 1.00},
-    "Whiff":   {"abbr": "WHIF", "min_ratio": 1.075, "mult": 1.15},
+    "Whiff":   {"abbr": "WHF", "min_ratio": 1.075, "mult": 1.15},
 }
 COMMAND_TIERS = {            # judged on BB% / league BB%
     "Command": {"abbr": "CMD", "max_ratio": 0.825, "mult": 0.65},
@@ -66,7 +66,7 @@ GBFB_TIERS_TRUE_TALENT = {   # pitchers in True talent mode, judged on FB% / lea
 # Trait tags shown on cards (and names from before the rename, for saved cards).
 TRAIT_TAGS = {name: t["abbr"] for tiers in (APPROACH_TIERS, POWER_TIERS, COMMAND_TIERS, GBFB_TIERS)
               for name, t in tiers.items() if "abbr" in t}
-TRAIT_TAGS.update({"Contact Hitter": "CONT", "Swing and Miss": "WHIF", "Painter": "CMD"})
+TRAIT_TAGS.update({"Contact Hitter": "CON", "Swing and Miss": "WHF", "Painter": "CMD"})
 
 # ------------------------------------------------------- regression ---
 # "as_happened": real stats. "small_sample" (default): blend toward a baseline by

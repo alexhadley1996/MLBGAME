@@ -26,8 +26,8 @@ then open http://localhost:8000 (the setup code is `test`).
 2. **Outcome (d100):** read the result off that chart.
    * Hitter charts start with **BB**; pitcher charts start with **SO**.
    * Each player has two **traits**, each blank (normal) or one of two tags:
-     * Hitters, strikeouts: **CONT** (Contact) shrinks the pitcher's SO range
-       (cut-off rolls re-roll on the hitter's chart); **WHIF** (Whiff)
+     * Hitters, strikeouts: **CON** (Contact) shrinks the pitcher's SO range
+       (cut-off rolls re-roll on the hitter's chart); **WHF** (Whiff)
        stretches it into the outs printed right after it.
      * Hitters, power: **SLG** (Slugger) adds one HR number to the pitcher's
        chart, taken from the deep fly ball right before HR (even a pitcher with
