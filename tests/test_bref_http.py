@@ -56,6 +56,8 @@ def test_fixtures_mode_skips_bref_even_when_enabled(monkeypatch):
     monkeypatch.setattr(bref, "league_baserunning", boom)
     monkeypatch.setattr(bref, "hitter_extras", boom)
     monkeypatch.setattr(bref, "pitcher_extras", boom)
+    monkeypatch.setattr(bref, "season_batted_ball", boom)
+    monkeypatch.setattr(bref, "league_batted_ball", boom)
     assemble._LEAGUES.clear()
     try:
         assert config.BREF_ENABLED is True

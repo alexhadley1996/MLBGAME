@@ -146,8 +146,8 @@ links each player's MLB, Baseball Reference and FanGraphs IDs.
 |---|---|---|
 | MLB Stats API | player search, season lines, doubles/triples allowed | written, not yet run live |
 | Baseball Savant | batted balls, spray, sprint speed, OAA, arm (2015+) | written, not yet run live |
-| Baseball Reference | OPS+, ERA+, ROE (Baserunning & Misc.), salaries, history | on by default via curl_cffi; set `BREF_ENABLED=0` to turn off; requests spaced 4s+ apart and cached |
-| FanGraphs | wRC+, FIP-, batted balls (2002+), park factors, wOBA weights | import of member CSV exports |
+| Baseball Reference | OPS+, ERA+, ROE, salaries, history, and 1988–2014 batted balls / hitter spray | on by default via curl_cffi; set `BREF_ENABLED=0` to turn off; requests spaced 4s+ apart and cached |
+| FanGraphs | wRC+, FIP-, batted balls (2002+), park factors, wOBA weights | import of member CSV exports; still used when uploaded, ahead of the B-Ref fallback |
 
 The build environment couldn't reach these sites, so the 2026 test data in
 `data/fixtures/2026.json` was entered by hand. The adapters need a first live
