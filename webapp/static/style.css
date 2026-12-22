@@ -587,3 +587,5 @@ select { min-height: 2.5rem; }
 .trait { display: inline-block; padding: 0.05rem 0.4rem; border: 1px solid var(--green);
   border-radius: 3px; font-size: 0.8rem; font-weight: 600; color: var(--green); }
 @media (max-width: 600px) { .season-list .rating-label { display: none; } }
+.action-bar form + form { margin-top: 0.6rem; }
+.action-bar form + .ok { margin-top: 0.5rem; }

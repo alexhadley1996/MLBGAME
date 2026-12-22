@@ -19,11 +19,12 @@
   <p>Builds the standard card (small-sample stats) and finds the photo for every regular in a season, hitters with 300+ PA, pitchers with 80+ IP and relievers with 45+ IP, so they open instantly. Cards anyone builds are saved the same way.</p>
   <p><b>{{ pb_ready }}</b> cards from {{ pb_year }} are ready now.</p>
   {% if pb.running %}
-  <p class="ok">Building {{ pb.year }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
+  <p class="ok">{{ 'Rebuilding' if pb.force else 'Building' }} {{ pb.year }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
   {% else %}
-  {% if pb.finished %}<p>Last run ({{ pb.year }}): {{ pb.built }} built, {{ pb.skipped }} already ready{% if pb.failed %}, {{ pb.failed|length }} failed{% endif %}. Photos found for {{ pb.photos }}{% if pb.no_photo %}; {{ pb.no_photo }} had none (pick one on the card){% endif %}.</p>{% endif %}
+  {% if pb.finished %}<p>Last run ({{ pb.year }}{% if pb.force %}, rebuild{% endif %}): {{ pb.built }} built, {{ pb.skipped }} already ready{% if pb.failed %}, {{ pb.failed|length }} failed{% endif %}. Photos found for {{ pb.photos }}{% if pb.no_photo %}; {{ pb.no_photo }} had none (pick one on the card){% endif %}.</p>{% endif %}
   <form method="post" action="/admin/prebuild" class="row">
     <div><label for="pby">Season</label><input id="pby" name="year" type="text" value="{{ pb_year }}" inputmode="numeric" style="max-width:7rem"></div>
+    <div><label class="check"><input type="checkbox" name="force" value="1"> Rebuild cards that are already ready</label></div>
     <button class="btn btn-primary">Build regulars for this season</button>
   </form>
   {% endif %}

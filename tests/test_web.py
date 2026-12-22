@@ -263,3 +263,29 @@ def test_season_page():
     assert "Sandy Alcantara" in only_p and "Gunnar Henderson" not in only_p
     assert "Gunnar Henderson" in c.get("/season?year=2026&pos=SS").text
     assert "No ready-made cards for 1950" in c.get("/season?year=1950").text
+
+
+def test_rebuild_card_and_force_build(monkeypatch):
+    import time
+    from webapp import cardstore, db
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    page = c.get("/card?mlbam=683002&year=2026&kind=hitter").text
+    assert "Rebuild card" in page
+    # mark the saved card so we can see it get replaced
+    db.put_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION, '{"name": "STALE"}')
+    r = c.post("/card/rebuild", data={"mlbam": 683002, "year": 2026, "kind": "hitter",
+                                      "regression": "small_sample"}, follow_redirects=False)
+    assert r.status_code == 303 and "rebuilt=1" in r.headers["location"]
+    assert "STALE" not in db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION)
+    assert "Rebuilt from the latest data" in c.get(r.headers["location"]).text
+    # whole-season rebuild replaces cards that were already ready
+    monkeypatch.setattr(cardstore, "regulars", lambda *a, **k: [("hitter", 683002, "Gunnar Henderson")])
+    db.put_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION, '{"name": "STALE"}')
+    assert c.post("/admin/prebuild", data={"year": 2026, "force": "1"},
+                  follow_redirects=False).status_code == 303
+    for _ in range(100):
+        if not cardstore.STATE["running"]:
+            break
+        time.sleep(0.05)
+    assert cardstore.STATE["built"] == 1
+    assert "STALE" not in db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION)

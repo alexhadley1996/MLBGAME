@@ -80,22 +80,27 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
 
 
 def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=None,
-          remember=None):
+          remember=None, force=False, rebuild=None, done_since=None, since=None):
     """Build every regular's default card in a background thread (skips ones
     already saved, so running it again picks up where it stopped). With
     photo(mlbam, year, team) -> bool, each card's automatic photo is found too.
-    remember(data_or_None) records the job so a site restart can resume it."""
+    remember(data_or_None) records the job so a site restart can resume it.
+    force=True rebuilds every card with rebuild(kind, mlbam, year), even saved
+    ones; after a restart, cards rebuilt since the run began (done_since) are
+    skipped."""
     with _lock:
         if STATE["running"]:
             return False
-        STATE.update(running=True, year=year, total=0, done=0, built=0, skipped=0, photos=0,
+        STATE.update(running=True, year=year, force=force, total=0, done=0, built=0, skipped=0, photos=0,
                      no_photo=0, failed=[], current="finding regulars", started=time.time(),
                      finished=None)
+
+    began = since or time.time()
 
     def run():
         if remember:
             try:
-                remember({"year": year})
+                remember({"year": year, "force": force, "since": began})
             except Exception:
                 pass
         finished = False
@@ -106,9 +111,13 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
                 STATE["current"] = f"{name} ({kind})"
                 card = None
                 try:
-                    ready = exists(kind, pid, year)
-                    card = build(kind, pid, year)          # instant when already saved
-                    STATE["skipped" if ready else "built"] += 1
+                    if force and rebuild and not (done_since and done_since(kind, pid, year, began)):
+                        card = rebuild(kind, pid, year)
+                        STATE["built"] += 1
+                    else:
+                        ready = exists(kind, pid, year)
+                        card = build(kind, pid, year)      # instant when already saved
+                        STATE["skipped" if ready else "built"] += 1
                 except Exception as e:
                     STATE["failed"].append(f"{name} ({kind}): {type(e).__name__}: {str(e)[:100]}")
                 if card and photo:

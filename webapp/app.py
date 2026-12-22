@@ -142,14 +142,39 @@ def _admin_page(request, message=None):
 C_PREBUILD_YEAR = 2026
 
 
-def start_prebuild(year):
+def start_prebuild(year, force=False, since=None):
     reg = C.DEFAULT_REGRESSION
+    if force:
+        assemble._LEAGUES.pop(int(year), None)      # recalculate the league too
     return cardstore.start(
         year,
         build=lambda kind, pid, y: build(kind, pid, y, reg),
         exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None,
         photo=lambda pid, y, team: bool(photos.lookup(pid, y, team, fetch=True).get("auto")),
-        remember=lambda data: db.set_job("prebuild", data))
+        remember=lambda data: db.set_job("prebuild", data),
+        force=force,
+        rebuild=lambda kind, pid, y: build(kind, pid, y, reg, fresh=True),
+        done_since=lambda kind, pid, y, t: db.built_since(kind, pid, y, reg, cardstore.VERSION, t),
+        since=since)
+
+
+@app.post("/card/rebuild")
+def rebuild_card(request: Request, mlbam: int = Form(...), year: int = Form(...),
+                 kind: str = Form(...), regression: str = Form(C.DEFAULT_REGRESSION)):
+    """Build this card again from the data sources (replaces the saved one)."""
+    need_login(request)
+    if kind not in ("hitter", "pitcher") or regression not in dict(REGRESSIONS):
+        raise HTTPException(400, "Unknown card options.")
+    assemble._LEAGUES.pop(int(year), None)
+    url = f"/card?mlbam={mlbam}&year={year}&kind={kind}&regression={regression}"
+    try:
+        build(kind, mlbam, year, regression, fresh=True)
+    except Exception as e:
+        return page(request, "nodata.html", mlbam=mlbam, year=year, kind=kind,
+                    regression=regression, seasons=_seasons(mlbam, year),
+                    reason=f"rebuilding this card failed ({type(e).__name__}: {str(e)[:160]}); "
+                           f"the saved card was kept. Try again in a minute")
+    return RedirectResponse(url + "&rebuilt=1", status_code=303)
 
 
 @app.on_event("startup")
@@ -160,15 +185,15 @@ def resume_prebuild():
     except Exception:
         job = None
     if job and job.get("year") and not os.environ.get("NO_RESUME"):
-        start_prebuild(int(job["year"]))
+        start_prebuild(int(job["year"]), force=bool(job.get("force")), since=job.get("since"))
 
 
 @app.post("/admin/prebuild")
-def prebuild(request: Request, year: int = Form(...)):
+def prebuild(request: Request, year: int = Form(...), force: str = Form("")):
     need_login(request)
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can build ready-made cards.")
-    started = start_prebuild(year)
+    started = start_prebuild(year, force=bool(force))
     return RedirectResponse("/admin", status_code=303) if started else _admin_page(
         request, "The builder is already running.")
 
@@ -258,12 +283,16 @@ def _build(kind, mlbam, year, regression):
     return json.dumps(card)
 
 
-def build(kind, mlbam, year, regression):
-    """Saved card if there is one (instant), otherwise build it and save it."""
-    saved = db.get_built(kind, mlbam, year, regression, cardstore.VERSION)
-    if saved:
-        return json.loads(saved)
-    j = _build(kind, mlbam, year, regression)
+def build(kind, mlbam, year, regression, fresh=False):
+    """Saved card if there is one (instant), otherwise build it and save it.
+    fresh=True rebuilds from the data sources even if a saved card exists."""
+    if not fresh:
+        saved = db.get_built(kind, mlbam, year, regression, cardstore.VERSION)
+        if saved:
+            return json.loads(saved)
+        j = _build(kind, mlbam, year, regression)
+    else:
+        j = _build.__wrapped__(kind, mlbam, year, regression)
     try:
         db.put_built(kind, mlbam, year, regression, cardstore.VERSION, j)
     except Exception:

@@ -79,6 +79,11 @@
         {% for k in ['mlbam', 'year', 'kind', 'regression'] %}<input type="hidden" name="{{ k }}" value="{{ opts[k] }}">{% endfor %}
         <button class="btn btn-primary">{{ icon('save') }} Save to collection</button>
       </form>
+      <form method="post" action="/card/rebuild">
+        {% for k in ['mlbam', 'year', 'kind', 'regression'] %}<input type="hidden" name="{{ k }}" value="{{ opts[k] }}">{% endfor %}
+        <button class="btn" title="Build this card again from the stats sources">{{ icon('rebuild') }} Rebuild card</button>
+      </form>
+      {% if request.query_params.get('rebuilt') %}<p class="ok">Rebuilt from the latest data.</p>{% endif %}
       {% else %}
       <p>Saved by {{ saved.by }}.</p>
       <div class="row">

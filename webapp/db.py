@@ -436,3 +436,17 @@ def get_job(name):
     with engine.connect() as con:
         r = con.execute(select(jobs.c.data).where(jobs.c.name == name)).first()
     return json.loads(r[0]) if r else None
+
+
+def built_since(kind, mlbam, year, regression, version, since):
+    """True if this card was saved (in this version) at or after `since` (epoch seconds)."""
+    with engine.connect() as con:
+        r = con.execute(select(built.c.created).where(and_(
+            built.c.key == built_key(kind, mlbam, year, regression),
+            built.c.version == version))).first()
+    if not r or r[0] is None:
+        return False
+    t = r[0]
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return t.timestamp() >= since
