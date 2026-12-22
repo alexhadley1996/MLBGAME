@@ -3,7 +3,10 @@ import math
 from collections import OrderedDict
 
 OUTS = ["GB out", "FB out (shallow)", "FB out (deep)", "LD out", "PU out"]
-FRONT_OUTS = ["GB out", "FB out (shallow)", "LD out", "PU out"]   # follow BB / SO
+# Outs that follow BB / SO, in order. Popouts come first: like a strikeout, a
+# popout moves no runner and needs no real play, so a stretched SO or BB range
+# eats popouts before anything that affects defense or baserunning.
+FRONT_OUTS = ["PU out", "LD out", "FB out (shallow)", "GB out"]
 STARS = ["GB*", "LD*", "FB*"]
 HITS = ["1B", "2B", "3B", "HR"]
 
@@ -108,6 +111,8 @@ def apply_mods(chart, mods):
             donors = FRONT_OUTS if key in FRONT_KEYS else ["FB out (deep)"]
             for d in donors:
                 take = min(stretched.get(d, 0), extra)
+                if not take:
+                    continue
                 for c in (eff, stretched):
                     c[d] -= take
                     c[key] += take
