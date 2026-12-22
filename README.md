@@ -101,6 +101,12 @@ reference league). Ballpark cards add park effects back at the table.
 
 On-Base and Control are recalculated from the regressed stats.
 
+**Close calls:** after a card is fine-tuned, any one-slot change that is nearly
+as accurate (within 1.5x of the best fit) is a toss-up, and process stats pick
+among them: Statcast xBA, xSLG and xwOBA (2015+), or for pitchers without
+Statcast data, the home runs their fly-ball rate predicts. They only settle
+toss-ups; they never override real results. The card notes when this happens.
+
 All tunable numbers live in `showdown/config.py`.
 
 ## Running it
@@ -134,5 +140,5 @@ run to confirm column names.
   at Control 0. Clipped cards are flagged.
 * **Pitcher HR rounding:** one slot on a pitcher's chart is worth about 4 HR
   per season.
-* Not built yet: process-stat tie-breaks for close calls, pickoffs, ballpark
+* Not built yet: pickoffs, ballpark
   cards, the neutral-era reference league.

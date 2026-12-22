@@ -180,3 +180,16 @@ def test_simulator_runs():
     r = report(st)
     assert 3.5 < r["R/G"] < 4.8
     assert 0.6 < r["SB%2"] < 0.9
+
+
+def test_close_call_only_settles_toss_ups():
+    from collections import OrderedDict
+    from showdown.closecall import settle
+    chart = OrderedDict([("A", 50), ("B", 50)])
+    err = lambda c: (c["A"] - 50) ** 2 + 1.0          # 49/51 are 2x worse: not toss-ups
+    stat = lambda c: {"SLG": c["B"] / 100}
+    c, note = settle(chart, err, stat, {"SLG": 0.40}, ["xSLG"])
+    assert c == chart and note is None
+    err2 = lambda c: 1.0                               # every option equally accurate
+    c, note = settle(chart, err2, stat, {"SLG": 0.40}, ["xSLG"])
+    assert c["B"] == 49 and "xSLG" in note

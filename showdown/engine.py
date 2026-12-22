@@ -18,6 +18,7 @@ from .chart import HITTER_LAYOUT, PITCHER_LAYOUT, round_to_slots, apply_mods, OU
 from .matchup import p_hitter, expected, stats, rates_to_dist, simulate
 from .regress import regress
 from . import running as RUN
+from .closecall import process_targets, settle
 
 W = {"AVG": 1, "OBP": 3, "SLG": 2, "K%": 1, "BB%": 1, "HR/650": 4 / 650 ** 2,
      "wOBA": 3, "ROE%": 1}
@@ -177,6 +178,11 @@ def build_hitter_card(s, baseline, mode="as_played", ref=None, regression=None):
         return _err(got, real)
 
     chart = polish(chart, err)
+    tg, used = process_targets(real, s.line, s.xstats, B.weights, "hitter")
+    stat_fn = lambda c: stats(expected(c, B.pitcher_chart, ob, C.BASE_CONTROL, mods, None), B.weights)
+    chart, note = settle(chart, err, stat_fn, tg, used)
+    if note:
+        flags.append(note)
 
     card = OrderedDict(
         kind="hitter", name=s.name, year=s.year, team=s.team, bats=s.bats,
@@ -276,7 +282,14 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None)
         got = stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, None, mods), B.weights)
         return _err(got, want)
 
-    chart = add_full_count(polish(chart, err), C.FULL_COUNT_SHARE_OF_BB)
+    chart = polish(chart, err)
+    tg, used = process_targets(real, s.allowed, s.xstats, B.weights, "pitcher", mix,
+                               B.league_rates, vars(B.league.batted_ball))
+    stat_fn = lambda c: stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, None, mods), B.weights)
+    chart, note = settle(chart, err, stat_fn, tg, used)
+    if note:
+        flags.append(note)
+    chart = add_full_count(chart, C.FULL_COUNT_SHARE_OF_BB)
     real.pop("ROE%", None)
     card = OrderedDict(
         kind="pitcher", name=s.name, year=s.year, team=s.team, throws=s.throws,

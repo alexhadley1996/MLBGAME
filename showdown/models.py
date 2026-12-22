@@ -98,6 +98,7 @@ class HitterSeason:
     park: ParkFactors = field(default_factory=ParkFactors)
     sprint_speed: Optional[float] = None
     xbt_pct: Optional[float] = None          # extra bases taken (B-Ref)
+    xstats: dict = field(default_factory=dict)   # Statcast xBA / xSLG / xwOBA
     fielding: list = field(default_factory=list)
     salary: Optional[float] = None   # dollars
     notes: list = field(default_factory=list)
@@ -120,5 +121,6 @@ class PitcherSeason:
     sb_against: Optional[int] = None
     cs_against: Optional[int] = None
     pickoffs: Optional[int] = None
+    xstats: dict = field(default_factory=dict)   # opponents' xBA / xSLG / xwOBA
     salary: Optional[float] = None
     notes: list = field(default_factory=list)

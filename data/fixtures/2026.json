@@ -27,6 +27,7 @@
      "batted_ball": {"GB": 0.441, "LD": 0.232, "FB": 0.260, "PU": 0.066},
      "spray": {"pull": 0.426, "center": 0.354, "oppo": 0.220},
      "wrc_plus": 101, "sprint_speed": 28.2, "xbt_pct": 0.592,
+     "xstats": {"xBA": 0.246, "xSLG": 0.401, "xwOBA": 0.322},
      "fielding": [{"position": "SS", "innings": 1311.1, "oaa": 1}]},
     {"name": "Steven Kwan", "year": 2026, "team": "CLE", "bats": "L",
      "line": {"PA": 637, "H": 152, "D": 21, "T": 3, "HR": 3, "BB": 85, "SO": 62,
@@ -34,6 +35,7 @@
      "batted_ball": {"GB": 0.419, "LD": 0.309, "FB": 0.223, "PU": 0.049},
      "spray": {"pull": 0.270, "center": 0.398, "oppo": 0.332},
      "wrc_plus": 114, "sprint_speed": 27.6, "xbt_pct": 0.426,
+     "xstats": {"xBA": 0.277, "xSLG": 0.343},
      "fielding": [{"position": "LF", "innings": 626.2, "oaa": 3, "arm_mph": 87.6, "arm_pos_avg_mph": 87.6},
                   {"position": "CF", "innings": 637.0, "oaa": 3, "arm_mph": 87.6, "arm_pos_avg_mph": 87.6}],
      "notes": ["OAA +6 split evenly between LF and CF by innings (no split available)"]}
@@ -42,7 +44,8 @@
     {"name": "Sandy Alcantara", "year": 2026, "team": "MIA", "throws": "R",
      "allowed": {"PA": 894, "H": 204, "D": 38, "T": 3, "HR": 24, "BB": 59, "SO": 153, "HBP": 9},
      "batted_ball": {"GB": 0.423, "LD": 0.236, "FB": 0.248, "PU": 0.092},
-     "fip_minus": 97, "era_minus": 91, "G": 36, "GS": 33, "IP": 214.0,
+     "fip_minus": 97, "era_minus": 91,
+     "xstats": {"xBA": 0.250, "xSLG": 0.376, "xwOBA": 0.301}, "G": 36, "GS": 33, "IP": 214.0,
      "notes": ["doubles/triples allowed backed out of SLG against (38 / 3)"]}
   ]
 }

@@ -24,7 +24,7 @@ def load(year):
             spray=Spray(**h["spray"]) if h.get("spray") else None,
             wrc_plus=h.get("wrc_plus"), ops_plus=h.get("ops_plus"),
             park=parks.get(h["team"], ParkFactors()), sprint_speed=h.get("sprint_speed"),
-            xbt_pct=h.get("xbt_pct"),
+            xbt_pct=h.get("xbt_pct"), xstats=h.get("xstats", {}),
             fielding=[Fielding(**f) for f in h.get("fielding", [])],
             salary=h.get("salary"), notes=list(h.get("notes", []))))
     pitchers = []
@@ -34,5 +34,5 @@ def load(year):
             allowed=BattingLine(**p["allowed"]), batted_ball=BattedBall(**p["batted_ball"]),
             fip_minus=p.get("fip_minus"), era_minus=p.get("era_minus"),
             park=parks.get(p["team"], ParkFactors()), G=p.get("G", 0), GS=p.get("GS", 0),
-            IP=p.get("IP", 0.0), salary=p.get("salary"), notes=list(p.get("notes", []))))
+            IP=p.get("IP", 0.0), salary=p.get("salary"), xstats=p.get("xstats", {}), notes=list(p.get("notes", []))))
     return league, hitters, pitchers

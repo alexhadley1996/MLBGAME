@@ -81,6 +81,13 @@ STABILIZE_PITCHER = {"SO": 70, "BB": 170, "HBP": 240, "1B": 2900, "2B": 2900, "3
 # With reliability r at n PA, r = n / (n + k)  ->  k = n * (1 - r) / r.
 STABILIZE_R = 0.7
 
+# ------------------------------------------------------ close calls ---
+# After a card is fine-tuned, any one-slot change whose accuracy is within this
+# factor of the best chart counts as a toss-up; process stats (xBA, xSLG,
+# xwOBA; or fly-ball-based expected HR for pitchers) pick among the toss-ups.
+TIE_WINDOW = 1.5
+PROCESS_WEIGHTS = {"AVG": 1, "SLG": 2, "wOBA": 3, "HR/650": 4 / 650 ** 2}
+
 # ------------------------------------------------------- star plays ---
 # A star play: d20 + fielder Range. Natural 1 = error. Otherwise 11+ = out.
 STAR_OUT_TARGET = 11
