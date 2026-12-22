@@ -42,7 +42,7 @@ a { color: var(--green); }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
   outline: 3px solid var(--plate); outline-offset: 2px; }
 .icon { width: 1.05em; height: 1.05em; flex: 0 0 auto; display: inline-block; vertical-align: -0.15em; }
-.emblem { width: 2.55rem; height: 2.8rem; display: block; flex: 0 0 auto; }
+.emblem { width: 2.7rem; height: 2.7rem; display: block; flex: 0 0 auto; object-fit: contain; }
 
 /* layered scoreboard header */
 .board {
@@ -112,7 +112,7 @@ p { max-width: 68ch; }
   max-width: 1120px; margin: 0 auto; padding: 1rem 1.25rem 1.3rem;
   display: flex; align-items: center; gap: 0.75rem;
 }
-.site-footer .emblem { width: 1.7rem; height: 1.85rem; }
+.site-footer .emblem { width: 1.85rem; height: 1.85rem; }
 .site-footer p { margin: 0; color: var(--quiet); font-size: 0.9rem; max-width: none; }
 
 /* forms */
@@ -254,7 +254,10 @@ select { min-height: 2.5rem; }
 .sd-card-back {
   background: #2a2c2e;
   color: #f4f1e8;
-  display: flex; flex-direction: column; align-items: center;
+}
+.sd-back-image {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 .sd-back-metal {
   position: absolute; inset: 0;
@@ -498,7 +501,7 @@ select { min-height: 2.5rem; }
   text-align: center; background: var(--paper); border: 1px dashed rgba(30, 77, 54, 0.35);
   border-radius: 10px; padding: 2.2rem 1.4rem; box-shadow: var(--shadow);
 }
-.empty-state .emblem { width: 3.1rem; height: 3.4rem; margin: 0 auto 0.8rem; }
+.empty-state .emblem { width: 3.4rem; height: 3.4rem; margin: 0 auto 0.8rem; }
 .empty-state h1, .empty-state h2 { margin-bottom: 0.5rem; }
 .empty-state p { margin-left: auto; margin-right: auto; }
 .empty-state form { justify-content: center; }
@@ -540,7 +543,7 @@ select { min-height: 2.5rem; }
 }
 .ticket-body { padding: 1.4rem 1.4rem 1.5rem; }
 .ticket-body input { width: 100%; }
-.ticket .emblem { width: 2.7rem; height: 3rem; }
+.ticket .emblem { width: 3rem; height: 3rem; }
 @media (max-width: 560px) {
   .ticket { grid-template-columns: 1fr; }
   .ticket-stub { flex-direction: row; border-right: 0; border-bottom: 2px dashed rgba(243, 200, 70, 0.7); }

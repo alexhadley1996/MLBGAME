@@ -1,8 +1,7 @@
 {% extends "base.html" %}
-{% from "_icons.html" import emblem %}
 {% block main %}
 <div class="empty-state">
-  {{ emblem() }}
+  <img class="emblem" src="/static/images/diamond-dice-logo.png" alt="Diamond Dice" width="512" height="512">
   <h1>No card for that season</h1>
   <p>{{ reason|capitalize }}. Pick another season, or switch between hitter and pitcher.</p>
   <p><a href="/card?mlbam={{ mlbam }}&year={{ year }}&kind={{ 'hitter' if kind == 'pitcher' else 'pitcher' }}&regression={{ regression }}">Try a {{ 'hitter' if kind == 'pitcher' else 'pitcher' }} card for {{ year }}</a></p>
