@@ -232,3 +232,10 @@ BREF_ENABLED = os.environ.get("BREF_ENABLED", "1").strip().lower() in {"1", "tru
 SAVANT_PF_SEASON_SHARE = 0.5   # Savant venue factors -> a half-home season
 SAVANT_PF_ROLLING = 3          # years in Savant's rolling window
 LAHMAN_HIT_SHARE = 0.6         # share of a Lahman run factor given to each hit type
+
+# Baseball Reference's batted-ball tables start in 1988; don't ask for earlier ones.
+BREF_BATTED_BALL_FIRST_YEAR = 1988
+# When a site fails or says "slow down", stop asking it for a while instead of
+# waiting inside someone's page load.
+FAILED_URL_RETRY_SECONDS = 600
+RATE_LIMIT_COOLDOWN_SECONDS = 300

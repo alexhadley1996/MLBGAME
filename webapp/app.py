@@ -168,11 +168,14 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
          lambda: _bref_diagnostic(ids, year, http_get, bref)),
     ]
     results = []
+    import time as _time
     for name, fn in checks:
+        t0 = _time.time()
         try:
-            results.append((name, True, repr(fn())[:600]))
+            out = repr(fn())[:600]
+            results.append((f"{name} ({_time.time() - t0:.1f} s)", True, out))
         except Exception:
-            results.append((name, False, traceback.format_exc()[-1500:]))
+            results.append((f"{name} ({_time.time() - t0:.1f} s)", False, traceback.format_exc()[-1500:]))
     return page(request, "diagnostics.html", results=results, mlbam=mlbam, year=year,
                 who=(ids.get("first", "") + " " + ids.get("last", "")).strip())
 

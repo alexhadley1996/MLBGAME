@@ -90,7 +90,7 @@ def league(year, store=None):
         if bb:
             n = len(bb)
             mix = {k: sum(v[k] for v in bb.values()) / n for k in DEFAULT_MIX}
-    if not mix and C.BREF_ENABLED:
+    if not mix and C.BREF_ENABLED and year >= C.BREF_BATTED_BALL_FIRST_YEAR:
         mix = _try(notes, "B-Ref league batted balls", bref.league_batted_ball, year)
     if not mix:
         mix = dict(DEFAULT_MIX)
@@ -213,7 +213,8 @@ def hitter(mlbam, year, store=None):
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
         mix = batted_ball_from_fg(fg)
-    if (not mix or not spray) and C.BREF_ENABLED and ids.get("bbref"):
+    if ((not mix or not spray) and C.BREF_ENABLED and ids.get("bbref")
+            and year >= C.BREF_BATTED_BALL_FIRST_YEAR):
         bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "batter")
                    or {}).get(ids["bbref"])
     if not mix and bref_bb:
@@ -302,7 +303,8 @@ def pitcher(mlbam, year, store=None):
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
         mix = batted_ball_from_fg(fg)
-        if not mix and C.BREF_ENABLED and ids.get("bbref"):
+        if (not mix and C.BREF_ENABLED and ids.get("bbref")
+                and year >= C.BREF_BATTED_BALL_FIRST_YEAR):
             bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "pitcher")
                        or {}).get(ids["bbref"])
             if bref_bb:
