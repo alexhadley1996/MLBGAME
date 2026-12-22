@@ -16,6 +16,7 @@ from showdown.engine import build_hitter_card, build_pitcher_card
 from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
 from . import db, auth
+from .cardface import card_face
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI(title="MLBGAME")
@@ -221,7 +222,7 @@ def card_page(request: Request, mlbam: int, year: int, kind: str = "hitter",
                            f"({type(e).__name__}: {str(e)[:160]}). Try again in a minute")
     opts = {"mlbam": mlbam, "year": year, "kind": kind, "regression": regression}
     return page(request, "card.html", card=card, rows=card_rows(card), opts=opts,
-                regressions=REGRESSIONS, saved=None)
+                face=card_face(card, mlbam), regressions=REGRESSIONS, saved=None)
 
 
 @app.post("/collection")
@@ -241,6 +242,8 @@ def collection(request: Request, who: str = ""):
     people = sorted({c["by"] for c in cards})
     if who:
         cards = [c for c in cards if c["by"] == who]
+    for c in cards:
+        c["face"] = card_face(c["card"], c.get("mlbam"))
     return page(request, "collection.html", cards=cards, people=people, who=who)
 
 
@@ -252,6 +255,7 @@ def saved_card(request: Request, cid: int, saved: int = 0):
         raise HTTPException(404, "That card isn't in the collection.")
     opts = {**r["options"], "mlbam": r["mlbam"]}
     return page(request, "card.html", card=r["card"], rows=card_rows(r["card"]), opts=opts,
+                face=card_face(r["card"], r["mlbam"]),
                 regressions=REGRESSIONS, saved={"id": cid, "by": r["by"], "just": bool(saved),
                                                 "mine": r["user_id"] == user(request)["id"]})
 

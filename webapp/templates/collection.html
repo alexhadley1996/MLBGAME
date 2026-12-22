@@ -13,13 +13,18 @@
 {% if not cards %}
 <p>No cards saved yet. <a href="/">Build a card</a> and press “Save to collection”.</p>
 {% else %}
-<table class="ledger">
-  <thead><tr><th>Player</th><th>Season</th><th>Type</th><th>Level</th><th>Salary</th><th>Saved by</th></tr></thead>
-  <tbody>{% for c in cards %}
-  <tr><td class="name"><a href="/collection/{{ c.id }}">{{ c.name }}</a></td><td>{{ c.year }} {{ c.team }}</td>
-      <td>{{ c.kind|capitalize }}</td><td><span class="plate-sm">{{ c.level }}</span></td>
-      <td>{{ c.salary or '' }}</td><td>{{ c.by }}</td></tr>
-  {% endfor %}</tbody>
-</table>
+<div class="collection-grid">
+  {% for c in cards %}
+  <a class="collection-card" href="/collection/{{ c.id }}">
+    <div class="sd-scale">
+      {% set face = c.face %}
+      {% set card = c.card %}
+      {% set compact = false %}
+      {% include "card_face.html" %}
+    </div>
+    <span class="collection-meta">{{ c.name }} · {{ c.year }} {{ c.team }} · {{ c.kind|capitalize }} · {{ c.by }}</span>
+  </a>
+  {% endfor %}
+</div>
 {% endif %}
 {% endblock %}

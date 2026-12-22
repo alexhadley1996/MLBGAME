@@ -22,5 +22,33 @@
   </div>
 </header>
 <main>{% block main %}{% endblock %}</main>
+<script>
+function sdLooksGeneric(img) {
+  try {
+    const c = document.createElement("canvas");
+    c.width = 32; c.height = 48;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, 32, 48);
+    const mid = ctx.getImageData(16, 24, 1, 1).data;
+    const corner = ctx.getImageData(1, 1, 1, 1).data;
+    const low = ctx.getImageData(16, 44, 1, 1).data;
+    const whitePlate = mid[0] > 235 && mid[1] > 235 && mid[2] > 235;
+    const navy = corner[2] > corner[0] && corner[2] > 40 && corner[0] < 80;
+    const sunset = mid[0] > 90 && mid[1] < 70 && mid[2] < 30 && low[0] < 20 && low[1] < 20 && low[2] < 20;
+    return (whitePlate && navy) || sunset;
+  } catch (e) { return false; }
+}
+function sdPhotoFail(img) {
+  if (img.dataset.step !== "alt" && img.dataset.fallback) {
+    img.dataset.step = "alt";
+    img.src = img.dataset.fallback;
+  } else {
+    img.remove();
+  }
+}
+function sdPhotoCheck(img) {
+  if (sdLooksGeneric(img)) sdPhotoFail(img);
+}
+</script>
 </body>
 </html>
