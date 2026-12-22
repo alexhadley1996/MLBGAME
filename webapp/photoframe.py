@@ -20,6 +20,7 @@ FACE_TARGET_Y = 34.0                      # face sits in the visible window
 HEADROOM_PX = 28.0                        # space above cap / helmet / head
 ZOOM_MIN = 1.0
 ZOOM_MAX = 1.18
+ZOOM_WIDE_MAX = 1.45                      # wide/distant shots only
 ANALYZE_MAX = 480
 
 FALLBACK = {
@@ -400,10 +401,23 @@ def visual_score(subject, image_size=None):
             # "well sized"; treat that as a weaker detection.
             score -= 4
 
+    subj_h = float(subject.get("h") or 0)
+    face_area = max(0.0, fw) * max(0.0, fh)
     if image_size:
         iw, ih = image_size
+        wide = bool(iw and ih and iw >= ih * 1.12)
         if iw and ih and ih >= iw:
             score += 1.0
+        # Wide crowd/scoreboard shots with a tiny low player should lose to
+        # closer game-action photos whenever those exist.
+        if wide and (fh < 0.08 or face_area < 0.006 or subj_h < 0.16):
+            score -= 12
+        if wide and cy >= 0.58:
+            score -= 8
+        if cy >= 0.62 and (fh < 0.10 or subj_h < 0.18):
+            score -= 10
+    elif cy >= 0.62 and fh < 0.10:
+        score -= 8
     return round(score, 2)
 
 
@@ -473,56 +487,83 @@ def compute_framing(im_w, im_h, subject=None):
 
     face_px = fh * im_h * scale
     torso_h = float(subject.get("h") or 0)
+    wide = im_w >= im_h * 1.12
+    distant = fh < 0.09 or face_px < 26
+    # Lift only wide shots. A tall medium/portrait frame already fills the
+    # card; panning those to 100% would crop the helmet.
+    low = wide and (cy >= 0.55 or face_top >= 0.52)
+    zoom_cap = ZOOM_WIDE_MAX if (wide and (distant or low)) else ZOOM_MAX
+
     # Portraits and medium shots that already fill the window stay at 1.00×.
     zoom = 1.0
-    well_framed = face_px >= 34 or torso_h >= 0.36 or fh >= 0.16
+    well_framed = (not wide) and (face_px >= 34 or torso_h >= 0.36 or fh >= 0.16)
     if not well_framed and 0 < face_px < 30:
-        zoom = _clamp(32.0 / face_px, ZOOM_MIN, ZOOM_MAX)
-    # Distant players can take the gentle max, never the old 1.42× crop.
+        zoom = _clamp(32.0 / face_px, ZOOM_MIN, zoom_cap)
     if not well_framed and 0 < face_px < 20:
-        zoom = ZOOM_MAX
+        zoom = zoom_cap
+    # Wide shots have little/no vertical overflow after cover-fit, so a low
+    # player needs extra zoom before we can pan down into the visible window.
+    if wide and low:
+        target = 0.52
+        need = (1.0 - target) / max(0.08, 1.0 - cy)
+        zoom = max(zoom, _clamp(need, ZOOM_MIN, ZOOM_WIDE_MAX))
+
+    overflow_y = dh - CARD_H
+    # A low subject must be panned into the visible top ~67% of the card.
+    # Higher focus_y shows more of the lower photo, which lifts the player
+    # above the chart band. Tracking cy alone would leave him at cy% of the card.
+    if low:
+        target = 0.46
+        z = max(zoom, 1.0)
+        # After enlarging by z and panning with focus_y:
+        # face_on_card/CARD_H = cy*z + (1-z)*focus_y
+        # solve for focus_y that puts the face near the target.
+        if z > 1.001:
+            need_y = (cy * z - target) / (z - 1.0)
+            pos_y = _clamp(need_y * 100.0, max(55.0, cy * 100.0), 100.0)
+        else:
+            pos_y = _clamp(cy * 100.0, 55.0, 92.0)
+    elif overflow_y <= 0.5:
+        pos_y = FACE_TARGET_Y
+    else:
+        pos_y = _clamp(pos_y, 18.0, 62.0)
 
     # After cover, keep the head below the top chrome and above the chart band.
     headroom = HEADROOM_PX
     face_top_px = face_top * im_h * scale
-    overflow_y = dh - CARD_H
-    offset_y = 0.0 if overflow_y <= 0.5 else (pos_y / 100.0) * overflow_y
+    offset_y = 0.0 if overflow_y <= 0.5 else (min(pos_y, 100.0) / 100.0) * overflow_y
     face_top_on_card = face_top_px - offset_y
-    if face_top_on_card < headroom and overflow_y > 0.5:
+    if (not low) and face_top_on_card < headroom and overflow_y > 0.5:
         need = headroom - face_top_on_card
         offset_y = _clamp(offset_y - need, 0.0, overflow_y)
         pos_y = 100.0 * offset_y / overflow_y
         face_top_on_card = face_top_px - offset_y
     face_bottom_on_card = (face_top + fh) * im_h * scale - offset_y
-    if face_bottom_on_card > VISIBLE_H - 8 and overflow_y > 0.5:
+    if (not low) and face_bottom_on_card > VISIBLE_H - 8 and overflow_y > 0.5:
         overflow_shift = face_bottom_on_card - (VISIBLE_H - 18)
         new_offset = _clamp(offset_y + overflow_shift, 0.0, overflow_y)
         new_top = face_top_px - new_offset
         if new_top >= headroom:
-            offset_y = new_offset
-            pos_y = 100.0 * offset_y / overflow_y
-            face_top_on_card = new_top
+            pos_y = 100.0 * new_offset / overflow_y
 
-    # Zoom from the focal point still eats top margin. Drop zoom rather than
-    # pin the cap to the card edge.
-    if zoom > 1.001:
+    # Portrait/medium zoom can still clip a high cap; wide low shots keep zoom
+    # so the player can be lifted above the chart band.
+    if zoom > 1.001 and not (wide and low):
         grown_top = FACE_TARGET_Y / 100.0 * CARD_H - (fh * im_h * scale * zoom) / 2.0
         if grown_top < headroom or face_top < 0.10:
             zoom = 1.0
         else:
-            pos_x, pos_y, _s, _dw, _dh = _object_position(
+            pos_x, _py, _s, _dw, _dh = _object_position(
                 im_w, im_h, cx, cy, FACE_TARGET_X, FACE_TARGET_Y, zoom=1.0)
             pos_x = _smooth_focus_x(pos_x, cx, fw)
 
-    # Prefer a focal y that leaves headroom instead of a generic 50% origin.
-    if overflow_y <= 0.5:
-        pos_y = FACE_TARGET_Y
-    pos_y = _clamp(pos_y, 18.0, 48.0)
+    if not low:
+        pos_y = _clamp(pos_y, 18.0, 62.0)
 
     return {
         "focus_x": round(_clamp(pos_x, 0.0, 100.0), 1),
         "focus_y": round(_clamp(pos_y, 0.0, 100.0), 1),
-        "zoom": round(_clamp(zoom, ZOOM_MIN, ZOOM_MAX), 3),
+        "zoom": round(_clamp(zoom, ZOOM_MIN, zoom_cap), 3),
     }
 
 
@@ -573,7 +614,7 @@ def framing_from_mapping(row, default=None):
     return {
         "focus_x": round(_clamp(x, 0.0, 100.0), 1),
         "focus_y": round(_clamp(y, 0.0, 100.0), 1),
-        "zoom": round(_clamp(z, ZOOM_MIN, ZOOM_MAX), 3),
+        "zoom": round(_clamp(z, ZOOM_MIN, ZOOM_WIDE_MAX), 3),
     }
 
 
@@ -587,4 +628,5 @@ def css_for_focus(mode, framing=None):
     fr = framing_from_mapping(framing)
     x, y, z = fr["focus_x"], fr["focus_y"], fr["zoom"]
     return (f"object-position: {x}% {y}%; --photo-x: {x}%; --photo-y: {y}%; "
+            f"--photo-xn: {x / 100.0:.4f}; --photo-yn: {y / 100.0:.4f}; "
             f"--photo-zoom: {z};")

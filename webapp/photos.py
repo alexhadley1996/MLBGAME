@@ -935,7 +935,7 @@ def _cache_zoom_ok(payload):
         zoom = float(auto.get("zoom") if auto.get("zoom") is not None else 1.0)
     except (TypeError, ValueError):
         return False
-    return zoom <= photoframe.ZOOM_MAX + 0.001
+    return zoom <= photoframe.ZOOM_WIDE_MAX + 0.001
 
 
 def analysis_thumb_url(url):

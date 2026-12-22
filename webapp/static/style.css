@@ -113,7 +113,16 @@ input[type=search] { font-size: 1.3rem; width: min(560px, 100%); }
             transform-origin: var(--photo-x, 50%) var(--photo-y, 18%); }
 .sd-photo-top { object-position: center top; --photo-x: 50%; --photo-y: 0%; --photo-zoom: 1; transform: none; }
 .sd-photo-center { object-position: center center; --photo-x: 50%; --photo-y: 50%; --photo-zoom: 1; transform: none; }
-.sd-photo-auto { object-position: var(--photo-x, 50%) var(--photo-y, 18%); }
+.sd-photo-auto {
+  inset: auto;
+  width: calc(100% * var(--photo-zoom, 1));
+  height: calc(100% * var(--photo-zoom, 1));
+  max-width: none;
+  left: calc((100% - (100% * var(--photo-zoom, 1))) * var(--photo-xn, 0.5));
+  top: calc((100% - (100% * var(--photo-zoom, 1))) * var(--photo-yn, 0.34));
+  object-position: var(--photo-x, 50%) var(--photo-y, 34%);
+  transform: none;
+}
 
 .photo-picker { margin-top: 1.1rem; padding: 0.9rem 0 0; border-top: 1px solid rgba(30, 77, 54, 0.2); }
 .photo-picker h2 { font-size: 1.35rem; margin: 0 0 0.35rem; }

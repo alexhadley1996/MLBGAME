@@ -37,7 +37,7 @@ def test_detects_off_center_player_and_shifts_framing():
     assert subject["cx"] > 0.65
     framing = photoframe.compute_framing(*im.size, subject)
     assert framing["focus_x"] > 60
-    assert 1.0 <= framing["zoom"] <= photoframe.ZOOM_MAX
+    assert 1.0 <= framing["zoom"] <= photoframe.ZOOM_WIDE_MAX
 
 
 def test_tiny_subject_is_penalized_and_zoomed():
@@ -48,8 +48,9 @@ def test_tiny_subject_is_penalized_and_zoomed():
     assert tiny["visual"] < close["visual"]
     assert tiny["zoom"] > close["zoom"]
     assert close["zoom"] == 1.0
-    assert tiny["zoom"] <= photoframe.ZOOM_MAX
+    assert tiny["zoom"] <= photoframe.ZOOM_WIDE_MAX
     assert photoframe.ZOOM_MAX <= 1.20
+    assert photoframe.ZOOM_WIDE_MAX <= 1.50
 
 
 def test_group_shot_scores_below_single_player():
@@ -69,7 +70,7 @@ def test_framing_math_clamps_zoom_and_keeps_face_in_window():
     framing = photoframe.compute_framing(1200, 800, subject)
     assert 0 <= framing["focus_x"] <= 100
     assert 0 <= framing["focus_y"] <= 100
-    assert photoframe.ZOOM_MIN <= framing["zoom"] <= photoframe.ZOOM_MAX
+    assert photoframe.ZOOM_MIN <= framing["zoom"] <= photoframe.ZOOM_WIDE_MAX
     fallback = photoframe.compute_framing(1200, 800, {"detected": False})
     assert fallback == {"focus_x": 50.0, "focus_y": 18.0, "zoom": 1.0}
 
@@ -124,3 +125,38 @@ def test_headroom_blocks_aggressive_zoom():
     assert framing["zoom"] <= photoframe.ZOOM_MAX
     assert framing["zoom"] < 1.42
     assert framing["focus_y"] <= 40
+
+
+def test_low_in_frame_subject_pans_down_above_chart_band():
+    from webapp import photoframe
+    subject = {
+        "detected": True, "cx": 0.31, "cy": 0.69, "fh": 0.047, "fw": 0.062,
+        "h": 0.10, "w": 0.11, "face_box": (0.28, 0.67, 0.062, 0.047),
+    }
+    framing = photoframe.compute_framing(1024, 768, subject)
+    assert framing["focus_y"] >= 65
+    assert framing["focus_x"] < 40
+    assert 1.18 < framing["zoom"] <= photoframe.ZOOM_WIDE_MAX
+    # Enlarged-box pan: face_on_card/CARD_H = cy*z + (1-z)*focus_y
+    z = framing["zoom"]
+    face_frac = 0.69 * z + (1.0 - z) * (framing["focus_y"] / 100.0)
+    assert face_frac * photoframe.CARD_H < photoframe.VISIBLE_H - 8
+
+
+def test_distant_crowd_wide_shot_scores_below_close_action():
+    from webapp import photoframe
+    distant = {
+        "detected": True, "faces": 1, "method": "body",
+        "cx": 0.31, "cy": 0.69, "fw": 0.06, "fh": 0.047,
+        "h": 0.10, "w": 0.11, "face_box": (0.28, 0.67, 0.06, 0.047),
+    }
+    close = {
+        "detected": True, "faces": 1, "method": "face",
+        "cx": 0.52, "cy": 0.28, "fw": 0.22, "fh": 0.20,
+        "h": 0.52, "w": 0.38, "face_box": (0.41, 0.18, 0.22, 0.20),
+    }
+    distant_score = photoframe.visual_score(distant, (1024, 768))
+    close_score = photoframe.visual_score(close, (960, 1229))
+    assert distant_score < close_score
+    assert distant_score < 0
+    assert close_score > 8
