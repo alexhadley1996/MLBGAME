@@ -111,6 +111,7 @@ def test_prebuild_runs_in_background(monkeypatch):
         time.sleep(0.05)
     st = cardstore.STATE
     assert (st["total"], st["built"], len(st["failed"])) == (3, 2, 1)
+    assert st["photos"] + st["no_photo"] == 2          # a photo lookup for each built card
     assert db.built_count(2026, cardstore.VERSION) == 2
     assert "2 built" in c.get("/admin").text
 

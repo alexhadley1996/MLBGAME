@@ -32,7 +32,9 @@ VERSION = card_version()
 
 # ------------------------------------------------------------- builder ---
 STATE = {"running": False, "year": None, "total": 0, "done": 0, "built": 0,
-         "skipped": 0, "failed": [], "current": "", "started": None, "finished": None}
+         "skipped": 0, "photos": 0, "no_photo": 0, "failed": [], "current": "",
+         "started": None, "finished": None}
+PHOTO_GAP_SECONDS = 0.5      # be gentle with MLB and Wikimedia between photo lookups
 _lock = threading.Lock()
 
 
@@ -77,14 +79,16 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
     return out
 
 
-def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45):
+def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=None):
     """Build every regular's default card in a background thread (skips ones
-    already saved, so running it again picks up where it stopped)."""
+    already saved, so running it again picks up where it stopped). With
+    photo(mlbam, year, team) -> bool, each card's automatic photo is found too."""
     with _lock:
         if STATE["running"]:
             return False
-        STATE.update(running=True, year=year, total=0, done=0, built=0, skipped=0, failed=[],
-                     current="finding regulars", started=time.time(), finished=None)
+        STATE.update(running=True, year=year, total=0, done=0, built=0, skipped=0, photos=0,
+                     no_photo=0, failed=[], current="finding regulars", started=time.time(),
+                     finished=None)
 
     def run():
         try:
@@ -92,14 +96,23 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45):
             STATE["total"] = len(todo)
             for kind, pid, name in todo:
                 STATE["current"] = f"{name} ({kind})"
+                card = None
                 try:
-                    if exists(kind, pid, year):
-                        STATE["skipped"] += 1
-                    else:
-                        build(kind, pid, year)
-                        STATE["built"] += 1
+                    ready = exists(kind, pid, year)
+                    card = build(kind, pid, year)          # instant when already saved
+                    STATE["skipped" if ready else "built"] += 1
                 except Exception as e:
                     STATE["failed"].append(f"{name} ({kind}): {type(e).__name__}: {str(e)[:100]}")
+                if card and photo:
+                    STATE["current"] = f"{name} ({kind}): photo"
+                    try:
+                        if photo(pid, year, card.get("team")):
+                            STATE["photos"] += 1
+                        else:
+                            STATE["no_photo"] += 1
+                    except Exception:
+                        STATE["no_photo"] += 1
+                    time.sleep(PHOTO_GAP_SECONDS)
                 STATE["done"] += 1
         except Exception as e:
             STATE["failed"].append(f"couldn't get the list of regulars: {type(e).__name__}: {str(e)[:150]}")

@@ -151,7 +151,8 @@ def prebuild(request: Request, year: int = Form(...)):
     started = cardstore.start(
         year,
         build=lambda kind, pid, y: build(kind, pid, y, reg),
-        exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None)
+        exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None,
+        photo=lambda pid, y, team: bool(photos.lookup(pid, y, team, fetch=True).get("auto")))
     return RedirectResponse("/admin", status_code=303) if started else _admin_page(
         request, "The builder is already running.")
 

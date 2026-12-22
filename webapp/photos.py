@@ -30,7 +30,8 @@ from showdown import players
 from . import db
 
 USER_AGENT = "MLBGAME card builder (personal, non-commercial; https://github.com/alexhadley1996/MLBGAME)"
-CACHE_SECONDS = 14 * 86400
+# A found photo is kept until someone changes it (picker) or forces a fresh lookup.
+CACHE_SECONDS = 100 * 365 * 86400
 EMPTY_CACHE_SECONDS = 30 * 60
 MAX_UPLOAD = 8 * 1024 * 1024
 MAX_REMOTE = 12 * 1024 * 1024
