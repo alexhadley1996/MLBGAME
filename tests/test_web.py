@@ -83,9 +83,14 @@ def test_regulars_list():
         return {"stats": [{"splits": [
             {"player": {"id": 9, "fullName": "Ace"}, "stat": {"inningsPitched": "190.1"}, "team": {"id": 1}},
             {"player": {"id": 8, "fullName": "Mop"}, "stat": {"inningsPitched": "40.0"}, "team": {"id": 1}},
+            {"player": {"id": 7, "fullName": "Closer"}, "team": {"id": 1},
+             "stat": {"inningsPitched": "62.2", "gamesStarted": 0, "gamesPitched": 65}},
+            {"player": {"id": 6, "fullName": "Spot Starter"}, "team": {"id": 1},
+             "stat": {"inningsPitched": "60.0", "gamesStarted": 12, "gamesPitched": 14}},
         ]}]}
     got = cardstore.regulars(2026, 300, 80, fetch=fake)
-    assert got == [("hitter", 1, "Star"), ("hitter", 3, "Traded"), ("pitcher", 9, "Ace")]
+    assert got == [("hitter", 1, "Star"), ("hitter", 3, "Traded"), ("pitcher", 9, "Ace"),
+                   ("pitcher", 7, "Closer")]
 
 
 def test_prebuild_runs_in_background(monkeypatch):

@@ -10,7 +10,7 @@
   <tbody>{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ 'Admin' if u.is_admin else 'Player' }}</td></tr>{% endfor %}</tbody>
 </table>
 <h2>Ready-made cards</h2>
-<p>Builds the standard card (small-sample stats) for every regular in a season, hitters with 300+ PA and pitchers with 80+ IP, so they open instantly. Cards anyone builds are saved the same way.</p>
+<p>Builds the standard card (small-sample stats) for every regular in a season, hitters with 300+ PA, pitchers with 80+ IP and relievers with 45+ IP, so they open instantly. Cards anyone builds are saved the same way.</p>
 <p><b>{{ pb_ready }}</b> cards from {{ pb_year }} are ready now.</p>
 {% if pb.running %}
 <p class="ok">Building {{ pb.year }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
