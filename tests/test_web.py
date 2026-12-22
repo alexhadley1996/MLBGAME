@@ -177,6 +177,14 @@ def test_card_photos_persist_on_card_and_collection():
         "focus": "center", "next": "/card?mlbam=683002&year=2026&kind=hitter",
     }, follow_redirects=True)
     assert "sd-photo-center" in focus.text
+    auto = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "focus",
+        "focus": "auto", "next": "/card?mlbam=683002&year=2026&kind=hitter",
+    }, follow_redirects=True)
+    assert "sd-photo-auto" in auto.text
+    framed = c.get("/card/photo/framing?mlbam=683002&year=2026&kind=hitter&team=BAL")
+    assert framed.status_code == 200
+    assert framed.json()["mode"] in ("auto", "top", "center")
 
 
 def test_card_html_does_not_run_photo_lookup(monkeypatch):

@@ -28,10 +28,13 @@ import requests
 
 from showdown import players
 from . import db
+from . import photoframe
 
 USER_AGENT = "MLBGAME card builder (personal, non-commercial; https://github.com/alexhadley1996/MLBGAME)"
 CACHE_SECONDS = 14 * 86400
 EMPTY_CACHE_SECONDS = 30 * 60
+ANALYZE_TOP = 6
+ANALYSIS_TIMEOUT = 8
 MAX_UPLOAD = 8 * 1024 * 1024
 MAX_REMOTE = 12 * 1024 * 1024
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp", "image/jpg"}
@@ -530,7 +533,11 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         age = time.time() - cached["fetched"]
         payload = cached["payload"] or {}
         ttl = CACHE_SECONDS if (payload.get("auto") or payload.get("candidates")) else EMPTY_CACHE_SECONDS
-        if age < ttl:
+        if age < ttl and _cache_has_framing(payload):
+            payload = dict(payload)
+            payload["pending"] = False
+            return payload
+        if not fetch:
             payload = dict(payload)
             payload["pending"] = False
             return payload
@@ -548,12 +555,12 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
     mlb_action = None
     if action:
         mlb_action = {"url": action, "source": "mlb-action", "label": "MLB action photo",
-                      "thumb": action}
+                      "thumb": action, "score": 36.0 if prefer_mlb else 10.0}
         if prefer_mlb:
             auto = {"url": action, "source": "mlb-action", "label": "MLB action photo"}
             candidates.append(mlb_action)
 
-    wiki = wikimedia_candidates(name, limit=5, year=year, team=team)
+    wiki = wikimedia_candidates(name, limit=6, year=year, team=team)
     for c in wiki:
         candidates.append(c)
         if auto is None:
@@ -569,6 +576,7 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
     if head:
         candidates.append({
             "url": head, "thumb": head, "label": "MLB headshot", "source": "mlb-headshot",
+            "score": 6.0,
         })
         if auto is None:
             auto = {"url": head, "source": "mlb-headshot", "label": "MLB headshot"}
@@ -582,7 +590,15 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         seen.add(url)
         uniq.append(c)
 
-    payload = {"auto": auto, "candidates": uniq[:6], "pending": False}
+    ranked = rank_candidates_visually(uniq[:ANALYZE_TOP])
+    leftover = uniq[ANALYZE_TOP:]
+    for c in leftover:
+        _apply_fallback_framing(c)
+    ranked.extend(leftover)
+    if ranked:
+        best = ranked[0]
+        auto = _auto_from_candidate(best)
+    payload = {"auto": auto, "candidates": ranked[:6], "pending": False}
     db.save_photo_cache(mlbam, payload, year, team)
     return payload
 
@@ -652,10 +668,140 @@ def process_upload(raw, content_type=""):
         raise ValueError("That file isn't a photo this site can read.")
 
 
+def normalize_focus(focus, default="auto"):
+    focus = (focus or default or "auto").strip().lower()
+    return focus if focus in ("auto", "top", "center") else default
+
+
 def current_focus(mlbam, year, kind):
     row = db.get_card_photo(mlbam, year, kind)
-    focus = (row or {}).get("focus") or "top"
-    return "center" if focus == "center" else "top"
+    if not row:
+        return "auto"
+    return normalize_focus(row.get("focus"), "auto")
+
+
+def _cache_has_framing(payload):
+    auto = (payload or {}).get("auto")
+    if not auto:
+        return True
+    return auto.get("focus_x") is not None and auto.get("focus_y") is not None
+
+
+def analysis_thumb_url(url):
+    """Prefer a small Wikimedia thumb so candidate inspection stays cheap."""
+    raw = url or ""
+    return re.sub(r"/(\d+)px-", "/320px-", raw)
+
+
+def _apply_fallback_framing(candidate):
+    fr = photoframe.fallback_analysis()
+    candidate.setdefault("visual", 0.0)
+    candidate.setdefault("rank", float(candidate.get("score") or 0))
+    candidate.setdefault("focus_x", fr["focus_x"])
+    candidate.setdefault("focus_y", fr["focus_y"])
+    candidate.setdefault("zoom", fr["zoom"])
+    candidate.setdefault("detected", False)
+    return candidate
+
+
+def _auto_from_candidate(candidate):
+    auto = {
+        "url": candidate.get("url"),
+        "source": candidate.get("source"),
+        "label": candidate.get("label"),
+        "focus_x": candidate.get("focus_x", 50.0),
+        "focus_y": candidate.get("focus_y", 18.0),
+        "zoom": candidate.get("zoom", 1.0),
+    }
+    return auto
+
+
+def _fetch_analysis_bytes(url):
+    tried = []
+    small = analysis_thumb_url(url)
+    for candidate in (small, url):
+        if not candidate or candidate in tried:
+            continue
+        tried.append(candidate)
+        try:
+            data, mime, _etag = _fetch_bytes(candidate, timeout=ANALYSIS_TIMEOUT)
+        except Exception:
+            data, mime = None, None
+        if not data:
+            continue
+        if (mime or "").startswith("image/") or _sniff_mime(data):
+            return data
+    return None
+
+
+def inspect_candidate(candidate):
+    """Fetch a small image, score composition, and attach framing. Safe on failure."""
+    meta = float(candidate.get("score") or 0)
+    url = candidate.get("thumb") or candidate.get("url")
+    data = _fetch_analysis_bytes(url) if url and not fixtures_mode() else None
+    analysis = photoframe.analyze_bytes(data) if data else photoframe.fallback_analysis()
+    candidate["visual"] = float(analysis.get("visual") or 0)
+    candidate["rank"] = meta + candidate["visual"]
+    candidate["focus_x"] = analysis.get("focus_x", 50.0)
+    candidate["focus_y"] = analysis.get("focus_y", 18.0)
+    candidate["zoom"] = analysis.get("zoom", 1.0)
+    candidate["detected"] = bool(analysis.get("detected"))
+    return candidate
+
+
+def rank_candidates_visually(candidates):
+    """Inspect the top metadata candidates and re-rank by composition + metadata."""
+    ranked = []
+    for c in candidates:
+        item = dict(c)
+        try:
+            inspect_candidate(item)
+        except Exception:
+            _apply_fallback_framing(item)
+        ranked.append(item)
+    ranked.sort(key=lambda c: (-float(c.get("rank") or 0), -float(c.get("score") or 0)))
+    return ranked
+
+
+def framing_for_url(url, candidates=None):
+    """Use cached candidate framing when we have it, otherwise inspect the image."""
+    url = (url or "").strip()
+    for c in candidates or []:
+        if c.get("url") == url and c.get("focus_x") is not None:
+            return photoframe.framing_from_mapping(c)
+    if not url or fixtures_mode():
+        return photoframe.framing_from_mapping(None)
+    data = _fetch_analysis_bytes(url)
+    analysis = photoframe.analyze_bytes(data) if data else photoframe.fallback_analysis()
+    return photoframe.framing_from_mapping(analysis)
+
+
+def framing_for_bytes(data):
+    analysis = photoframe.analyze_bytes(data) if data else photoframe.fallback_analysis()
+    return photoframe.framing_from_mapping(analysis)
+
+
+def css_photo_style(framing):
+    framing = framing or {}
+    return photoframe.css_for_focus(framing.get("mode") or "auto", framing)
+
+
+def card_framing(mlbam, year, kind, team=None):
+    """Framing the card face should use. Cache/DB only; never hits the network."""
+    row = db.get_card_photo(mlbam, year, kind) or {}
+    mode = current_focus(mlbam, year, kind)
+    if mode in ("top", "center"):
+        return {"mode": mode, **photoframe.framing_from_mapping(
+            {"focus_x": 50.0, "focus_y": 0.0 if mode == "top" else 50.0, "zoom": 1.0})}
+    if row.get("focus_x") is not None and row.get("source") in ("url", "upload"):
+        return {"mode": "auto", **photoframe.framing_from_mapping(row)}
+    if row.get("focus_x") is not None and mode == "auto":
+        return {"mode": "auto", **photoframe.framing_from_mapping(row)}
+    found = lookup(mlbam, year, team, fetch=False) if mlbam else _empty_lookup()
+    auto = (found or {}).get("auto") or {}
+    if auto.get("focus_x") is not None:
+        return {"mode": "auto", **photoframe.framing_from_mapping(auto)}
+    return {"mode": "auto", **photoframe.framing_from_mapping(None)}
 
 
 def resolve(mlbam, year, kind, team=None):
@@ -694,6 +840,7 @@ def picker_state(mlbam, year, kind, team=None, fetch=False):
         "source": row.get("source") or "auto",
         "url": row.get("url") or "",
         "focus": current_focus(mlbam, year, kind),
+        "framing": card_framing(mlbam, year, kind, team),
         "offline": fixtures_mode(),
         "pending": pending,
         "stamp": stamp,

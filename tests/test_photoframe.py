@@ -1,0 +1,100 @@
+import io
+import os
+
+os.environ.setdefault("DATA_MODE", "fixtures")
+
+from PIL import Image, ImageDraw
+
+
+def _jpeg(im):
+    buf = io.BytesIO()
+    im.save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
+
+
+def _player(w, h, cx, cy, face=28, group=False):
+    im = Image.new("RGB", (w, h), (46, 110, 52))
+    d = ImageDraw.Draw(im)
+
+    def one(x, y, f):
+        d.ellipse((x - f, y - f, x + f, y + int(f * 1.15)), fill=(214, 164, 122))
+        d.rectangle((x - int(f * 1.3), y + f, x + int(f * 1.3), y + int(f * 3.2)), fill=(20, 40, 90))
+        d.ellipse((x - int(f * 1.15), y - int(f * 1.25), x + int(f * 1.15), y - int(f * 0.15)),
+                  fill=(18, 28, 48))
+
+    one(cx, cy, face)
+    if group:
+        one(max(face + 5, cx - 90), cy + 10, max(8, face - 4))
+        one(min(w - face - 5, cx + 95), cy + 6, max(8, face - 2))
+    return im
+
+
+def test_detects_off_center_player_and_shifts_framing():
+    from webapp import photoframe
+    im = _player(640, 360, 500, 90, face=22)
+    subject = photoframe.detect_subject(im)
+    assert subject["detected"]
+    assert subject["cx"] > 0.65
+    framing = photoframe.compute_framing(*im.size, subject)
+    assert framing["focus_x"] > 70
+    assert 1.0 <= framing["zoom"] <= photoframe.ZOOM_MAX
+
+
+def test_tiny_subject_is_penalized_and_zoomed():
+    from webapp import photoframe
+    tiny = photoframe.analyze_image(_player(800, 450, 700, 80, face=12))
+    close = photoframe.analyze_image(_player(640, 360, 320, 100, face=36))
+    assert tiny["detected"] and close["detected"]
+    assert tiny["visual"] < close["visual"]
+    assert tiny["zoom"] > close["zoom"]
+    assert tiny["zoom"] <= photoframe.ZOOM_MAX
+
+
+def test_group_shot_scores_below_single_player():
+    from webapp import photoframe
+    solo = photoframe.analyze_image(_player(640, 360, 320, 140, face=22))
+    group = photoframe.analyze_image(_player(640, 360, 320, 140, face=18, group=True))
+    assert group["faces"] >= 2
+    assert group["visual"] < solo["visual"]
+
+
+def test_framing_math_clamps_zoom_and_keeps_face_in_window():
+    from webapp import photoframe
+    subject = {
+        "detected": True, "cx": 0.5, "cy": 0.22, "fh": 0.08, "fw": 0.08,
+        "h": 0.28, "face_box": (0.46, 0.18, 0.08, 0.08),
+    }
+    framing = photoframe.compute_framing(1200, 800, subject)
+    assert 0 <= framing["focus_x"] <= 100
+    assert 0 <= framing["focus_y"] <= 100
+    assert photoframe.ZOOM_MIN <= framing["zoom"] <= photoframe.ZOOM_MAX
+    fallback = photoframe.compute_framing(1200, 800, {"detected": False})
+    assert fallback == {"focus_x": 50.0, "focus_y": 18.0, "zoom": 1.0}
+
+
+def test_unreadable_bytes_fall_back_safely():
+    from webapp import photoframe
+    missed = photoframe.analyze_bytes(b"not-an-image")
+    assert missed["detected"] is False
+    assert missed["visual"] == 0
+    assert missed["zoom"] == 1.0
+    empty = photoframe.analyze_bytes(b"")
+    assert empty["detected"] is False
+
+
+def test_css_manual_focus_ignores_auto_values():
+    from webapp import photoframe
+    auto = photoframe.css_for_focus("auto", {"focus_x": 82, "focus_y": 24, "zoom": 1.2})
+    assert "82.0%" in auto and "1.2" in auto
+    top = photoframe.css_for_focus("top", {"focus_x": 82, "focus_y": 24, "zoom": 1.2})
+    assert "center top" in top
+    center = photoframe.css_for_focus("center", {"focus_x": 82, "focus_y": 24, "zoom": 1.2})
+    assert "center center" in center
+
+
+def test_analyze_jpeg_round_trip():
+    from webapp import photoframe
+    data = _jpeg(_player(640, 360, 500, 90, face=22))
+    got = photoframe.analyze_bytes(data)
+    assert got["detected"]
+    assert got["focus_x"] > 70

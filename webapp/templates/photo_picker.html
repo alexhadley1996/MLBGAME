@@ -20,6 +20,7 @@
       <input type="hidden" name="year" value="{{ opts.year }}">
       <input type="hidden" name="kind" value="{{ opts.kind }}">
       <input type="hidden" name="next" value="{{ photo_next }}">
+      <input type="hidden" name="team" value="{{ picker.team or photo_team or '' }}">
       <input type="hidden" name="action" value="url">
       <input type="hidden" name="url" value="{{ c.url }}">
       <button class="photo-thumb" title="{{ c.label }}">
@@ -75,6 +76,7 @@
     <div>
       <label for="photo-focus">Framing</label>
       <select id="photo-focus" name="focus" onchange="this.form.submit()">
+        <option value="auto" {% if picker.focus == 'auto' %}selected{% endif %}>Auto</option>
         <option value="top" {% if picker.focus == 'top' %}selected{% endif %}>Top</option>
         <option value="center" {% if picker.focus == 'center' %}selected{% endif %}>Center</option>
       </select>
@@ -119,12 +121,17 @@
       label.textContent = "Auto-found photos";
       wrap.insertBefore(label, box);
       box.hidden = false;
+      const cardImg = document.querySelector(".card-stage .sd-photo");
+      if (cardImg && data.framing && typeof sdApplyPhotoFrame === "function") {
+        sdApplyPhotoFrame(cardImg, data.framing);
+      }
       list.forEach((c) => {
         const form = document.createElement("form");
         form.method = "post";
         form.action = "/card/photo";
         [["mlbam", wrap.dataset.mlbam], ["year", wrap.dataset.year], ["kind", wrap.dataset.kind],
-         ["next", wrap.dataset.next], ["action", "url"], ["url", c.url]].forEach(([name, value]) => {
+         ["next", wrap.dataset.next], ["team", wrap.dataset.team || ""],
+         ["action", "url"], ["url", c.url]].forEach(([name, value]) => {
           const input = document.createElement("input");
           input.type = "hidden";
           input.name = name;

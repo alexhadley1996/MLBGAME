@@ -57,7 +57,10 @@ card_photos = Table("card_photos", meta,
                     Column("url", Text),
                     Column("mime", String(40)),
                     Column("data", LargeBinary),
-                    Column("focus", String(12), default="top"),
+                    Column("focus", String(12), default="auto"),
+                    Column("focus_x", Float),
+                    Column("focus_y", Float),
+                    Column("zoom", Float),
                     Column("updated", DateTime(timezone=True)),
                     UniqueConstraint("mlbam", "year", "kind", name="uq_card_photos_player"))
 
@@ -103,7 +106,13 @@ def _migrate():
         have = {c["name"] for c in insp.get_columns("card_photos")}
         alters = []
         if "focus" not in have:
-            alters.append("ALTER TABLE card_photos ADD COLUMN focus VARCHAR(12) DEFAULT 'top'")
+            alters.append("ALTER TABLE card_photos ADD COLUMN focus VARCHAR(12) DEFAULT 'auto'")
+        if "focus_x" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN focus_x FLOAT")
+        if "focus_y" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN focus_y FLOAT")
+        if "zoom" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN zoom FLOAT")
         if "mime" not in have:
             alters.append("ALTER TABLE card_photos ADD COLUMN mime VARCHAR(40)")
         if "data" not in have:
@@ -113,6 +122,8 @@ def _migrate():
             alters.append("ALTER TABLE card_photos ADD COLUMN url TEXT")
         if "source" not in have:
             alters.append("ALTER TABLE card_photos ADD COLUMN source VARCHAR(16) DEFAULT 'auto'")
+        if "updated" not in have:
+            alters.append("ALTER TABLE card_photos ADD COLUMN updated TIMESTAMP")
         if alters:
             with engine.begin() as con:
                 for sql in alters:
@@ -286,15 +297,33 @@ def get_card_photo(mlbam, year, kind):
     return dict(r) if r else None
 
 
-def save_card_photo(mlbam, year, kind, source, url=None, mime=None, data=None, focus=None):
+def _focus_mode(focus, default="auto"):
+    focus = (focus or default or "auto").strip().lower()
+    return focus if focus in ("auto", "top", "center") else default
+
+
+def save_card_photo(mlbam, year, kind, source, url=None, mime=None, data=None, focus=None,
+                    focus_x=None, focus_y=None, zoom=None):
     row = get_card_photo(mlbam, year, kind)
     values = {"source": source, "url": url, "mime": mime, "data": data, "updated": now()}
     if focus:
-        values["focus"] = focus
+        values["focus"] = _focus_mode(focus)
     elif row:
-        values["focus"] = row.get("focus") or "top"
+        values["focus"] = _focus_mode(row.get("focus"), "auto")
     else:
-        values["focus"] = "top"
+        values["focus"] = "auto"
+    if focus_x is not None:
+        values["focus_x"] = float(focus_x)
+    elif row and row.get("focus_x") is not None and not focus:
+        values["focus_x"] = row.get("focus_x")
+    if focus_y is not None:
+        values["focus_y"] = float(focus_y)
+    elif row and row.get("focus_y") is not None and not focus:
+        values["focus_y"] = row.get("focus_y")
+    if zoom is not None:
+        values["zoom"] = float(zoom)
+    elif row and row.get("zoom") is not None and not focus:
+        values["zoom"] = row.get("zoom")
     with engine.begin() as con:
         if row:
             con.execute(update(card_photos).where(card_photos.c.id == row["id"]).values(**values))
@@ -304,7 +333,7 @@ def save_card_photo(mlbam, year, kind, source, url=None, mime=None, data=None, f
 
 
 def save_photo_focus(mlbam, year, kind, focus):
-    focus = "center" if focus == "center" else "top"
+    focus = _focus_mode(focus, "auto")
     row = get_card_photo(mlbam, year, kind)
     with engine.begin() as con:
         if row:
@@ -315,13 +344,31 @@ def save_photo_focus(mlbam, year, kind, focus):
                 mlbam=mlbam, year=year, kind=kind, source="auto", focus=focus, updated=now()))
 
 
+def save_photo_framing(mlbam, year, kind, focus_x, focus_y, zoom, focus="auto"):
+    row = get_card_photo(mlbam, year, kind)
+    values = {
+        "focus": _focus_mode(focus, "auto"),
+        "focus_x": None if focus_x is None else float(focus_x),
+        "focus_y": None if focus_y is None else float(focus_y),
+        "zoom": None if zoom is None else float(zoom),
+        "updated": now(),
+    }
+    with engine.begin() as con:
+        if row:
+            con.execute(update(card_photos).where(card_photos.c.id == row["id"]).values(**values))
+        else:
+            con.execute(insert(card_photos).values(
+                mlbam=mlbam, year=year, kind=kind, source="auto", **values))
+
+
 def reset_card_photo(mlbam, year, kind):
     row = get_card_photo(mlbam, year, kind)
     if not row:
         return
     with engine.begin() as con:
         con.execute(update(card_photos).where(card_photos.c.id == row["id"]).values(
-            source="auto", url=None, mime=None, data=None, updated=now()))
+            source="auto", url=None, mime=None, data=None, focus="auto",
+            focus_x=None, focus_y=None, zoom=None, updated=now()))
 
 
 def _cache_key(mlbam, year=None, team=None):

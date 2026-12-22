@@ -9,3 +9,5 @@ requests
 curl_cffi
 beautifulsoup4
 pillow
+opencv-python-headless>=4.8,<5
+numpy

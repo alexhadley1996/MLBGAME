@@ -36,7 +36,8 @@ def test_hitter_face_layout():
     assert face["hitter"] and face["name"] == "GUNNAR HENDERSON"
     assert face["logo"].endswith("/team-logos/110.svg")
     assert face["photo"].startswith("/photo/683002/2026/hitter")
-    assert face["photo_focus"] in ("top", "center")
+    assert face["photo_focus"] in ("auto", "top", "center")
+    assert "photo_style" in face
     assert all(len(row) <= 6 for row in face["rows"])
     labels = [c["label"] for row in face["rows"] for c in row]
     assert labels[0] == "BB" and labels[-1] == "HR"
