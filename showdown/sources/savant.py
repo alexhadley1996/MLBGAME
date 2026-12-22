@@ -8,6 +8,7 @@ checked loosely so small renames don't break the import.
 import csv
 import io
 from .http import get
+from .. import config as C
 
 BASE = "https://baseballsavant.mlb.com/leaderboard"
 
@@ -125,4 +126,51 @@ def catcher_throwing(year):
         pid, v = _pid(r), _num(r, "catcher_stealing_runs", "cs_runs", "throwing_runs")
         if pid and v is not None:
             out[pid] = v
+    return out
+
+
+def _first(row, *names):
+    for n in names:
+        if n in row and row[n] not in (None, "", "null"):
+            try:
+                return float(row[n])
+            except (TypeError, ValueError):
+                pass
+    return None
+
+
+def park_factors(year, side=""):
+    """{key: {team_id, team, venue, 1B, 2B, 3B, HR, BB, SO}} for each venue (2015+).
+
+    side: "L", "R" or "" (all batters). Keys are the MLB team id (as a string)
+    and the lower-case team / venue names, so callers can match either.
+    The leaderboard's rows are read from its CSV if offered, otherwise from the
+    data embedded in the page.
+    """
+    import json, re
+    url = (f"{BASE}/statcast-park-factors?type=year&year={year}&batSide={side}"
+           f"&stat=index_wOBA&condition=All&rolling={C.SAVANT_PF_ROLLING}")
+    rows = []
+    try:
+        text = get(url + "&csv=true").lstrip("\ufeff")
+        if "venue" in text.split("\n", 1)[0].lower():
+            rows = list(csv.DictReader(io.StringIO(text)))
+    except Exception:
+        rows = []
+    if not rows:
+        html = get(url)
+        m = re.search(r"var\s+data\s*=\s*(\[.*?\]);", html, re.S)
+        if not m:
+            raise ValueError("park factor rows not found on the Savant page")
+        rows = json.loads(m.group(1))
+    out = {}
+    for r in rows:
+        rec = {"team_id": str(r.get("main_team_id") or r.get("team_id") or "").split(".")[0],
+               "team": r.get("name_display_club") or r.get("team_name") or r.get("team") or "",
+               "venue": r.get("venue_name") or r.get("venue") or ""}
+        for k in ("1b", "2b", "3b", "hr", "bb", "so"):
+            rec[k.upper()] = _first(r, f"index_{k}", f"{k}_index", k)
+        for key in (rec["team_id"], rec["team"].lower(), rec["venue"].lower()):
+            if key:
+                out[key] = rec
     return out

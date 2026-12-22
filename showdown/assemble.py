@@ -7,6 +7,7 @@ card is still built and the gap is listed in the card's notes.
 DATA_MODE=fixtures to build only from data/fixtures (no network).
 """
 import os
+from functools import lru_cache
 from . import config as C
 from . import fixtures, players, salaries
 from .models import (BattingLine, BattedBall, Spray, ParkFactors, League,
@@ -89,16 +90,16 @@ def league(year, store=None):
         if bb:
             n = len(bb)
             mix = {k: sum(v[k] for v in bb.values()) / n for k in DEFAULT_MIX}
-    if not mix and C.BREF_ENABLED:
+    if not mix and C.BREF_ENABLED and year >= C.BREF_BATTED_BALL_FIRST_YEAR:
         mix = _try(notes, "B-Ref league batted balls", bref.league_batted_ball, year)
     if not mix:
         mix = dict(DEFAULT_MIX)
         notes.append("league batted-ball mix estimated")
 
-    w = store.fg_constants(year)
+    w = store.fg_constants(year) or bundled_constants(year)
     if not w:
         w = approx_weights(line, runs)
-        notes.append("wOBA weights estimated (upload FanGraphs Guts constants to fix)")
+        notes.append("wOBA weights estimated (no FanGraphs constants for this season)")
     lg = League(year=year, line=line, batted_ball=BattedBall(**mix), woba_weights=w,
                 roe_rate=(br.get("roe") / line.PA) if br.get("roe") else None,
                 sb_pct=br.get("sb_pct") or (line.SB / (line.SB + line.CS) if line.SB + line.CS else None))
@@ -106,6 +107,25 @@ def league(year, store=None):
     out = (lg, build_baseline(lg), notes)
     _LEAGUES[year] = out
     return out
+
+
+CONSTANTS_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "fg_constants.csv")
+
+
+@lru_cache(maxsize=1)
+def _bundled():
+    import csv
+    try:
+        with open(CONSTANTS_PATH, encoding="utf-8") as f:
+            return {int(r["Season"]): {k: float(v) for k, v in r.items() if k != "Season" and v}
+                    for r in csv.DictReader(f)}
+    except FileNotFoundError:
+        return {}
+
+
+def bundled_constants(year):
+    """FanGraphs Guts wOBA/FIP constants shipped with the site (1871-2026)."""
+    return _bundled().get(int(year))
 
 
 def approx_weights(line, runs=None):
@@ -126,23 +146,35 @@ def approx_weights(line, runs=None):
 
 # ------------------------------------------------------------- players ---
 def _team(splits, teams):
-    """(abbr, nickname) of the team he played most for."""
+    """(abbr, nickname, team id) of the team he played most for."""
     team_rows = [s for s in splits if "team" in s]
     if not team_rows:
-        return "", ""
+        return "", "", None
     key = "plateAppearances" if "plateAppearances" in team_rows[0]["stat"] else "battersFaced"
     top = max(team_rows, key=lambda s: s["stat"].get(key, 0))
     t = teams.get(top["team"]["id"], {})
-    return t.get("abbr", ""), t.get("nickname", "")
+    return t.get("abbr", ""), t.get("nickname", ""), top["team"]["id"]
 
 
-def _park(store, year, nickname, notes):
+def _park(store, year, nickname, notes, team_id=None, abbr="", side="", role="hitter"):
+    """FanGraphs upload first, then Savant (2015+), then Lahman; else neutral."""
+    from . import parks
     pf = store.fg_park(year, nickname) if nickname else None
-    if not pf:
-        notes.append("park factors not uploaded for this season: park-neutral assumed")
-        return ParkFactors()
-    return ParkFactors(**{k: pf.get(k) or 100 for k in
-                          ("single", "double", "triple", "HR", "SO", "BB", "GB", "FB", "LD")})
+    if pf:
+        return ParkFactors(**{k: pf.get(k) or 100 for k in
+                              ("single", "double", "triple", "HR", "SO", "BB", "GB", "FB", "LD")})
+    if year >= 2015:
+        from .sources import savant
+        table = _try(notes, "Savant park factors", savant.park_factors, year, side) or {}
+        row = table.get(str(team_id)) or table.get((nickname or "").lower())
+        if row and any(row.get(k) is not None for k in ("1B", "HR", "SO")):
+            return parks.from_savant(row)
+    lp = parks.lahman(year, nickname, abbr, role)
+    if lp:
+        notes.append("park factors: overall team factor from the Lahman database")
+        return lp
+    notes.append("no park factors found for this season: park-neutral assumed")
+    return ParkFactors()
 
 
 def hitter(mlbam, year, store=None):
@@ -163,7 +195,7 @@ def hitter(mlbam, year, store=None):
     total = [s for s in splits if "team" not in s] or splits
     line = mlb.batting_line(total[0]["stat"])
     info = mlb.person(mlbam)
-    abbr, nick = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
+    abbr, nick, team_id = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
     if len([s for s in splits if "team" in s]) > 1:
         notes.append(f"played for more than one team: park factors from {nick or 'his main team'}")
 
@@ -181,7 +213,8 @@ def hitter(mlbam, year, store=None):
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
         mix = batted_ball_from_fg(fg)
-    if (not mix or not spray) and C.BREF_ENABLED and ids.get("bbref"):
+    if ((not mix or not spray) and C.BREF_ENABLED and ids.get("bbref")
+            and year >= C.BREF_BATTED_BALL_FIRST_YEAR):
         bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "batter")
                    or {}).get(ids["bbref"])
     if not mix and bref_bb:
@@ -233,7 +266,9 @@ def hitter(mlbam, year, store=None):
     return HitterSeason(
         name=info["name"], year=year, team=abbr, bats=info["bats"], line=line,
         batted_ball=BattedBall(**mix), spray=spray, wrc_plus=wrc, ops_plus=ex.get("ops_plus"),
-        park=_park(store, year, nick, notes), sprint_speed=sprint, xbt_pct=ex.get("xbt"),
+        park=_park(store, year, nick, notes, team_id, abbr,
+                   side={"L": "L", "R": "R"}.get(info["bats"], ""), role="hitter"),
+        sprint_speed=sprint, xbt_pct=ex.get("xbt"),
         xstats={k: v for k, v in xstats.items() if v is not None},
         fielding=fielding, salary=_salary(mlbam, year, ex, notes), notes=notes)
 
@@ -256,7 +291,7 @@ def pitcher(mlbam, year, store=None):
     total = ([s for s in splits if "team" not in s] or splits)[0]["stat"]
     line = mlb.batting_line(total, pitching=True)
     info = mlb.person(mlbam)
-    abbr, nick = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
+    abbr, nick, team_id = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
 
     fg = store.fg_player(year, mlbam) or {}
     mix, xstats = None, {}
@@ -268,7 +303,8 @@ def pitcher(mlbam, year, store=None):
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
         mix = batted_ball_from_fg(fg)
-        if not mix and C.BREF_ENABLED and ids.get("bbref"):
+        if (not mix and C.BREF_ENABLED and ids.get("bbref")
+                and year >= C.BREF_BATTED_BALL_FIRST_YEAR):
             bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "pitcher")
                        or {}).get(ids["bbref"])
             if bref_bb:
@@ -287,7 +323,7 @@ def pitcher(mlbam, year, store=None):
     return PitcherSeason(
         name=info["name"], year=year, team=abbr, throws=info["throws"], allowed=line,
         batted_ball=BattedBall(**mix), fip_minus=fg.get("fip_minus"), era_minus=era_minus,
-        park=_park(store, year, nick, notes), G=total.get("gamesPlayed", 0),
+        park=_park(store, year, nick, notes, team_id, abbr, role="pitcher"), G=total.get("gamesPlayed", 0),
         GS=total.get("gamesStarted", 0), IP=ip,
         sb_against=total.get("stolenBases"), cs_against=total.get("caughtStealing"),
         pickoffs=total.get("pickoffs"),

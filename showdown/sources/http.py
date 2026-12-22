@@ -21,6 +21,8 @@ MIN_GAP = {
     "statsapi.mlb.com": 0.2,
 }
 _last = {}
+_failed = {}      # url -> (time, error message): don't retry a broken page on every card
+_cooldown = {}    # host -> time until which we leave it alone after "slow down"
 
 
 def _is_bref(host):
@@ -68,19 +70,33 @@ def get(url, max_age_days=30, as_json=False):
         if time.time() - fetched_at < max_age_days * 86400:
             return json.loads(body) if as_json else body
 
+    from .. import config as C
     host = urlparse(url).netloc
-    wait = _last.get(host, 0) + MIN_GAP.get(host, 1.0) - time.time()
+    now = time.time()
+    if _cooldown.get(host, 0) > now:
+        raise RuntimeError(f"{host} asked us to slow down; trying again in "
+                           f"{int(_cooldown[host] - now)} s")
+    t, msg = _failed.get(url, (0, ""))
+    if now - t < C.FAILED_URL_RETRY_SECONDS:
+        raise RuntimeError(f"failed recently, not retried yet: {msg}")
+    wait = _last.get(host, 0) + MIN_GAP.get(host, 1.0) - now
     if wait > 0:
         time.sleep(wait)
-    for attempt in range(3):
+    try:
         r = _fetch(url, host)
-        _last[host] = time.time()
-        if r.status_code == 429:
-            time.sleep(60 * (attempt + 1))
-            continue
+    except Exception as e:
+        _failed[url] = (time.time(), f"{type(e).__name__}: {str(e)[:120]}")
+        raise
+    _last[host] = time.time()
+    if r.status_code == 429:
+        _cooldown[host] = time.time() + C.RATE_LIMIT_COOLDOWN_SECONDS
+        raise RuntimeError(f"rate-limited by {host}: {url}")
+    try:
         r.raise_for_status()
-        with eng.begin() as con:
-            con.execute(delete(_cache).where(_cache.c.k == key))
-            con.execute(insert(_cache).values(k=key, t=time.time(), body=r.text))
-        return r.json() if as_json else r.text
-    raise RuntimeError(f"rate-limited by {host}: {url}")
+    except Exception as e:
+        _failed[url] = (time.time(), f"{type(e).__name__}: {str(e)[:120]}")
+        raise
+    with eng.begin() as con:
+        con.execute(delete(_cache).where(_cache.c.k == key))
+        con.execute(insert(_cache).values(k=key, t=time.time(), body=r.text))
+    return r.json() if as_json else r.text

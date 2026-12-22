@@ -1,10 +1,14 @@
 import os
 os.environ.setdefault("DATA_MODE", "fixtures")
+os.environ.setdefault("DATABASE_URL", "sqlite:///data/test_cardface.sqlite")
 
 from showdown import fixtures
 from showdown.baseline import build_baseline
 from showdown.engine import build_hitter_card, build_pitcher_card
+from webapp import db
 from webapp.cardface import card_face, chart_rows, team_info, fmt_rating
+
+db.init()
 
 
 def _cards():
@@ -31,8 +35,8 @@ def test_hitter_face_layout():
     face = card_face(_cards()["h"], 683002)
     assert face["hitter"] and face["name"] == "GUNNAR HENDERSON"
     assert face["logo"].endswith("/team-logos/110.svg")
-    assert "people/683002/headshot/67" in face["photo"]
-    assert "people/683002/action/hero" in face["photo_fallback"]
+    assert face["photo"].startswith("/photo/683002/2026/hitter")
+    assert face["photo_focus"] in ("top", "center")
     assert all(len(row) <= 6 for row in face["rows"])
     labels = [c["label"] for row in face["rows"] for c in row]
     assert labels[0] == "BB" and labels[-1] == "HR"

@@ -43,7 +43,7 @@ On the **FanGraphs uploads** page, upload CSV exports from your membership:
 
 * **Guts, Park Factors** for each season you'll build cards from. Without
   them, cards are built as if every park were neutral.
-* **Guts, wOBA and FIP constants** (one file covers every season).
+* **Guts, wOBA and FIP constants**: built in for 1871-2026 (data/fg_constants.csv); upload only for newer seasons.
 * **Batting and Pitching leaderboards** (Advanced and Batted Ball tabs) for
   wRC+, FIP-, ERA- and infield hits. Pre-2015 batted-ball mixes come from
   Baseball Reference automatically (1988–2014); a FanGraphs Batted Ball

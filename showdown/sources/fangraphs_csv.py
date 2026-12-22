@@ -47,7 +47,9 @@ def kind_of(headers):
 
 def read(text):
     """Returns (kind, rows). Player rows: {season, fg_id, mlb_id, name, fields...}."""
-    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    text = text.lstrip("\ufeff")
+    first = text.split("\n", 1)[0]
+    reader = csv.DictReader(io.StringIO(text), delimiter="\t" if first.count("\t") > first.count(",") else ",")
     kind = kind_of(reader.fieldnames or [])
     rows = []
     for r in reader:
