@@ -146,8 +146,8 @@ links each player's MLB, Baseball Reference and FanGraphs IDs.
 |---|---|---|
 | MLB Stats API | player search, season lines, doubles/triples allowed | written, not yet run live |
 | Baseball Savant | batted balls, spray, sprint speed, OAA, arm (2015+) | written, not yet run live |
-| Baseball Reference | OPS+, ERA+, ROE (Baserunning & Misc.), salaries, history | written, not yet run live; requests spaced 4s+ apart and cached |
-| FanGraphs | wRC+, FIP-, batted balls (2002+), park factors, wOBA weights | import of member CSV exports |
+| Baseball Reference | OPS+, ERA+, ROE, salaries, history, and 1988–2014 batted balls / hitter spray | on by default via curl_cffi; set `BREF_ENABLED=0` to turn off; requests spaced 4s+ apart and cached |
+| FanGraphs | wRC+, FIP-, batted balls (2002+), park factors, wOBA weights | import of member CSV exports; still used when uploaded, ahead of the B-Ref fallback |
 
 The build environment couldn't reach these sites, so the 2026 test data in
 `data/fixtures/2026.json` was entered by hand. The adapters need a first live
@@ -157,7 +157,7 @@ run to confirm column names.
 
 * **Salaries after 2016.** 1995-2016 salaries come from the free Lahman
   database (`data/salaries.csv`). Later seasons need another source (an
-  upload, or Baseball Reference if it allows the site's requests).
+  upload, or Baseball Reference, which is on by default).
 * **Edges of the scale.** In a 750-card stress test of made-up players, about
   1 in 10 still needed clipping: mostly extreme contact hitters (K% under
   about 10%, whose K% can come out up to 3 points high) and pitchers already

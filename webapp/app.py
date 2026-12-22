@@ -47,7 +47,7 @@ def need_login(request):
 
 
 def _bref_diagnostic(ids, year, http_get, bref):
-    """Live Baseball Reference probe via curl_cffi, even when cards leave B-Ref off."""
+    """Live Baseball Reference probe via curl_cffi. Cards use B-Ref unless BREF_ENABLED=0."""
     bref_id = ids.get("bbref")
     if not bref_id:
         raise RuntimeError("no Baseball Reference id for this player")
@@ -150,7 +150,7 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
     from showdown.sources import mlb_statsapi as mlb, savant, bref
     from showdown.sources.http import get as http_get
     ids = players.by_mlbam(mlbam) or {}
-    bref_status = "on for cards" if C.BREF_ENABLED else "currently off for cards"
+    bref_status = "on by default for cards" if C.BREF_ENABLED else "off for cards (BREF_ENABLED=0)"
     checks = [
         ("MLB season stats", lambda: mlb.season_splits(mlbam, year, "hitting")),
         ("MLB league totals", lambda: mlb.league_totals(year)),

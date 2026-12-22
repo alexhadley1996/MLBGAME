@@ -90,6 +90,8 @@ def league(year, store=None):
         if bb:
             n = len(bb)
             mix = {k: sum(v[k] for v in bb.values()) / n for k in DEFAULT_MIX}
+    if not mix and C.BREF_ENABLED:
+        mix = _try(notes, "B-Ref league batted balls", bref.league_batted_ball, year)
     if not mix:
         mix = dict(DEFAULT_MIX)
         notes.append("league batted-ball mix estimated")
@@ -195,14 +197,23 @@ def hitter(mlbam, year, store=None):
             spray = Spray(bb["pull"], bb["center"], bb["oppo"]) if bb.get("pull") else None
         sprint = (_try(notes, "Savant sprint speed", savant.sprint_speed, year) or {}).get(mlbam)
         xstats = (_try(notes, "Savant expected stats", savant.expected_stats, year, "batter") or {}).get(mlbam, {})
+    bref_bb = None
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
         mix = batted_ball_from_fg(fg)
-        if not mix:
-            mix = dict(DEFAULT_MIX)
-            notes.append("batted-ball mix estimated from league average")
+    if (not mix or not spray) and C.BREF_ENABLED and ids.get("bbref"):
+        bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "batter")
+                   or {}).get(ids["bbref"])
+    if not mix and bref_bb:
+        mix = {k: bref_bb[k] for k in DEFAULT_MIX}
+        notes.append("batted-ball mix from Baseball Reference")
+    if not mix:
+        mix = dict(DEFAULT_MIX)
+        notes.append("batted-ball mix estimated from league average")
     if not spray and fg.get("pull"):
         spray = Spray(fg["pull"], fg["center"], fg["oppo"])
+    if not spray and bref_bb and bref_bb.get("pull") is not None:
+        spray = Spray(bref_bb["pull"], bref_bb["center"], bref_bb["oppo"])
 
     ex = {}
     if C.BREF_ENABLED and ids.get("bbref"):
@@ -276,8 +287,15 @@ def pitcher(mlbam, year, store=None):
         xstats = (_try(notes, "Savant expected stats", savant.expected_stats, year, "pitcher") or {}).get(mlbam, {})
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
-        mix = batted_ball_from_fg(fg) or dict(DEFAULT_MIX)
-        if not batted_ball_from_fg(fg):
+        mix = batted_ball_from_fg(fg)
+        if not mix and C.BREF_ENABLED and ids.get("bbref"):
+            bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "pitcher")
+                       or {}).get(ids["bbref"])
+            if bref_bb:
+                mix = {k: bref_bb[k] for k in DEFAULT_MIX}
+                notes.append("batted-ball mix from Baseball Reference")
+        if not mix:
+            mix = dict(DEFAULT_MIX)
             notes.append("batted-ball mix estimated from league average")
 
     ex = _try(notes, "Baseball Reference", bref.pitcher_extras, ids["bbref"], year) if C.BREF_ENABLED and ids.get("bbref") else None
