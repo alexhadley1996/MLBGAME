@@ -561,3 +561,33 @@ def test_skips_scanned_baseball_cards_but_keeps_cardinals_photos():
     }
     got = photos._score_open_photo(cardinals, "Bob Gibson", 1968, "STL")
     assert isinstance(got, tuple) and got[0] > 0
+
+
+def test_web_photo_scoring_filters_stock_watermarks_and_card_sites():
+    from webapp import photos
+
+    # Stock watermark domain rejected
+    assert photos._score_web_photo(
+        "https://media.gettyimages.com/id/123/ken-griffey-jr.jpg",
+        "", "Ken Griffey Jr 1997 Mariners batting", 1024, 1280, "Ken Griffey Jr", 1997, "SEA",
+    ) is None
+    # Card marketplace rejected
+    assert photos._score_web_photo(
+        "https://i.ebayimg.com/images/g/abc/ken-griffey-jr.jpg",
+        "", "Ken Griffey Jr 1997 Mariners", 1000, 1400, "Ken Griffey Jr", 1997, "SEA",
+    ) is None
+    # Clean editorial action photo accepted with strong score
+    got = photos._score_web_photo(
+        "https://example.org/photos/ken-griffey-jr-1997-swing.jpg",
+        "", "Ken Griffey Jr swinging for the Seattle Mariners in 1997", 1200, 1600,
+        "Ken Griffey Jr", 1997, "SEA", source="brave",
+    )
+    assert got is not None and got["score"] > 30 and got["source"] == "brave"
+
+
+def test_cache_invalidates_stale_scanned_baseball_card_auto():
+    from webapp import photos
+
+    assert photos._cache_has_bad_auto({"auto": {"url": "https://upload.wikimedia.org/a.jpg", "label": "1975 Topps baseball card"}})
+    assert photos._cache_has_bad_auto({"auto": {"url": "https://media.gettyimages.com/x.jpg", "label": "Action shot"}})
+    assert not photos._cache_has_bad_auto({"auto": {"url": "https://example.org/gibson.jpg", "label": "Bob Gibson pitching Cardinals"}})
