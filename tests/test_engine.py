@@ -223,3 +223,12 @@ def test_mlb_fielding_parsing(monkeypatch):
     assert set(rows) == {"SS", "3B", "C"}
     assert rows["SS"]["innings"] == 1100.7 and rows["3B"]["innings"] == 150.3
     assert rows["C"]["innings"] == 500 and (rows["C"]["sb"], rows["C"]["cs"]) == (30, 10)
+
+
+def test_catcher_run_game_from_savant():
+    from showdown import running as RUN
+    # +6 throwing and +4 blocking runs in 1100 innings (regressed) -> +2
+    assert RUN.run_game(None, None, 0.23, 4.0, 6.0, 1100) == 2
+    # nothing known -> average
+    assert RUN.run_game(None, None, 0.23, None, None, 1100) == 0
+    assert RUN.framing(15.0, 1100, 0.03) > 0

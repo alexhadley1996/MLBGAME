@@ -56,9 +56,20 @@ def hold(sb_against, cs_against, lg_sb_pct, pickoffs=0):
     return clamp(round((lg_sb_pct - success) / 0.05 + bonus), C.HOLD_MIN, C.HOLD_MAX)
 
 
-def run_game(sb_against, cs, lg_cs_pct, blocking_runs=0.0):
-    """Catcher RUN GAME: throwing out runners, plus blocking (folded in)."""
+def run_game(sb_against, cs, lg_cs_pct, blocking_runs=0.0, throwing_runs=None, innings=None):
+    """Catcher RUN GAME: throwing out runners, plus blocking (folded in).
+
+    Savant's throwing and blocking runs when available (per full season,
+    regressed like other defense); otherwise caught-stealing rate.
+    """
+    if throwing_runs is not None and innings:
+        v = (season_value(throwing_runs, innings) / C.THROW_RUNS_PER_RUN_GAME
+             + season_value(blocking_runs or 0, innings) / C.BLOCK_RUNS_PER_RUN_GAME)
+        return clamp(round(v), C.RUN_GAME_MIN, C.RUN_GAME_MAX)
     if sb_against is None or cs is None:
+        if blocking_runs and innings:
+            return clamp(round(season_value(blocking_runs, innings) / C.BLOCK_RUNS_PER_RUN_GAME),
+                         C.RUN_GAME_MIN, C.RUN_GAME_MAX)
         return 0
     att = sb_against + cs
     k = C.RUN_GAME_REGRESS_ATTEMPTS

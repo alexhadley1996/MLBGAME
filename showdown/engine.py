@@ -214,7 +214,8 @@ def build_hitter_card(s, baseline, mode="as_played", ref=None, regression=None):
         d = {"pos": f.position, "innings": f.innings}
         if f.position == "C":
             d["framing"] = RUN.framing(f.framing_runs, f.innings, fc_share)
-            d["run_game"] = RUN.run_game(f.sb_against, f.cs, 1 - lg_sb, f.blocking_runs)
+            d["run_game"] = RUN.run_game(f.sb_against, f.cs, 1 - lg_sb, f.blocking_runs,
+                                         f.throwing_runs, f.innings)
         else:
             d["range"], d["range_source"] = R.range_rating(f, chances)
             if f.position in ("LF", "CF", "RF"):

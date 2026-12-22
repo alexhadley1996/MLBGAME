@@ -82,6 +82,7 @@ class Fielding:
     sb_against: Optional[int] = None
     cs: Optional[int] = None
     blocking_runs: Optional[float] = None
+    throwing_runs: Optional[float] = None   # Savant caught-stealing runs (2016+)
 
 
 @dataclass
