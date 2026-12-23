@@ -259,11 +259,17 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
         ("Savant catcher framing", lambda: savant.catcher_framing(year).get(mlbam)),
         ("Savant catcher throwing", lambda: savant.catcher_throwing(year).get(mlbam)),
         ("Savant catcher blocking", lambda: savant.catcher_blocking(year).get(mlbam)),
-        (f"Baseball Reference (curl_cffi) — {bref_status}",
-         lambda: _bref_diagnostic(ids, year, http_get, bref)),
     ]
+    if C.BREF_ENABLED:          # the page fetch is heavy (700 KB+ pages); only test it when it's on
+        checks.append((f"Baseball Reference (curl_cffi) — {bref_status}",
+                       lambda: _bref_diagnostic(ids, year, http_get, bref)))
     results = []
     import time as _time
+    if not C.BREF_ENABLED:
+        up = db.bref_summary().get(int(year), {})
+        results.append(("Baseball Reference", True,
+                        "page fetching is off (BREF_ENABLED=0); cards use the uploaded season tables. "
+                        f"Uploaded for {year}: " + (", ".join(f"{t} ({n})" for t, n in up.items()) or "none")))
     cur, peak = cardstore.memory_mb()
     if cur is not None:
         results.append((f"Memory in use (Render free plan limit 512 MB)", True,

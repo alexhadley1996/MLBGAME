@@ -187,14 +187,16 @@ def _session():
     return s
 
 
-def _fetch_bytes(url, timeout=20):
+def _fetch_bytes(url, timeout=20, max_bytes=None):
     r = _session().get(url, timeout=timeout, allow_redirects=True, stream=True)
     if r.status_code != 200:
         return None, None, None
+    limit = min(MAX_REMOTE, max_bytes) if max_bytes else MAX_REMOTE
     chunks, n = [], 0
     for chunk in r.iter_content(64 * 1024):
         n += len(chunk)
-        if n > MAX_REMOTE:
+        if n > limit:
+            r.close()
             return None, None, None
         chunks.append(chunk)
     data = b"".join(chunks)
@@ -1200,6 +1202,10 @@ def _auto_from_candidate(candidate):
     return auto
 
 
+ANALYSIS_MAX_BYTES = 3 * 1024 * 1024   # composition checks only need a modest image
+ANALYSIS_WORKERS = 2                     # images checked at once (memory on the free plan)
+
+
 def _fetch_analysis_bytes(url):
     tried = []
     small = analysis_thumb_url(url)
@@ -1208,7 +1214,8 @@ def _fetch_analysis_bytes(url):
             continue
         tried.append(candidate)
         try:
-            data, mime, _etag = _fetch_bytes(candidate, timeout=ANALYSIS_TIMEOUT)
+            data, mime, _etag = _fetch_bytes(candidate, timeout=ANALYSIS_TIMEOUT,
+                                             max_bytes=ANALYSIS_MAX_BYTES)
         except Exception:
             data, mime = None, None
         if not data:
@@ -1249,7 +1256,7 @@ def rank_candidates_visually(candidates):
     if len(items) == 1:
         ranked = [_inspect_one(items[0])]
     else:
-        with ThreadPoolExecutor(max_workers=min(4, len(items))) as pool:
+        with ThreadPoolExecutor(max_workers=min(ANALYSIS_WORKERS, len(items))) as pool:
             ranked = list(pool.map(_inspect_one, items))
     ranked.sort(key=lambda c: (-float(c.get("rank") or 0), -float(c.get("score") or 0)))
     return ranked

@@ -22,11 +22,12 @@ def _fresh_cache(tmp_path):
     http._last.clear()
 
 
-def test_bref_enabled_defaults_on(monkeypatch):
+def test_bref_page_fetch_defaults_off(monkeypatch):
+    """Per-player page fetches are off unless BREF_ENABLED=1: the uploaded season tables cover them."""
     monkeypatch.delenv("BREF_ENABLED", raising=False)
     importlib.reload(config)
     try:
-        assert config.BREF_ENABLED is True
+        assert config.BREF_ENABLED is False
     finally:
         monkeypatch.delenv("BREF_ENABLED", raising=False)
         importlib.reload(config)
@@ -45,7 +46,7 @@ def test_bref_enabled_env_can_turn_off(monkeypatch):
 def test_fixtures_mode_skips_bref_even_when_enabled(monkeypatch):
     """Offline fixture cards must not hit Baseball Reference, even with B-Ref on."""
     monkeypatch.setenv("DATA_MODE", "fixtures")
-    monkeypatch.delenv("BREF_ENABLED", raising=False)
+    monkeypatch.setenv("BREF_ENABLED", "1")
     importlib.reload(config)
     from showdown import assemble
     from showdown.sources import bref

@@ -17,6 +17,8 @@ services:
         generateValue: true
       - key: HTTPS_ONLY
         value: "1"
+      - key: BREF_ENABLED       # 0 = cards use the uploaded Baseball Reference season tables only
+        value: "0"
       - key: BRAVE_SEARCH_API_KEY   # optional: Brave Image Search API key for even cleaner action photos
         sync: false
       - key: GOOGLE_CSE_API_KEY     # optional: Google Custom Search API key

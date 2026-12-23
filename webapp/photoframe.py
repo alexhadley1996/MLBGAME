@@ -72,11 +72,23 @@ def _load_cascades():
     return _cascades
 
 
+OPEN_MAX = ANALYZE_MAX * 2          # analysis never needs more pixels than this
+OPEN_MAX_PIXELS = 50_000_000         # refuse giant images outright (memory on the free plan)
+
+
 def open_image(data):
+    """Open an image already shrunk for analysis. Converting a 20+ megapixel
+    original to RGB at full size takes 70+ MB, and several at once crashed the
+    site on Render's 512 MB plan; JPEG draft mode decodes at reduced size."""
     from PIL import Image
     im = Image.open(BytesIO(data))
-    im = im.convert("RGB")
-    return im
+    w, h = im.size
+    if w * h > OPEN_MAX_PIXELS:
+        raise ValueError("image too large to analyze")
+    im.draft("RGB", (OPEN_MAX, OPEN_MAX))      # JPEG: decode at 1/2, 1/4 or 1/8 scale
+    if max(im.size) > OPEN_MAX:
+        im.thumbnail((OPEN_MAX, OPEN_MAX))
+    return im.convert("RGB")
 
 
 def _resize_for_detect(im):
