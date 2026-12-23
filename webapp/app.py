@@ -264,6 +264,10 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
     ]
     results = []
     import time as _time
+    cur, peak = cardstore.memory_mb()
+    if cur is not None:
+        results.append((f"Memory in use (Render free plan limit 512 MB)", True,
+                        f"{cur:.0f} MB now, {peak:.0f} MB peak since the site started"))
     for name, fn in checks:
         if name.startswith("Savant") and year < 2015:
             results.append((name, True, "skipped: Savant data starts in 2015 (cards skip it too)"))
@@ -272,6 +276,7 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
         try:
             out = repr(fn())[:600]
             results.append((f"{name} ({_time.time() - t0:.1f} s)", True, out))
+            cardstore.log_memory(f"diagnostics: {name}")
         except Exception:
             results.append((f"{name} ({_time.time() - t0:.1f} s)", False, traceback.format_exc()[-1500:]))
     return page(request, "diagnostics.html", results=results, mlbam=mlbam, year=year,
@@ -325,6 +330,15 @@ def _with_teams(card, mlbam, kind):
 
 @lru_cache(maxsize=256)
 def _build(kind, mlbam, year, regression, fast=False):
+    import time as _t
+    t0 = _t.time()
+    try:
+        return _build_inner(kind, mlbam, year, regression, fast)
+    finally:
+        cardstore.log_memory(f"built {kind} {mlbam} {year} in {_t.time() - t0:.1f} s")
+
+
+def _build_inner(kind, mlbam, year, regression, fast=False):
     store = db.Store()
     had_league = int(year) in assemble._LEAGUES
     with cardstore.fast_mode(fast):

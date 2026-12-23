@@ -30,6 +30,28 @@ def card_version():
 VERSION = card_version()
 
 
+# -------------------------------------------------------------- memory ---
+def memory_mb():
+    """(current, peak) memory of this process in MB, from Linux's /proc (None off Linux)."""
+    cur = peak = None
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    cur = int(line.split()[1]) / 1024
+                elif line.startswith("VmHWM:"):
+                    peak = int(line.split()[1]) / 1024
+    except OSError:
+        pass
+    return cur, peak
+
+
+def log_memory(label):
+    cur, peak = memory_mb()
+    if cur is not None:
+        print(f"[memory] {label}: {cur:.0f} MB now, {peak:.0f} MB peak", flush=True)
+
+
 # ------------------------------------------------------- fast building ---
 class BrefSwitch:
     """Stands in for config.BREF_ENABLED: true when Baseball Reference is on for
