@@ -15,13 +15,14 @@ from showdown import players, assemble, config as C
 from showdown.engine import build_hitter_card, build_pitcher_card
 from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
-from . import db, auth, cardstore
+from . import db, auth, cardstore, timing
 from .cardface import card_face
 from . import photos
 from . import printsheet
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI(title="MLBGAME")
+timing.install(app)
 app.add_middleware(SessionMiddleware, secret_key=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
                    max_age=60 * 60 * 24 * 30, same_site="lax",
                    https_only=os.environ.get("HTTPS_ONLY", "") == "1")
