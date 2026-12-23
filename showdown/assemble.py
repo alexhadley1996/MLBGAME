@@ -359,7 +359,9 @@ def pitcher(mlbam, year, store=None):
             notes.append("batted-ball mix estimated from league average")
 
     up_val, has_val = _uploaded(store, year, "pit_value", ids, info["name"])
-    if has_val:                                  # uploaded season table: no per-player pages
+    season_uploaded = has_val or any(
+        getattr(store, "bref_has", lambda *a: False)(year, t) for t in ("bat_baserunning", "pit_advanced"))
+    if season_uploaded:                          # uploaded season tables: no per-player pages
         ex = {"salary": (up_val or {}).get("Salary")}
     else:
         ex = _try(notes, "Baseball Reference", bref.pitcher_extras, ids["bbref"], year) if C.BREF_ENABLED and ids.get("bbref") else None

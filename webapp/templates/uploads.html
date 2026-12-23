@@ -16,7 +16,7 @@
 <ul class="notes sheet">
   {% for t, label in bref_tables.items() %}<li><a href="{{ bref_pages[t] }}" target="_blank" rel="noopener">{{ label }}</a>{% if bref_summary.get(bref_year, {}).get(t) %} <span class="ok">uploaded ({{ bref_summary[bref_year][t] }} players)</span>{% endif %}</li>{% endfor %}
 </ul>
-<p class="quiet">Before 1988 there are no batted-ball numbers, so the two Advanced tables can be skipped; Value tables only matter for salaries (mostly 1985 on).</p>
+<p class="quiet">Before 1988 there are no batted-ball numbers, so the two Advanced tables can be skipped: Baserunning alone covers those seasons.</p>
 <form method="post" action="/uploads/bref" enctype="multipart/form-data" class="upload-panel">
   <input type="hidden" name="year" value="{{ bref_year }}">
   <div><label for="bp">Paste a table</label><textarea id="bp" name="pasted" rows="6" style="width:min(100%, 40rem); min-width: 16rem; display:block" placeholder="Rk,Player,Age,Team,..."></textarea></div>

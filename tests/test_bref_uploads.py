@@ -68,3 +68,26 @@ def test_league_baserunning_from_upload():
     rows = bref_csv.read(BASERUN)[1]
     lg = bref_csv.league_baserunning(rows)
     assert lg["roe"] == 7 and abs(lg["sb_pct"] - 15 / 22) < 1e-9 and abs(lg["xbt"] - 0.48) < 1e-9
+
+
+GROUPED = """,,,,,,,,,,,,,,,,,,,Batted Ball,,,,,,,,,-additional
+Rk,Player,Age,Team,Lg,PA,rOBA,Rbat+,BAbip,ISO,HR%,SO%,BB%,EV,HardH%,LD%,GB%,FB%,GB/FB,Pull%,Cent%,Oppo%,WPA,cWPA,RE24,RS%,SB%,XBT%,
+1,Aaron Judge,32,NYY,AL,704,.458,218,.367,.379,8.2,24.9,18.9,96.2,60.9,21.1,32.5,46.4,0.70,40.4,36.1,23.5,9.4,8.1%,73.4,35%,83%,45%,judgeaa01
+,MLB Average,,,,,.310,100,.291,.156,3.0,22.6,8.2,88.9,39.4,20.3,42.5,37.2,1.14,39.5,34.3,26.2,,,,30%,75%,40%,
+,LgAvg per 600 PA,,,,600,.310,100,.291,.156,3.0,22.6,8.2,,,,,,,,,,,,,,,,
+"""
+
+
+def test_group_header_row_and_summary_rows():
+    table, rows = bref_csv.read(GROUPED)
+    assert table == "bat_advanced"
+    assert set(k for k in rows if not k.startswith("n:")) == {"judgeaa01"}   # id column found
+    assert not any("average" in k or "lgavg" in k for k in rows)            # summaries dropped
+    assert abs(rows["judgeaa01"]["XBT"] - 0.45) < 1e-9
+
+
+def test_pitcher_skips_pages_when_season_uploaded(monkeypatch):
+    _patch_common(monkeypatch, "pitching")
+    _no_pages(monkeypatch)
+    s = assemble.pitcher(570649, 2014, Store({"bat_baserunning": BASERUN}))
+    assert s.salary is None

@@ -4,10 +4,14 @@ two Baseball Reference pages per player while someone waits.
 
 Recognized player tables, by their columns:
   bat_baserunning  Baserunning (batting): ROE, XBT%, SB, CS
-  bat_value        Value batting: Salary
   bat_advanced     Advanced batting: LD%, GB%, FB%, Pull%, Cent%, Oppo%, XBT%
-  pit_value        Value pitching: Salary
   pit_advanced     Advanced pitching: LD%, GB%, FB%
+(The Value tables have no Salary column, so they aren't used. A table that
+does carry Salary is still read, as bat_value / pit_value.)
+
+Exports with a group-header row above the real headers (the Advanced tables)
+are handled: a blank real header takes the group row's label, which is where
+Baseball Reference puts the "-additional" player-id column.
 
 Each parsed row is keyed by the player's Baseball Reference id when the
 export carries it (the "-additional" column), otherwise by "n:" + his
@@ -18,22 +22,20 @@ import io
 import re
 import unicodedata
 
-TABLES = {
+TABLES = {      # what the uploads page asks for
     "bat_baserunning": "Baserunning (batting)",
-    "bat_value": "Value batting",
     "bat_advanced": "Advanced batting",
-    "pit_value": "Value pitching",
     "pit_advanced": "Advanced pitching",
 }
+LABELS = {**TABLES, "bat_value": "Salaries (batting)", "pit_value": "Salaries (pitching)"}
 PAGES = {   # the Baseball Reference page each table comes from, for a season
     "bat_baserunning": "https://www.baseball-reference.com/leagues/majors/{year}-baserunning-batting.shtml",
-    "bat_value": "https://www.baseball-reference.com/leagues/majors/{year}-value-batting.shtml",
     "bat_advanced": "https://www.baseball-reference.com/leagues/majors/{year}-advanced-batting.shtml",
-    "pit_value": "https://www.baseball-reference.com/leagues/majors/{year}-value-pitching.shtml",
     "pit_advanced": "https://www.baseball-reference.com/leagues/majors/{year}-advanced-pitching.shtml",
 }
 _ID = re.compile(r"^[a-z][a-z.'\-]{0,7}\d{2}$")
 _TOTAL = re.compile(r"^(TOT|\d+TM)$", re.I)
+_SUMMARY = re.compile(r"average|lgavg|league totals?|^totals?$", re.I)   # MLB Average, LgAvg per 600 PA ...
 
 
 def name_key(name):
@@ -65,18 +67,28 @@ def _pct(v):
 def _rows(text):
     text = (text or "").lstrip("\ufeff").strip()
     lines = [l for l in text.splitlines() if l.strip()]
-    # B-Ref's CSV view sometimes starts with a note line; find the header
+    # the real header row is the one naming the Player column; anything above
+    # it is a note or a group-header row
     start = next((i for i, l in enumerate(lines) if re.search(r"(^|[,\t])(Player|Name)([,\t]|$)", l)), 0)
-    body = "\n".join(lines[start:])
     first = lines[start] if lines else ""
     delim = "\t" if first.count("\t") > first.count(",") else ","
-    rows = list(csv.DictReader(io.StringIO(body), delimiter=delim))
+    parsed = list(csv.reader(io.StringIO("\n".join(lines[max(0, start - 1):])), delimiter=delim))
+    if start > 0:
+        group, header, data = parsed[0], parsed[1], parsed[2:]
+    else:
+        group, header, data = [], parsed[0] if parsed else [], parsed[1:]
+    header = [h.strip() for h in header]
+    for j, h in enumerate(header):            # blank header under a labeled group cell
+        if not h and j < len(group) and group[j].strip():
+            header[j] = group[j].strip()
+    if group and len(group) > len(header):    # group row carries a column the header row lacks
+        header += [g.strip() for g in group[len(header):]]
     out = []
-    for r in rows:
-        r = {(k or "").strip(): (v or "").strip() for k, v in r.items() if k is not None}
+    for cells in data:
+        r = {header[j]: (cells[j] or "").strip() for j in range(min(len(header), len(cells))) if header[j]}
         name = r.get("Player") or r.get("Name") or ""
-        if not name or name in ("Player", "Name") or "League Average" in name or "Average" == name:
-            continue                                   # repeated headers / summary rows
+        if not name or name in ("Player", "Name") or _SUMMARY.search(name):
+            continue                           # repeated headers and summary rows
         out.append(r)
     return out
 

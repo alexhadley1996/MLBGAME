@@ -183,12 +183,12 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
         except Exception as e:
             STATE["failed"].append(f"couldn't get the list of regulars: {type(e).__name__}: {str(e)[:150]}")
         finally:
-            STATE.update(running=False, current="", finished=time.time())
             if remember and finished:
                 try:
                     remember(None)               # done: nothing to resume
                 except Exception:
                     pass
+            STATE.update(running=False, current="", finished=time.time())
 
     threading.Thread(target=run, daemon=True).start()
     return True

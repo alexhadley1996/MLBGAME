@@ -774,7 +774,7 @@ async def upload_bref(request: Request, year: int = Form(...), pasted: str = For
             msgs.append(f"{label}: not a Baseball Reference table I know (see the list below).")
             continue
         n = db.save_bref(year, table, rows, u["id"])
-        msgs.append(f"{label}: {bref_csv.TABLES[table]} for {year}, {n} players.")
+        msgs.append(f"{label}: {bref_csv.LABELS[table]} for {year}, {n} players.")
     db.clear_built_year(year)                   # that season's saved cards rebuild with it
     _build.cache_clear()
     assemble._LEAGUES.pop(int(year), None)
