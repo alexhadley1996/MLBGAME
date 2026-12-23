@@ -39,7 +39,7 @@ def _patch_common(monkeypatch, kind="hitting"):
     })
     stat = PIT_STAT if kind == "pitching" else HIT_STAT
     monkeypatch.setattr(mlb, "season_splits", lambda *a: [{"stat": stat, "team": {"id": 1}}])
-    monkeypatch.setattr(mlb, "person", lambda mlbam: {
+    monkeypatch.setattr(mlb, "person", lambda mlbam, *a: {
         "name": "Test Player", "bats": "R", "throws": "R"})
     monkeypatch.setattr(mlb, "teams", lambda year: {1: {"abbr": "KCR", "nickname": "Royals"}})
     monkeypatch.setattr(mlb, "fielding", lambda *a: [])

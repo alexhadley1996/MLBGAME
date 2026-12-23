@@ -236,6 +236,9 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
         ("Savant OAA", lambda: savant.outs_above_average(year).get(mlbam)),
         ("Savant arm strength", lambda: savant.arm_strength(year).get(mlbam)),
         ("MLB fielding (positions)", lambda: mlb.fielding(mlbam, year)),
+        ("MLB season tables (players in each)", lambda: {
+            **{g: len(mlb._season_table(year, g) or {}) for g in ("hitting", "pitching", "fielding")},
+            "handedness": len(mlb._season_people(year) or {})}),
         ("Savant park factors", lambda: (lambda t: next(iter(t.values()), None))(savant.park_factors(year, ""))),
         ("Savant catcher framing", lambda: savant.catcher_framing(year).get(mlbam)),
         ("Savant catcher throwing", lambda: savant.catcher_throwing(year).get(mlbam)),

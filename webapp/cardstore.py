@@ -89,11 +89,12 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
     and relievers (fewer starts than half their games) with min_relief_ip+ IP.
     Biggest workloads first, so the stars are ready soonest."""
     from showdown.sources.http import get
-    fetch = fetch or (lambda url: get(url, max_age_days=1, as_json=True))
+    from showdown.sources.http import season_age
+    fetch = fetch or (lambda url: get(url, max_age_days=season_age(year), as_json=True))
     out = []
     for group, kind in (("hitting", "hitter"), ("pitching", "pitcher")):
         d = fetch("https://statsapi.mlb.com/api/v1/stats?stats=season&group="
-                  f"{group}&season={year}&sportId=1&playerPool=ALL&limit=5000")
+                  f"{group}&season={year}&sportId=1&playerPool=ALL&limit=10000")
         per = {}
         for sp in (d.get("stats") or [{}])[0].get("splits", []):
             pid = (sp.get("player") or {}).get("id")
@@ -146,6 +147,12 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
                 pass
         finished = False
         try:
+            STATE["current"] = "downloading the season's MLB tables"
+            try:
+                from showdown.sources import mlb_statsapi
+                mlb_statsapi.warm_season(year)
+            except Exception:
+                pass
             todo = regulars(year, min_pa, min_ip, min_relief_ip=min_relief_ip)
             STATE["total"] = len(todo)
             for kind, pid, name in todo:

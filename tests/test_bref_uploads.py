@@ -59,7 +59,7 @@ def test_pitcher_salary_from_upload_by_name(monkeypatch):
     _patch_common(monkeypatch, "pitching")
     _no_pages(monkeypatch)
     from showdown.sources import mlb_statsapi as mlb
-    monkeypatch.setattr(mlb, "person", lambda m: {"name": "Yordano Ventura", "bats": "R", "throws": "R"})
+    monkeypatch.setattr(mlb, "person", lambda m, *a: {"name": "Yordano Ventura", "bats": "R", "throws": "R"})
     s = assemble.pitcher(570649, 2014, Store({"pit_value": PVALUE, "pit_advanced": ADV.replace("PA", "IP")}))
     assert s.salary == 500_000
 

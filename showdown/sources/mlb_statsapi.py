@@ -6,11 +6,88 @@ player pages don't show.
 STATUS: written against the public API's documented shape; not yet run live
 (this build environment can't reach statsapi.mlb.com).
 """
+import threading
+import time
 from urllib.parse import quote
 from .http import get, season_age
 from ..models import BattingLine
 
 API = "https://statsapi.mlb.com/api/v1"
+
+# ------------------------------------------------------ whole-season tables ---
+# One request per group covers every player in a season, so building a card
+# doesn't ask MLB about each player separately. Per-player requests remain the
+# fallback (a player missing from the table, or a traded player whose table
+# rows don't include a combined line).
+BULK_MEMO_SECONDS = 6 * 3600
+_bulk = {}
+_bulk_lock = threading.Lock()
+_bulk_off = False      # tests and fixtures can switch the bulk path off
+
+
+def _season_table(year, group):
+    """{player_id: [splits]} for a season and group, or None if unavailable."""
+    if _bulk_off:
+        return None
+    key = (int(year), group)
+    hit = _bulk.get(key)
+    if hit and time.time() - hit[0] < BULK_MEMO_SECONDS:
+        return hit[1]
+    try:
+        d = get(f"{API}/stats?stats=season&group={group}&season={year}&sportId=1"
+                f"&playerPool=ALL&limit=10000", max_age_days=season_age(year), as_json=True)
+        table = {}
+        for sp in (d.get("stats") or [{}])[0].get("splits", []):
+            pid = (sp.get("player") or {}).get("id")
+            if pid:
+                table.setdefault(int(pid), []).append(sp)
+        table = table or None
+    except Exception:
+        table = None
+    with _bulk_lock:
+        _bulk[key] = (time.time(), table)
+    return table
+
+
+def _season_people(year):
+    """{player_id: {name, bats, throws}} for everyone who played that season."""
+    if _bulk_off:
+        return None
+    key = (int(year), "people")
+    hit = _bulk.get(key)
+    if hit and time.time() - hit[0] < BULK_MEMO_SECONDS:
+        return hit[1]
+    try:
+        d = get(f"{API}/sports/1/players?season={year}", max_age_days=season_age(year), as_json=True)
+        people = {int(p["id"]): {"name": p["fullName"], "bats": p.get("batSide", {}).get("code", "R"),
+                                 "throws": p.get("pitchHand", {}).get("code", "R")}
+                  for p in d.get("people", []) if p.get("id")}
+        people = people or None
+    except Exception:
+        people = None
+    with _bulk_lock:
+        _bulk[key] = (time.time(), people)
+    return people
+
+
+def _bulk_splits(person_id, year, group):
+    table = _season_table(year, group)
+    if not table:
+        return None
+    rows = table.get(int(person_id))
+    if not rows:
+        return None
+    with_team = [r for r in rows if "team" in r]
+    if group != "fielding" and len(with_team) > 1 and len(with_team) == len(rows):
+        return None          # traded, no combined line in the table: ask about him directly
+    return rows
+
+
+def warm_season(year):
+    """Download a season's tables ahead of time (the builder calls this)."""
+    for g in ("hitting", "pitching", "fielding"):
+        _season_table(year, g)
+    _season_people(year)
 
 
 def search(name):
@@ -19,7 +96,11 @@ def search(name):
              "debut": p.get("mlbDebutDate")} for p in d.get("people", [])]
 
 
-def person(person_id):
+def person(person_id, year=None):
+    if year is not None:
+        hit = (_season_people(year) or {}).get(int(person_id))
+        if hit:
+            return dict(hit)
     d = get(f"{API}/people/{person_id}", as_json=True)
     p = d["people"][0]
     return {"name": p["fullName"], "bats": p.get("batSide", {}).get("code", "R"),
@@ -35,6 +116,9 @@ def teams(year):
 
 def season_splits(person_id, year, group):
     """All splits for a season: one per team, plus a total row when traded."""
+    bulk = _bulk_splits(person_id, year, group)
+    if bulk is not None:
+        return bulk
     d = get(f"{API}/people/{person_id}/stats?stats=season&season={year}&group={group}",
             max_age_days=season_age(year), as_json=True)
     return d["stats"][0]["splits"] if d.get("stats") else []

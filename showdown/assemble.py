@@ -224,7 +224,7 @@ def hitter(mlbam, year, store=None):
         raise NoData(f"no {year} batting stats")
     total = [s for s in splits if "team" not in s] or splits
     line = mlb.batting_line(total[0]["stat"])
-    info = mlb.person(mlbam)
+    info = mlb.person(mlbam, year)
     abbr, nick, team_id = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
     if len([s for s in splits if "team" in s]) > 1:
         notes.append(f"played for more than one team: park factors from {nick or 'his main team'}")
@@ -329,7 +329,7 @@ def pitcher(mlbam, year, store=None):
         raise NoData(f"no {year} pitching stats")
     total = ([s for s in splits if "team" not in s] or splits)[0]["stat"]
     line = mlb.batting_line(total, pitching=True)
-    info = mlb.person(mlbam)
+    info = mlb.person(mlbam, year)
     abbr, nick, team_id = _team(splits, _try(notes, "MLB teams", mlb.teams, year) or {})
 
     fg = store.fg_player(year, mlbam) or {}
