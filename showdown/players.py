@@ -50,6 +50,7 @@ def _all():
             r["key"] = _fold(r["full"])
             r["words"] = r["key"].split()
             r["last_key"] = _fold(r["last"]).replace(" ", "")
+            r["joined"] = "".join(r["words"])
             out.append(r)
         return out
 
@@ -74,15 +75,49 @@ def _word_score(w, words, joined):
     return best
 
 
+@lru_cache(maxsize=1)
+def _vocab():
+    """name word -> rows containing it, plus the word list, for fast lookups."""
+    idx = {}
+    for r in _all():
+        for wd in set(r["words"]):
+            idx.setdefault(wd, []).append(r)
+    return idx, list(idx)
+
+
+def _candidates(words):
+    """Rows that could match: found through the longest typed word, using the
+    list of distinct name words (much shorter than the player list) and
+    difflib's fast typo matcher, instead of scoring every player."""
+    from difflib import get_close_matches
+    idx, vocab = _vocab()
+    w = max(words, key=len)
+    alt = _fold(NICKNAMES.get(w, w))
+    hits = {t for t in vocab if t.startswith(w) or t.startswith(alt) or (len(w) >= 3 and w in t)}
+    if len(w) >= 4:
+        hits.update(get_close_matches(w, vocab, n=40, cutoff=0.75))
+    rows = {id(r): r for t in hits for r in idx[t]}
+    if len(w) >= 4:                       # "delacruz" typed as one word
+        for r in _all():
+            if w in r["joined"]:
+                rows[id(r)] = r
+    return list(rows.values())
+
+
 def search(query, limit=25):
     """Players matching every typed word, forgiving typos, accents, punctuation,
     "Jr." and common nicknames. Best matches first, then most recent."""
-    words = _fold(query).split()
+    return list(_search(_fold(query), limit))
+
+
+@lru_cache(maxsize=512)
+def _search(folded, limit):
+    words = folded.split()
     if not words:
-        return []
+        return ()
     exact_q = " ".join(words)
     scored = []
-    for r in _all():
+    for r in _candidates(words):
         joined = "".join(r["words"])
         total = 0.0
         for w in words:
@@ -96,7 +131,7 @@ def search(query, limit=25):
             scored.append((-(total / len(words)) - exact - 0.05 * last_hit,
                            -int(r["last_year"] or 0), r))
     scored.sort(key=lambda t: (round(t[0], 2), t[1]))
-    return [r for *_, r in scored[:limit]]
+    return tuple(r for *_, r in scored[:limit])
 
 
 def by_mlbam(mlbam):

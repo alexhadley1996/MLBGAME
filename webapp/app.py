@@ -181,6 +181,13 @@ def rebuild_card(request: Request, mlbam: int = Form(...), year: int = Form(...)
 
 
 @app.on_event("startup")
+def warm_search():
+    """Build the player-name index in the background so the first search is quick."""
+    import threading
+    threading.Thread(target=lambda: players._vocab(), daemon=True).start()
+
+
+@app.on_event("startup")
 def resume_prebuild():
     """A deploy or restart stops the builder; pick it up again where it left off."""
     try:
@@ -270,9 +277,11 @@ def home(request: Request, q: str = ""):
     if q:
         for r in players.search(q):
             results.append({**r, "seasons": assemble.seasons_for(r)})
-    recent = db.list_cards()[:8]
-    for c in recent:
-        c["face"] = card_face(c["card"], c.get("mlbam"))
+    recent = []
+    if not q:                                   # a search only needs the results, not the shelf
+        recent = db.list_cards()[:8]
+        for c in recent:
+            c["face"] = card_face(c["card"], c.get("mlbam"))
     return page(request, "home.html", q=q, results=results, recent=recent,
                 regressions=REGRESSIONS)
 
