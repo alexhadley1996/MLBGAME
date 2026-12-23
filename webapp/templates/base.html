@@ -71,6 +71,7 @@ function sdPhotoFail(img) {
   }
 }
 function sdPhotoCheck(img) {
+  if (img && img.dataset.trusted === "1") return;   // someone chose this photo
   if (sdLooksGeneric(img)) sdPhotoFail(img);
 }
 function sdApplyPhotoFrame(img, frame) {

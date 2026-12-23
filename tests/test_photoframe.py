@@ -29,37 +29,42 @@ def _player(w, h, cx, cy, face=28, group=False):
     return im
 
 
-def test_detects_off_center_player_and_shifts_framing():
+def test_no_face_means_clean_top_crop():
+    """Shapes that only look like a player (no real face detection) aren't guessed at."""
     from webapp import photoframe
     im = _player(640, 360, 500, 90, face=22)
     subject = photoframe.detect_subject(im)
-    assert subject["detected"]
-    assert subject["cx"] > 0.65
-    framing = photoframe.compute_framing(*im.size, subject)
-    assert framing["focus_x"] > 60
-    assert 1.0 <= framing["zoom"] <= photoframe.ZOOM_WIDE_MAX
+    assert not subject["detected"] and subject["faces"] == 0
+    got = photoframe.analyze_image(im)
+    assert (got["focus_x"], got["focus_y"], got["zoom"]) == (50.0, 18.0, 1.0)
 
 
-def test_tiny_subject_is_penalized_and_zoomed():
+def test_face_detection_drives_framing(monkeypatch):
     from webapp import photoframe
-    tiny = photoframe.analyze_image(_player(800, 450, 700, 80, face=12))
-    close = photoframe.analyze_image(_player(640, 360, 320, 100, face=36))
+    im = _player(640, 360, 500, 90, face=22)
+    # a real detector hit near the right edge (in analysis-image pixels)
+    monkeypatch.setattr(photoframe, "_haar_boxes", lambda small: ([(380, 50, 30, 30)], []))
+    subject = photoframe.detect_subject(im)
+    assert subject["detected"] and subject["method"] == "face" and subject["faces"] == 1
+    assert subject["cx"] > 0.7
+    assert photoframe.analyze_image(im)["focus_x"] > 60
+
+def test_tiny_face_is_zoomed(monkeypatch):
+    from webapp import photoframe
+    im = _player(800, 450, 700, 80, face=12)
+    monkeypatch.setattr(photoframe, "_haar_boxes", lambda small: ([(400, 40, 8, 8)], []))
+    tiny = photoframe.analyze_image(im)
+    monkeypatch.setattr(photoframe, "_haar_boxes", lambda small: ([(200, 60, 60, 60)], []))
+    close = photoframe.analyze_image(im)
     assert tiny["detected"] and close["detected"]
-    assert tiny["visual"] < close["visual"]
-    assert tiny["zoom"] > close["zoom"]
-    assert close["zoom"] == 1.0
-    assert tiny["zoom"] <= photoframe.ZOOM_WIDE_MAX
-    assert photoframe.ZOOM_MAX <= 1.20
-    assert photoframe.ZOOM_WIDE_MAX <= 1.50
+    assert tiny["zoom"] >= close["zoom"]
 
-
-def test_group_shot_scores_below_single_player():
+def test_group_shot_counts_faces(monkeypatch):
     from webapp import photoframe
-    solo = photoframe.analyze_image(_player(640, 360, 320, 140, face=22))
-    group = photoframe.analyze_image(_player(640, 360, 320, 140, face=18, group=True))
-    assert group["faces"] >= 2
-    assert group["visual"] < solo["visual"]
-
+    im = _player(640, 360, 320, 140, face=18, group=True)
+    monkeypatch.setattr(photoframe, "_haar_boxes",
+                        lambda small: ([(100, 60, 30, 30), (300, 64, 30, 30)], []))
+    assert photoframe.analyze_image(im)["faces"] >= 2
 
 def test_framing_math_clamps_zoom_and_keeps_face_in_window():
     from webapp import photoframe
@@ -95,13 +100,13 @@ def test_css_manual_focus_ignores_auto_values():
     assert "center center" in center
 
 
-def test_analyze_jpeg_round_trip():
+def test_analyze_jpeg_round_trip(monkeypatch):
     from webapp import photoframe
     data = _jpeg(_player(640, 360, 500, 90, face=22))
     got = photoframe.analyze_bytes(data)
-    assert got["detected"]
-    assert got["focus_x"] > 60
-
+    assert not got["detected"] and got["focus_y"] == 18.0       # no face: top-weighted crop
+    monkeypatch.setattr(photoframe, "_haar_boxes", lambda small: ([(380, 50, 30, 30)], []))
+    assert photoframe.analyze_bytes(data)["detected"]
 
 def test_centered_portrait_stays_near_fifty_and_does_not_zoom():
     from webapp import photoframe

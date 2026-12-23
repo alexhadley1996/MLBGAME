@@ -273,7 +273,8 @@ def _saliency_box(im):
 
 
 def detect_subject(im):
-    """Locate the primary player region. Coordinates are fractions of the image."""
+    """Locate the player by a real face detection only. Coordinates are fractions
+    of the image. "faces" counts the faces found (two or more = a group shot)."""
     small, _scale = _resize_for_detect(im)
     sw, sh = small.size
     faces, bodies = _haar_boxes(small)
@@ -292,40 +293,8 @@ def detect_subject(im):
             return (area, -edge, -abs((x + w / 2) / sw - 0.5))
         box = max(faces, key=face_rank)
         method = "face"
-    elif bodies:
-        x, y, w, h = max(bodies, key=lambda b: b[2] * b[3])
-        # Upper-body cascade is torso-heavy; treat the top third as the head.
-        box = (x + int(w * 0.22), y, int(w * 0.56), max(8, int(h * 0.38)))
-        method = "body"
-        face_count = 1
-    else:
-        skin_mask = _skin_mask(small)
-        blobs = _headlike_blobs(_skin_blobs(skin_mask), sw, sh)
-        skin = blobs[0] if blobs else None
-        if skin and skin[4] >= 0.0007:
-            x, y, w, h, _frac = skin
-            # Skin blobs often include arms; keep the upper portion as the head.
-            box = (x, y, w, max(8, int(h * 0.62)))
-            method = "skin"
-            primary = skin[4]
-            px, py, pw, ph, _pf = skin
-            pcx, pcy = px + pw / 2, py + ph / 2
-            extras = []
-            for b in blobs[1:]:
-                if b[4] < max(0.0016, primary * 0.35):
-                    continue
-                bcx, bcy = b[0] + b[2] / 2, b[1] + b[3] / 2
-                if abs(bcx - pcx) < max(pw, b[2]) * 1.2 and abs(bcy - pcy) < max(ph, b[3]) * 1.2:
-                    continue
-                extras.append(b)
-            face_count = 1 + len(extras)
-        else:
-            sal = _saliency_box(small)
-            if sal:
-                x, y, w, h, _frac = sal
-                box = (x, y, w, h)
-                method = "saliency"
-                face_count = 1
+    # No face found: no guessing from upper-body shapes, skin tones or contrast.
+    # compute_framing then uses a clean top-weighted crop.
 
     if not box:
         return {

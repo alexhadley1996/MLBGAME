@@ -191,7 +191,8 @@ def test_card_photos_persist_on_card_and_collection():
     }, follow_redirects=True)
     assert "Change photo" in reset.text
     missing = c.get("/photo/683002/2026/hitter", follow_redirects=False)
-    assert missing.status_code == 404
+    # no photo: a clean silhouette, never a guess
+    assert missing.status_code == 200 and missing.headers["content-type"].startswith("image/svg")
 
     focus = c.post("/card/photo", data={
         "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "focus",
@@ -239,7 +240,7 @@ def test_photo_candidates_endpoint_stays_offline_in_fixtures():
     assert data["offline"] is True
     assert data["candidates"] == []
     missing = c.get("/photo/683002/2026/hitter?team=BAL", follow_redirects=False)
-    assert missing.status_code == 404
+    assert missing.status_code == 200 and missing.headers["content-type"].startswith("image/svg")
 
 
 def test_bad_photo_upload_is_rejected():
@@ -422,3 +423,29 @@ def test_bref_upload_page():
     assert st.bref_has(2014, "bat_baserunning") and st.bref(2014, "bat_baserunning", "kinslia01")["ROE"] == 7
     assert db.bref_summary()[2014]["bat_baserunning"] == 1
     assert "not a Baseball Reference table" in c.post("/uploads/bref", data={"year": 2014, "pasted": "a,b\n1,2"}).text
+
+
+def test_picked_photo_goes_into_library(monkeypatch):
+    from webapp import photos, db
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    monkeypatch.setattr(photos, "_fetch_bytes", lambda url, **k: (_jpeg_bytes(), "image/jpeg", ""))
+    r = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "url", "team": "BAL",
+        "url": "https://upload.wikimedia.org/gunnar.jpg",
+        "next": "/card?mlbam=683002&year=2026&kind=hitter"}, follow_redirects=True)
+    assert "photo library" in r.text
+    row = db.library_best(683002, 2026, "BAL")
+    assert row and row["credit"] == "https://upload.wikimedia.org/gunnar.jpg" and row["season"] == 2026
+    served = c.get("/photo/683002/2026/hitter?team=BAL")
+    assert served.status_code == 200 and served.content[:3] == b"\xff\xd8\xff"
+    again = c.get("/photo/683002/2026/hitter?team=BAL", headers={"If-None-Match": served.headers["etag"]})
+    assert again.status_code == 304
+    # the same player's 2024 card reuses it (closest season on file)
+    assert c.get("/photo/683002/2023/hitter?team=BAL").content[:3] == b"\xff\xd8\xff"
+    page = c.get("/card?mlbam=683002&year=2026&kind=hitter").text
+    assert "Using your photo library" in page and "Find more" in page
+    reset = c.post("/card/photo", data={
+        "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "reset", "team": "BAL",
+        "next": "/card?mlbam=683002&year=2026&kind=hitter"}, follow_redirects=True)
+    assert db.library_best(683002, 2026, "BAL") is None
+    assert c.get("/card/photo/search?q=Gunnar+Henderson").json() == {"candidates": []}   # offline in tests

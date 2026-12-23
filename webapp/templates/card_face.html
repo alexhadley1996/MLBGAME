@@ -12,6 +12,7 @@
        data-kind="{{ face.photo_kind or card.kind or '' }}"
        data-team="{{ face.photo_team or card.team or '' }}"
        data-focus="{{ face.photo_focus or 'auto' }}"
+       {% if face.photo_trusted %}data-trusted="1"{% endif %}
        {% if face.photo_fallback %}data-fallback="{{ face.photo_fallback }}"{% endif %}
        onerror="sdPhotoFail(this)" onload="sdPhotoReady(this)">
   {% endif %}

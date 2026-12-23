@@ -22,7 +22,7 @@ import os
 import re
 import socket
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from io import BytesIO
 from urllib.parse import quote, urlparse
@@ -38,7 +38,7 @@ USER_AGENT = "MLBGAME card builder (personal, non-commercial; https://github.com
 CACHE_SECONDS = 100 * 365 * 86400
 EMPTY_CACHE_SECONDS = 30 * 60
 ANALYZE_TOP = 6
-ANALYSIS_TIMEOUT = 8
+ANALYSIS_TIMEOUT = 4
 MAX_UPLOAD = 8 * 1024 * 1024
 MAX_REMOTE = 12 * 1024 * 1024
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp", "image/jpg"}
@@ -240,7 +240,7 @@ def mlb_photo_if_real(url):
     if fixtures_mode() or not url:
         return None
     try:
-        data, mime, etag = _fetch_bytes(url)
+        data, mime, etag = _fetch_bytes(url, timeout=LIVE_TIMEOUT, max_bytes=ANALYSIS_MAX_BYTES)
     except Exception:
         return None
     if not data or not (mime or "").startswith("image/"):
@@ -338,12 +338,13 @@ def mlb_current_matches_card(mlbam, year=None, team=None):
     return True
 
 
-def _wiki_get(params):
-    """Commons/Wikipedia GET with a short retry when search is busy."""
+def _wiki_get(params, retries=4, timeout=None):
+    """Commons GET with a short retry when search is busy (the live card lookup
+    passes retries=1: it never waits on a busy search)."""
     last = None
-    for attempt in range(4):
+    for attempt in range(retries):
         r = _session().get("https://commons.wikimedia.org/w/api.php",
-                           params={**params, "format": "json"}, timeout=20)
+                           params={**params, "format": "json"}, timeout=timeout or LIVE_TIMEOUT)
         r.raise_for_status()
         data = r.json()
         err = (data.get("error") or {}).get("code")
@@ -365,12 +366,12 @@ _WIKI_INFO = {
 }
 
 
-def _wiki_pages(params, max_rounds=6):
+def _wiki_pages(params, max_rounds=6, retries=4):
     """Follow MediaWiki continue so generator+imageinfo results are complete."""
     pages = {}
     cont = {}
     for _ in range(max_rounds):
-        data = _wiki_get({**params, **cont})
+        data = _wiki_get({**params, **cont}, retries=retries)
         for pid, page in ((data.get("query") or {}).get("pages") or {}).items():
             old = pages.get(str(pid)) or {}
             merged = {**old, **page}
@@ -391,12 +392,12 @@ def _wiki_search(query, limit=10):
     })
 
 
-def _wiki_category(name, limit=20, title=None):
+def _wiki_category(name, limit=20, title=None, max_rounds=6):
     title = title or ("Category:" + name.replace(" ", "_"))
     return _wiki_pages({
         "action": "query", "generator": "categorymembers", "gcmtitle": title,
         "gcmtype": "file", "gcmlimit": int(limit), **_WIKI_INFO,
-    })
+    }, max_rounds=max_rounds, retries=1)
 
 
 def _meta_value(info, key):
@@ -951,6 +952,148 @@ def web_image_candidates(name, limit=6, year=None, team=None):
     return duckduckgo_image_candidates(name, limit=limit, year=year, team=team)
 
 
+# ---------------------------------------------------- strict live search ---
+# Showdown Bot style: the photo library comes first (see resolve); this live
+# search is only the backup, and it would rather show a silhouette than the
+# wrong player. Sources: MLB portraits (only when not MLB's generic
+# placeholder), the player's own Wikidata entry matched by MLB player ID
+# (exact), and his Wikimedia Commons categories with the full name required.
+LIVE_BUDGET = 7.0            # seconds for the whole live lookup
+LIVE_TIMEOUT = 4.0           # any single request
+ANALYSIS_RESERVE = 1.5       # seconds kept back for checking faces
+LOOKUP_VERSION = 2           # cached lookups from older, looser searches are redone
+SOURCE_LABELS = {
+    "mlb-action": "MLB action photo",
+    "mlb-headshot": "MLB headshot",
+    "wikidata": "Wikipedia / Wikidata (exact player)",
+    "wikimedia": "Wikimedia Commons",
+    "openverse": "Openverse",
+    "flickr": "Flickr",
+    "brave": "Web search",
+    "google": "Web search",
+    "web": "Web search",
+}
+_GROUP_TITLE = re.compile(r"\s(?:and|&|vs\.?|with)\s", re.I)
+
+
+def _full_name_in(text, name):
+    full, _first, _last = _name_parts(name)
+    folded = _fold_name(text)
+    return bool(full) and (full in folded or full.replace(" ", "") in folded.replace(" ", ""))
+
+
+def group_title(title):
+    """True for captions naming several people ("A, B and C", "A vs. B")."""
+    base = re.sub(r"\.(jpe?g|png|webp|gif|tiff?)$", "", (title or "").replace("File:", ""), flags=re.I)
+    return "," in base or bool(_GROUP_TITLE.search(base))
+
+
+def _strict_pages(pages, name):
+    """Commons files whose title or categories carry the full name, minus group shots."""
+    keep = []
+    for page in pages:
+        info, title, _desc, _blob, _date = _wiki_fields(page)
+        cats = _meta_value(info, "Categories")
+        if not (_full_name_in(title, name) or _full_name_in(cats, name)):
+            continue
+        if group_title(title):
+            continue
+        keep.append(page)
+    return keep
+
+
+def commons_candidates(name, year=None, team=None, limit=6):
+    """The player's Commons categories only (no full-text search: it throttles)."""
+    if fixtures_mode() or not name:
+        return []
+    out, seen = [], set()
+    titles = ([f"Category:{name} in {int(year)}"] if year else []) + [f"Category:{name}"]
+    for t in titles:
+        try:
+            pages = _wiki_category(name, limit=60, title=t, max_rounds=2)
+        except Exception:
+            continue
+        for c in _wiki_rank(_strict_pages(pages, name), name, from_category=True, year=year, team=team):
+            if c["url"] not in seen:
+                seen.add(c["url"])
+                c["source"] = "wikimedia"
+                out.append(c)
+    if team:
+        out.sort(key=lambda c: (not c.get("team_match"), -c["score"]))
+    return out[:limit]
+
+
+def _wd_get(host, params):
+    r = _session().get(f"https://{host}/w/api.php", params={**params, "format": "json"},
+                       timeout=LIVE_TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
+def wikidata_candidates(mlbam, name=""):
+    """Lead image of the player's own Wikidata/Wikipedia entry, found through his
+    MLB player ID (Wikidata property P3541), so it can't be someone else."""
+    if fixtures_mode() or not mlbam:
+        return []
+    hits = (_wd_get("www.wikidata.org", {"action": "query", "list": "search", "srlimit": 2,
+                                         "srsearch": f"haswbstatement:P3541={int(mlbam)}"})
+            .get("query") or {}).get("search") or []
+    if len(hits) != 1:
+        return []                                   # none, or ambiguous: don't guess
+    qid = hits[0]["title"]
+    ent = (_wd_get("www.wikidata.org", {"action": "wbgetentities", "ids": qid,
+                                        "props": "claims|sitelinks", "sitefilter": "enwiki"})
+           .get("entities") or {}).get(qid) or {}
+    files = []
+    for claim in (ent.get("claims") or {}).get("P18", [])[:2]:
+        v = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+        if v:
+            files.append(v)
+    enwiki = ((ent.get("sitelinks") or {}).get("enwiki") or {}).get("title")
+    if enwiki:
+        try:
+            pages = (_wd_get("en.wikipedia.org", {"action": "query", "prop": "pageimages",
+                                                  "piprop": "name", "titles": enwiki, "redirects": 1})
+                     .get("query") or {}).get("pages") or {}
+            for page in pages.values():
+                if page.get("pageimage") and page["pageimage"] not in files:
+                    files.append(page["pageimage"])
+        except Exception:
+            pass
+    if not files:
+        return []
+    data = _wiki_get({"action": "query", "titles": "|".join("File:" + f for f in files[:3]),
+                      **_WIKI_INFO}, retries=1)
+    out = []
+    for page in ((data.get("query") or {}).get("pages") or {}).values():
+        info = (page.get("imageinfo") or [{}])[0]
+        url = info.get("thumburl") or info.get("url")
+        title = page.get("title") or ""
+        if not url or group_title(title):
+            continue
+        out.append({"url": url, "thumb": info.get("thumburl") or url, "source": "wikidata",
+                    "label": title.replace("File:", ""), "score": 30.0, "exact": True})
+    return out
+
+
+def _analyze_within(cands, deadline):
+    """Face check and framing for candidates, two at a time, within the time left."""
+    left = deadline - time.monotonic()
+    if not cands or left < 0.5:
+        for c in cands:
+            _apply_fallback_framing(c)
+        return cands
+    pool = ThreadPoolExecutor(max_workers=ANALYSIS_WORKERS)
+    futs = {pool.submit(inspect_candidate, c): c for c in cands}
+    done, _ = wait(futs, timeout=left)
+    pool.shutdown(wait=False, cancel_futures=True)
+    for f, c in futs.items():
+        if f not in done or f.exception() is not None:
+            _apply_fallback_framing(c)
+            c["faces"] = None
+    return cands
+
+
 def _cache_has_bad_auto(payload):
     auto = (payload or {}).get("auto") or {}
     if not auto:
@@ -981,11 +1124,12 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         age = time.time() - cached["fetched"]
         payload = cached["payload"] or {}
         ttl = CACHE_SECONDS if (payload.get("auto") or payload.get("candidates")) else EMPTY_CACHE_SECONDS
-        if age < ttl and _cache_has_framing(payload) and _cache_zoom_ok(payload) and not _cache_has_bad_auto(payload):
+        fresh_kind = payload.get("v") == LOOKUP_VERSION
+        if age < ttl and fresh_kind and _cache_has_framing(payload) and _cache_zoom_ok(payload) and not _cache_has_bad_auto(payload):
             payload = dict(payload)
             payload["pending"] = False
             return payload
-        if not fetch:
+        if not fetch and fresh_kind:
             payload = dict(payload)
             payload["pending"] = False
             return payload
@@ -993,8 +1137,7 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         return _empty_lookup(pending=True)
 
     name = _player_name(mlbam)
-    candidates = []
-    auto = None
+    deadline = time.monotonic() + LIVE_BUDGET
 
     def _safe(fn, *args, **kwargs):
         try:
@@ -1006,76 +1149,54 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
         v = mlb_photo_if_real(mlb_action_vertical(mlbam))
         return v or mlb_photo_if_real(mlb_action_hero(mlbam))
 
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        f_prefer = pool.submit(_safe, mlb_current_matches_card, mlbam, year, team)
-        f_action = pool.submit(_safe, _mlb_action)
-        f_head = pool.submit(_safe, mlb_photo_if_real, mlb_headshot(mlbam))
-        f_wiki = pool.submit(_safe, wikimedia_candidates, name, 6, year, team)
-        f_open = pool.submit(_safe, openverse_candidates, name, 6, year, team)
-        f_web = pool.submit(_safe, web_image_candidates, name, 6, year, team)
+    pool = ThreadPoolExecutor(max_workers=5)
+    futs = {
+        "prefer": pool.submit(_safe, mlb_current_matches_card, mlbam, year, team),
+        "action": pool.submit(_safe, _mlb_action),
+        "head": pool.submit(_safe, mlb_photo_if_real, mlb_headshot(mlbam)),
+        "wikidata": pool.submit(_safe, wikidata_candidates, mlbam, name),
+        "commons": pool.submit(_safe, commons_candidates, name, year, team),
+    }
+    done, _ = wait(futs.values(), timeout=max(0.5, deadline - time.monotonic() - ANALYSIS_RESERVE))
+    pool.shutdown(wait=False, cancel_futures=True)
+    got = {k: (f.result() if f in done else None) for k, f in futs.items()}
 
-        prefer_mlb = bool(f_prefer.result())
-        action = f_action.result()
-        head = f_head.result()
-        wiki = f_wiki.result() or []
-        extra = f_open.result() or []
-        web = f_web.result() or []
-
-    mlb_action = None
-    if action:
-        mlb_action = {"url": action, "source": "mlb-action", "label": "MLB action photo",
-                      "thumb": action, "score": 36.0 if prefer_mlb else 10.0}
-        if prefer_mlb:
-            auto = {"url": action, "source": "mlb-action", "label": "MLB action photo"}
-            candidates.append(mlb_action)
-
-    for c in web:
-        candidates.append(c)
-        if auto is None:
-            auto = {"url": c["url"], "source": c.get("source") or "web", "label": c["label"]}
-
-    for c in wiki:
-        candidates.append(c)
-        if auto is None:
-            auto = {"url": c["url"], "source": "wikimedia", "label": c["label"]}
-
-    for c in extra:
-        candidates.append(c)
-        if auto is None:
-            auto = {"url": c["url"], "source": c.get("source") or "openverse",
-                    "label": c["label"]}
-
+    prefer_mlb = bool(got["prefer"])
+    action, head = got["action"], got["head"]
+    mlb_action = ({"url": action, "thumb": action, "source": "mlb-action", "score": 36.0,
+                   "label": "MLB action photo", "trusted": True} if action else None)
+    ordered = []                     # priority order: first that passes becomes the auto photo
+    if mlb_action and prefer_mlb:
+        ordered.append(mlb_action)
+    ordered += got["wikidata"] or []
+    ordered += got["commons"] or []
     if mlb_action and not prefer_mlb:
-        candidates.append(mlb_action)
-        if auto is None:
-            auto = {"url": mlb_action["url"], "source": "mlb-action",
-                    "label": "MLB action photo"}
+        ordered.append(mlb_action)
     if head:
-        candidates.append({
-            "url": head, "thumb": head, "label": "MLB headshot", "source": "mlb-headshot",
-            "score": 6.0,
-        })
-        if auto is None:
-            auto = {"url": head, "source": "mlb-headshot", "label": "MLB headshot"}
-
-    # De-dupe by URL while keeping rank order.
+        ordered.append({"url": head, "thumb": head, "source": "mlb-headshot", "score": 6.0,
+                        "label": "MLB headshot", "trusted": True})
     uniq, seen = [], set()
-    for c in candidates:
-        url = c.get("url")
-        if not url or url in seen:
-            continue
-        seen.add(url)
-        uniq.append(c)
+    for c in ordered:
+        if c.get("url") and c["url"] not in seen:
+            seen.add(c["url"])
+            c["source_label"] = SOURCE_LABELS.get(c.get("source"), c.get("source") or "")
+            uniq.append(c)
 
-    ranked = rank_candidates_visually(uniq[:ANALYZE_TOP])
-    leftover = uniq[ANALYZE_TOP:]
-    for c in leftover:
+    checked = _analyze_within(uniq[:ANALYZE_TOP], deadline)
+    for c in uniq[ANALYZE_TOP:]:
         _apply_fallback_framing(c)
-    ranked.extend(leftover)
-    if ranked:
-        best = ranked[0]
-        auto = _auto_from_candidate(best)
-    payload = {"auto": auto, "candidates": ranked[:6], "pending": False}
+    # Sources keep their order; within one source the better-composed photo goes first.
+    tier = {}
+    for c in checked:
+        tier.setdefault(c.get("source"), len(tier))
+    checked.sort(key=lambda c: (tier[c.get("source")], -float(c.get("rank") or c.get("score") or 0)))
+    # More than one face = a group shot: never the auto photo (still offered to pick).
+    def passes(c):
+        return c.get("trusted") or (c.get("faces") or 0) < 2
+    auto_c = next((c for c in checked if passes(c)), None)
+    auto = _auto_from_candidate(auto_c) if auto_c else None
+    payload = {"auto": auto, "candidates": (checked + uniq[ANALYZE_TOP:])[:8], "pending": False,
+               "v": LOOKUP_VERSION}
     db.save_photo_cache(mlbam, payload, year, team)
     return payload
 
@@ -1237,6 +1358,7 @@ def inspect_candidate(candidate):
     candidate["focus_y"] = analysis.get("focus_y", 18.0)
     candidate["zoom"] = analysis.get("zoom", 1.0)
     candidate["detected"] = bool(analysis.get("detected"))
+    candidate["faces"] = int(analysis.get("faces") or 0)
     return candidate
 
 
@@ -1301,6 +1423,9 @@ def card_framing(mlbam, year, kind, team=None):
         return {"mode": "auto", **photoframe.framing_from_mapping(row)}
     if row.get("focus_x") is not None and mode == "auto":
         return {"mode": "auto", **photoframe.framing_from_mapping(row)}
+    lib = db.library_best(mlbam, year, team) if mlbam else None
+    if lib and lib.get("focus_x") is not None:
+        return {"mode": "auto", **photoframe.framing_from_mapping(lib)}
     found = lookup(mlbam, year, team, fetch=False) if mlbam else _empty_lookup()
     auto = (found or {}).get("auto") or {}
     if auto.get("focus_x") is not None:
@@ -1308,10 +1433,63 @@ def card_framing(mlbam, year, kind, team=None):
     return {"mode": "auto", **photoframe.framing_from_mapping(None)}
 
 
-def resolve(mlbam, year, kind, team=None):
-    """What the /photo endpoint should serve.
+# ------------------------------------------------------- photo library ---
+LIBRARY_MAX_EDGE = 1200
+LIBRARY_TARGET_BYTES = 160 * 1024
 
-    Returns dict: kind upload|redirect|missing, plus bytes or url.
+
+def to_library_jpeg(raw):
+    """(jpeg bytes, width, height): card-ready, about 1200 px and 80-150 KB."""
+    from PIL import Image, ImageOps
+    im = Image.open(BytesIO(raw))
+    w, h = im.size
+    if w * h > photoframe.OPEN_MAX_PIXELS:
+        raise ValueError("That image is too large.")
+    im.draft("RGB", (LIBRARY_MAX_EDGE * 2, LIBRARY_MAX_EDGE * 2))   # JPEG: decode smaller
+    im = ImageOps.exif_transpose(im)
+    im = im.convert("RGB")
+    im.thumbnail((LIBRARY_MAX_EDGE, LIBRARY_MAX_EDGE))
+    data = b""
+    for q in (84, 78, 72, 66):
+        out = BytesIO()
+        im.save(out, format="JPEG", quality=q, optimize=True, progressive=True)
+        data = out.getvalue()
+        if len(data) <= LIBRARY_TARGET_BYTES:
+            break
+    return data, im.size[0], im.size[1]
+
+
+def save_to_library(mlbam, year, team, raw, source, credit=""):
+    """Store a picked/pasted/uploaded photo for this player-season-team. Returns the row id."""
+    try:
+        data, w, h = to_library_jpeg(raw)
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("That file isn't a photo this site can read.")
+    framing = framing_for_bytes(data)
+    return db.save_library_photo(mlbam, year, team, data, "image/jpeg", w, h, source, credit,
+                                 framing["focus_x"], framing["focus_y"], framing["zoom"])
+
+
+def save_url_to_library(mlbam, year, team, url, source="picked"):
+    clean = validate_image_url(url)
+    try:
+        data, mime, _etag = _fetch_bytes(clean, timeout=10)
+    except Exception:
+        data, mime = None, None
+    if not data or not ((mime or "").startswith("image/") or _sniff_mime(data)):
+        raise ValueError("Couldn't download that image. Try another link, or save it and upload it.")
+    return save_to_library(mlbam, year, team, data, source, clean)
+
+
+def resolve(mlbam, year, kind, team=None):
+    """What the /photo endpoint should serve, Showdown Bot order: a photo set on
+    this card (older uploads/links), then the photo library (exact season and
+    team, same team's closest season, closest season), then the strict live
+    search, then a clean silhouette (never a guess).
+
+    Returns dict: kind upload|library|redirect|silhouette.
     """
     row = db.get_card_photo(mlbam, year, kind)
     if row and row.get("source") == "upload" and row.get("data"):
@@ -1323,11 +1501,25 @@ def resolve(mlbam, year, kind, team=None):
             url = None
         if url:
             return {"kind": "redirect", "url": url}
+    lib = db.library_best(mlbam, year, team)
+    if lib:
+        return {"kind": "library", "id": lib["id"], "etag": f'"lib-{lib["id"]}-{lib.get("bytes") or 0}"'}
     found = lookup(mlbam, year, team)
     auto = (found or {}).get("auto") or {}
     if auto.get("url"):
         return {"kind": "redirect", "url": auto["url"]}
-    return {"kind": "missing"}
+    return {"kind": "silhouette"}
+
+
+def silhouette_svg(kind):
+    """Plain cap-and-shoulders silhouette on a transparent background, so the
+    card's team colors show around it. Sized for the card's 320x448 photo window."""
+    shape = ("M160 58c-30 0-52 20-55 50l-1 14c-9 1-15 5-15 10 0 6 9 10 22 10h3"
+             "c3 30 22 54 46 54s43-24 46-54l2-14c22-3 38-7 38-12 0-6-17-9-38-9"
+             "-4-28-24-49-48-49zM112 206c-34 10-60 34-66 70l-8 82h244l-8-82"
+             "c-6-36-32-60-66-70-14 14-30 22-48 22s-34-8-48-22z")
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 448" width="320" height="448">'
+            f'<path d="{shape}" fill="#0B1220" fill-opacity="0.5"/></svg>')
 
 
 def picker_state(mlbam, year, kind, team=None, fetch=False):
@@ -1350,4 +1542,64 @@ def picker_state(mlbam, year, kind, team=None, fetch=False):
         "stamp": stamp,
         "auto_label": ((found.get("auto") or {}).get("label") or ""),
         "team": (team or "").strip().upper(),
+        "library": _library_note(mlbam, year, team),
     }
+
+
+def _library_note(mlbam, year, team):
+    lib = db.library_best(mlbam, year, team) if mlbam else None
+    if not lib:
+        return None
+    exact = lib["season"] == int(year) and (lib["team"] or "") == (team or "").strip().upper()
+    return {"season": lib["season"], "team": lib["team"] or "", "exact": exact,
+            "source": lib.get("source") or "", "credit": lib.get("credit") or ""}
+
+
+# ------------------------------------------------------------ find more ---
+def find_more(query, limit=18):
+    """Photos for a typed search, for someone to choose from (not auto-picked):
+    Wikimedia Commons search plus Openverse, and Brave/Google if keys are set.
+    Answers within about 8 seconds whatever the sources do."""
+    query = (query or "").strip()
+    if not query or fixtures_mode():
+        return []
+
+    def commons():
+        pages = _wiki_pages({"action": "query", "generator": "search", "gsrsearch": query,
+                             "gsrnamespace": 6, "gsrlimit": 15, **_WIKI_INFO}, max_rounds=1, retries=1)
+        out = []
+        for page in pages:
+            info = (page.get("imageinfo") or [{}])[0]
+            url = info.get("thumburl") or info.get("url")
+            if url:
+                out.append({"url": url, "thumb": url, "source": "wikimedia",
+                            "label": (page.get("title") or "").replace("File:", "")})
+        return out
+
+    def openverse():
+        out = []
+        for item in _openverse_search(query, limit=12) or []:
+            url = item.get("url")
+            if url and not _blocked_domain(url):
+                out.append({"url": url, "thumb": item.get("thumbnail") or url, "source": "openverse",
+                            "label": item.get("title") or "Openverse photo"})
+        return out
+
+    jobs = [commons, openverse]
+    if os.environ.get("BRAVE_SEARCH_API_KEY"):
+        jobs.append(lambda: brave_image_candidates(query, 6))
+    if os.environ.get("GOOGLE_CSE_API_KEY") and os.environ.get("GOOGLE_CSE_CX"):
+        jobs.append(lambda: google_cse_candidates(query, 6))
+    pool = ThreadPoolExecutor(max_workers=len(jobs))
+    futs = [pool.submit(j) for j in jobs]
+    done, _ = wait(futs, timeout=8.0)
+    pool.shutdown(wait=False, cancel_futures=True)
+    out, seen = [], set()
+    for f in futs:
+        if f in done and f.exception() is None:
+            for c in f.result() or []:
+                if c["url"] not in seen:
+                    seen.add(c["url"])
+                    c["source_label"] = SOURCE_LABELS.get(c.get("source"), c.get("source") or "")
+                    out.append(c)
+    return out[:limit]

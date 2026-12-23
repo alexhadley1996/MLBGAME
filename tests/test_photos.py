@@ -203,6 +203,8 @@ def test_lookup_without_fetch_does_not_hit_network(monkeypatch, tmp_path):
         monkeypatch.setattr(photos, "mlb_photo_if_real", boom)
         monkeypatch.setattr(photos, "wikimedia_candidates", boom)
         monkeypatch.setattr(photos, "openverse_candidates", boom)
+        monkeypatch.setattr(photos, "commons_candidates", boom)
+        monkeypatch.setattr(photos, "wikidata_candidates", boom)
         monkeypatch.setattr(photos, "current_team_id", boom)
         found = photos.lookup(665742, 2022, "SD", fetch=False)
         assert found["pending"] is True
@@ -232,8 +234,8 @@ def test_historical_lookup_prefers_wikimedia_over_mlb_current(monkeypatch, tmp_p
                             lambda url: "https://img.mlbstatic.com/current-soto.jpg")
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 121)  # Mets
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
-        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
-        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [{
+        monkeypatch.setattr(photos, "wikidata_candidates", lambda *a, **k: [])
+        monkeypatch.setattr(photos, "commons_candidates", lambda *a, **k: [{
             "url": "https://example.com/soto-2022.jpg",
             "thumb": "https://example.com/soto-2022.jpg",
             "label": "Juan Soto 2022 Padres.jpg",
@@ -276,8 +278,8 @@ def test_current_season_matching_team_can_use_mlb_action(monkeypatch, tmp_path):
                             lambda url: "https://img.mlbstatic.com/current-gunnar.jpg")
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 110)  # Orioles
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
-        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
-        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [{
+        monkeypatch.setattr(photos, "wikidata_candidates", lambda *a, **k: [])
+        monkeypatch.setattr(photos, "commons_candidates", lambda *a, **k: [{
             "url": "https://example.com/gunnar.jpg",
             "thumb": "https://example.com/gunnar.jpg",
             "label": "Gunnar Henderson.jpg",
@@ -367,8 +369,16 @@ def test_visual_ranking_prefers_better_composed_candidate(monkeypatch, tmp_path)
         monkeypatch.setattr(photos, "mlb_photo_if_real", lambda url: None)
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: 121)
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: blobs.get(url))
-        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
-        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [
+        from webapp import photoframe as _pf
+        _real = _pf.analyze_bytes
+        def _analysis(data):
+            got = dict(_real(data))
+            if data == close:            # a well-framed real face
+                got.update(detected=True, faces=1, visual=12.0, focus_x=48.0, focus_y=22.0, zoom=1.0)
+            return got
+        monkeypatch.setattr(_pf, "analyze_bytes", _analysis)
+        monkeypatch.setattr(photos, "wikidata_candidates", lambda *a, **k: [])
+        monkeypatch.setattr(photos, "commons_candidates", lambda *a, **k: [
             {"url": "https://example.com/tiny.jpg", "thumb": "https://example.com/tiny.jpg",
              "label": "tiny distant.jpg", "source": "wikimedia", "score": 22},
             {"url": "https://example.com/close.jpg", "thumb": "https://example.com/close.jpg",
@@ -404,8 +414,8 @@ def test_visual_inspection_falls_back_when_fetch_fails(monkeypatch, tmp_path):
         monkeypatch.setattr(photos, "mlb_photo_if_real", lambda url: None)
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: None)
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
-        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [])
-        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [
+        monkeypatch.setattr(photos, "wikidata_candidates", lambda *a, **k: [])
+        monkeypatch.setattr(photos, "commons_candidates", lambda *a, **k: [
             {"url": "https://example.com/meta.jpg", "thumb": "https://example.com/meta.jpg",
              "label": "meta.jpg", "source": "wikimedia", "score": 20},
         ])
@@ -506,7 +516,8 @@ def test_openverse_falls_back_when_rate_limited(monkeypatch):
     assert found[0]["url"].endswith("trout-b.jpg")
 
 
-def test_lookup_includes_openverse_when_wikimedia_is_empty(monkeypatch, tmp_path):
+def test_lookup_never_auto_picks_openverse_or_web(monkeypatch, tmp_path):
+    """Loose sources are for 'Find more' only: with nothing strict found, a silhouette."""
     from sqlalchemy import create_engine
     from webapp import db, photos
 
@@ -519,27 +530,21 @@ def test_lookup_includes_openverse_when_wikimedia_is_empty(monkeypatch, tmp_path
         db.URL = f"sqlite:///{path}"
         db.meta.create_all(eng)
         db._migrate()
+        def boom(*a, **k):
+            raise AssertionError("loose source used for the auto photo")
         monkeypatch.setattr(photos, "mlb_photo_if_real", lambda url: None)
         monkeypatch.setattr(photos, "current_team_id", lambda mlbam: None)
         monkeypatch.setattr(photos, "_fetch_analysis_bytes", lambda url: None)
-        monkeypatch.setattr(photos, "wikimedia_candidates", lambda *a, **k: [])
-        monkeypatch.setattr(photos, "openverse_candidates", lambda *a, **k: [{
-            "url": "https://example.com/openverse-trout.jpg",
-            "thumb": "https://example.com/openverse-trout.jpg",
-            "label": "Mike Trout batting",
-            "source": "openverse",
-            "score": 24,
-        }])
+        monkeypatch.setattr(photos, "wikidata_candidates", lambda *a, **k: [])
+        monkeypatch.setattr(photos, "commons_candidates", lambda *a, **k: [])
+        monkeypatch.setattr(photos, "openverse_candidates", boom)
+        monkeypatch.setattr(photos, "web_image_candidates", boom)
         found = photos.lookup(545361, 2018, "LAA")
-        assert found["auto"]["source"] == "openverse"
-        assert found["auto"]["url"] == "https://example.com/openverse-trout.jpg"
-        cached = db.get_photo_cache(545361, 2018, "LAA")
-        assert cached["payload"]["auto"]["source"] == "openverse"
+        assert found["auto"] is None and found["candidates"] == []
+        assert photos.resolve(545361, 2018, "hitter", "LAA")["kind"] == "silhouette"
     finally:
         db.engine = old_engine
         db.URL = old_url
-
-
 
 
 def test_skips_scanned_baseball_cards_but_keeps_cardinals_photos():

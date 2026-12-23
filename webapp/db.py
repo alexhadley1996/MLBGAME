@@ -95,6 +95,29 @@ jobs = Table("jobs", meta,
              Column("updated", DateTime(timezone=True)))
 
 
+# Curated card photos (Showdown Bot style): card-ready JPEGs (about 1200 px on
+# the long edge, ~80-150 KB) stored in the database, so /photo serves them
+# instantly with no outside requests. Filled whenever someone picks, pastes or
+# uploads a photo; reused for that player's other cards by closest season.
+photo_library = Table("photo_library", meta,
+                      Column("id", Integer, primary_key=True),
+                      Column("key", String(40), unique=True, nullable=False),   # mlbam:season:team
+                      Column("mlbam", Integer, index=True),
+                      Column("season", Integer),
+                      Column("team", String(8)),
+                      Column("data", LargeBinary),
+                      Column("mime", String(40)),
+                      Column("width", Integer),
+                      Column("height", Integer),
+                      Column("bytes", Integer),
+                      Column("source", String(24)),     # picked / url / upload
+                      Column("credit", Text),           # where it came from (link or uploader)
+                      Column("focus_x", Float),
+                      Column("focus_y", Float),
+                      Column("zoom", Float),
+                      Column("created", DateTime(timezone=True)))
+
+
 def init():
     if URL.startswith("sqlite"):
         os.makedirs("data", exist_ok=True)
@@ -512,3 +535,75 @@ def built_since(kind, mlbam, year, regression, version, since):
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
     return t.timestamp() >= since
+
+
+# ------------------------------------------------------- photo library ---
+_LIB_META = ("id", "mlbam", "season", "team", "mime", "width", "height", "bytes", "source",
+             "credit", "focus_x", "focus_y", "zoom", "created")
+
+
+def library_key(mlbam, season, team):
+    return f"{int(mlbam)}:{int(season)}:{(team or '').strip().upper()}"
+
+
+def save_library_photo(mlbam, season, team, data, mime="image/jpeg", width=None, height=None,
+                       source="picked", credit="", focus_x=None, focus_y=None, zoom=None):
+    team = (team or "").strip().upper()
+    key = library_key(mlbam, season, team)
+    with engine.begin() as con:
+        con.execute(delete(photo_library).where(photo_library.c.key == key))
+        r = con.execute(insert(photo_library).values(
+            key=key, mlbam=int(mlbam), season=int(season), team=team, data=data, mime=mime,
+            width=width, height=height, bytes=len(data or b""), source=source, credit=credit,
+            focus_x=focus_x, focus_y=focus_y, zoom=zoom, created=now()))
+        return r.inserted_primary_key[0]
+
+
+def library_rows(mlbam):
+    cols = [photo_library.c[k] for k in _LIB_META]
+    with engine.connect() as con:
+        rows = con.execute(select(*cols).where(photo_library.c.mlbam == int(mlbam))).all()
+    return [dict(zip(_LIB_META, r)) for r in rows]
+
+
+def library_best(mlbam, season, team=None):
+    """Library photo for a card, Showdown Bot order: exact season and team, then
+    the same team's closest season, then the player's closest season."""
+    if not mlbam:
+        return None
+    rows = library_rows(mlbam)
+    if not rows:
+        return None
+    team = (team or "").strip().upper()
+    season = int(season) if season else None
+    if season is not None:
+        exact = [r for r in rows if r["season"] == season and (r["team"] or "") == team]
+        if exact:
+            return exact[0]
+    near = lambda r: (abs((r["season"] or 0) - (season or 0)), -(r["season"] or 0))
+    if team:
+        same = [r for r in rows if (r["team"] or "") == team]
+        if same:
+            return min(same, key=near)
+    return min(rows, key=near)
+
+
+def library_data(photo_id):
+    with engine.connect() as con:
+        r = con.execute(select(photo_library.c.data, photo_library.c.mime, photo_library.c.created)
+                        .where(photo_library.c.id == int(photo_id))).first()
+    return (r[0], r[1] or "image/jpeg", r[2]) if r else (None, None, None)
+
+
+def delete_library_photo(mlbam, season, team):
+    with engine.begin() as con:
+        con.execute(delete(photo_library).where(
+            photo_library.c.key == library_key(mlbam, season, team)))
+
+
+def library_stats():
+    from sqlalchemy import func
+    with engine.connect() as con:
+        n, total = con.execute(select(func.count(), func.coalesce(func.sum(photo_library.c.bytes), 0))
+                               .select_from(photo_library)).first()
+    return int(n or 0), int(total or 0)

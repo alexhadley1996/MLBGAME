@@ -1,7 +1,10 @@
 {% from "_icons.html" import icon %}
 <section class="photo-picker no-print" aria-labelledby="photo-picker-title">
   <h2 id="photo-picker-title">{{ icon('photo') }} Change photo</h2>
-  <p class="quiet">Pick an action shot, paste a link, or upload a photo from this computer. The card face and print stay clean.</p>
+  <p class="quiet">Pick a photo, search for more, paste a link, or upload one. Whatever you choose is saved to your photo library and reused for this player's other cards.</p>
+  {% if picker.library %}
+  <p class="photo-library-note">Using your photo library: {{ picker.library.season }}{% if picker.library.team %} {{ picker.library.team }}{% endif %} photo{% if not picker.library.exact %} (closest season on file){% endif %}.</p>
+  {% endif %}
   {% if photo_error %}<p class="error">{{ photo_error }}</p>{% endif %}
   {% if photo_ok %}<p class="ok">{{ photo_ok }}</p>{% endif %}
 
@@ -25,8 +28,9 @@
       <input type="hidden" name="action" value="url">
       <input type="hidden" name="url" value="{{ c.url }}">
       <button class="photo-thumb" title="{{ c.label }}">
-        <img src="{{ c.thumb }}" alt="{{ c.label }}">
-        <span>{{ c.label }}</span>
+        <img src="{{ c.thumb }}" alt="{{ c.label }}" loading="lazy">
+        <span class="photo-thumb-source">{{ c.source_label or c.source }}</span>
+        <span class="photo-thumb-title">{{ c.label }}</span>
       </button>
     </form>
     {% endfor %}
@@ -41,12 +45,23 @@
   {% endif %}
   </div>
 
+  <form class="photo-search-form" id="photo-search-form" onsubmit="return false">
+    <div>
+      <label for="photo-search">Find more</label>
+      <input id="photo-search" type="search" value="{{ card.name }} {{ opts.year }}" placeholder="Player name and year">
+    </div>
+    <button class="btn" type="submit" id="photo-search-go">Search</button>
+  </form>
+  <p class="quiet" id="photo-search-status" hidden></p>
+  <div class="photo-candidates" id="photo-search-results" hidden></div>
+
   <form method="post" action="/card/photo" class="photo-url-form">
     <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
     <input type="hidden" name="year" value="{{ opts.year }}">
     <input type="hidden" name="kind" value="{{ opts.kind }}">
     <input type="hidden" name="next" value="{{ photo_next }}">
     <input type="hidden" name="action" value="url">
+    <input type="hidden" name="team" value="{{ picker.team or photo_team or '' }}">
     <div>
       <label for="photo-url">Paste image URL</label>
       <input id="photo-url" name="url" type="url" inputmode="url" placeholder="https://"
@@ -61,6 +76,7 @@
     <input type="hidden" name="kind" value="{{ opts.kind }}">
     <input type="hidden" name="next" value="{{ photo_next }}">
     <input type="hidden" name="action" value="upload">
+    <input type="hidden" name="team" value="{{ picker.team or photo_team or '' }}">
     <div>
       <label for="photo-file">Upload from computer</label>
       <input id="photo-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required>
@@ -109,18 +125,77 @@
     </div>
   </form>
 
-  {% if picker.custom %}
+  {% if picker.custom or (picker.library and picker.library.exact) %}
   <form method="post" action="/card/photo">
     <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
     <input type="hidden" name="year" value="{{ opts.year }}">
     <input type="hidden" name="kind" value="{{ opts.kind }}">
     <input type="hidden" name="next" value="{{ photo_next }}">
     <input type="hidden" name="action" value="reset">
+    <input type="hidden" name="team" value="{{ picker.team or photo_team or '' }}">
     <button class="btn">Reset to auto photo</button>
   </form>
   {% endif %}
 </section>
 <script>
+function sdPhotoChoice(wrap, c) {
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = "/card/photo";
+  [["mlbam", wrap.dataset.mlbam], ["year", wrap.dataset.year], ["kind", wrap.dataset.kind],
+   ["next", wrap.dataset.next], ["team", wrap.dataset.team || ""],
+   ["action", "url"], ["url", c.url]].forEach(([name, value]) => {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value || "";
+    form.appendChild(input);
+  });
+  const btn = document.createElement("button");
+  btn.className = "photo-thumb";
+  btn.title = c.label || "Photo";
+  const img = document.createElement("img");
+  img.src = c.thumb || c.url;
+  img.alt = c.label || "Photo";
+  img.loading = "lazy";
+  const src = document.createElement("span");
+  src.className = "photo-thumb-source";
+  src.textContent = c.source_label || c.source || "";
+  const title = document.createElement("span");
+  title.className = "photo-thumb-title";
+  title.textContent = c.label || "Photo";
+  btn.appendChild(img);
+  btn.appendChild(src);
+  btn.appendChild(title);
+  form.appendChild(btn);
+  return form;
+}
+(function () {
+  const wrap = document.getElementById("photo-candidates-wrap");
+  const go = document.getElementById("photo-search-form");
+  if (!wrap || !go) return;
+  const input = document.getElementById("photo-search");
+  const status = document.getElementById("photo-search-status");
+  const box = document.getElementById("photo-search-results");
+  go.addEventListener("submit", function () {
+    const q = (input.value || "").trim();
+    if (!q) return;
+    status.hidden = false;
+    status.textContent = "Searching…";
+    box.hidden = true;
+    box.innerHTML = "";
+    fetch("/card/photo/search?" + new URLSearchParams({q: q}).toString(), {credentials: "same-origin"})
+      .then((r) => r.ok ? r.json() : Promise.reject())
+      .then((data) => {
+        const list = data.candidates || [];
+        if (!list.length) { status.textContent = "Nothing found. Try different words, or paste a link."; return; }
+        status.textContent = "Tap a photo to use it. It's saved to your photo library.";
+        list.forEach((c) => box.appendChild(sdPhotoChoice(wrap, c)));
+        box.hidden = false;
+      })
+      .catch(() => { status.textContent = "Search isn't answering right now. Paste a link or upload one."; });
+  });
+})();
 (function () {
   const wrap = document.getElementById("photo-candidates-wrap");
   if (!wrap || wrap.dataset.pending !== "1") return;
@@ -150,32 +225,7 @@
       if (cardImg && data.framing && typeof sdApplyPhotoFrame === "function") {
         sdApplyPhotoFrame(cardImg, data.framing);
       }
-      list.forEach((c) => {
-        const form = document.createElement("form");
-        form.method = "post";
-        form.action = "/card/photo";
-        [["mlbam", wrap.dataset.mlbam], ["year", wrap.dataset.year], ["kind", wrap.dataset.kind],
-         ["next", wrap.dataset.next], ["team", wrap.dataset.team || ""],
-         ["action", "url"], ["url", c.url]].forEach(([name, value]) => {
-          const input = document.createElement("input");
-          input.type = "hidden";
-          input.name = name;
-          input.value = value || "";
-          form.appendChild(input);
-        });
-        const btn = document.createElement("button");
-        btn.className = "photo-thumb";
-        btn.title = c.label || "Photo";
-        const img = document.createElement("img");
-        img.src = c.thumb || c.url;
-        img.alt = c.label || "Photo";
-        const span = document.createElement("span");
-        span.textContent = c.label || "Photo";
-        btn.appendChild(img);
-        btn.appendChild(span);
-        form.appendChild(btn);
-        box.appendChild(form);
-      });
+      list.forEach((c) => box.appendChild(sdPhotoChoice(wrap, c)));
     })
     .catch(() => {
       if (status) status.textContent = "Could not look up photos right now. Paste a link or upload one.";

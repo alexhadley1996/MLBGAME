@@ -338,6 +338,10 @@ def card_face(card, mlbam=None):
         photo_style = css_photo_style(framing)
         if row.get("updated") and hasattr(row["updated"], "timestamp"):
             stamp = str(int(row["updated"].timestamp()))
+        if not stamp:                          # library photo: new pick = new address
+            lib = db.library_best(mlbam, year, card.get("team"))
+            if lib:
+                stamp = f"lib{lib['id']}"
     photo, photo_fallback = photo_urls(mlbam, year, kind, stamp, card.get("team"))
     icons = list(card.get("icons") or season_icons(mlbam, card.get("year")))
     return {
@@ -348,6 +352,7 @@ def card_face(card, mlbam=None):
         "salary": card.get("salary") or "",
         "photo": photo,
         "photo_fallback": photo_fallback,
+        "photo_trusted": bool(stamp),          # picked/uploaded/library: a real photo, skip placeholder checks
         "photo_mlbam": mlbam or "",
         "photo_year": year or "",
         "photo_kind": kind or "",

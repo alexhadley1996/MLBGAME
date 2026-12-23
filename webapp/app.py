@@ -682,9 +682,35 @@ def card_photo(request: Request, mlbam: int, year: int, kind: str, team: str = "
     if found["kind"] == "upload":
         return Response(found["data"], media_type=found["mime"],
                         headers={"Cache-Control": "private, max-age=60"})
+    if found["kind"] == "library":
+        # Revalidate each time (cheap 304) so a newly picked photo shows at once.
+        if request.headers.get("if-none-match") == found["etag"]:
+            return Response(status_code=304, headers={"ETag": found["etag"]})
+        data, mime, _created = db.library_data(found["id"])
+        if data:
+            return Response(data, media_type=mime,
+                            headers={"ETag": found["etag"], "Cache-Control": "private, no-cache"})
     if found["kind"] == "redirect":
         return RedirectResponse(found["url"], status_code=302)
-    raise HTTPException(404, "No photo for this card.")
+    # never cached: once a photo is picked, the card must show it right away
+    return Response(photos.silhouette_svg(kind), media_type="image/svg+xml",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/card/photo/search")
+def photo_search(request: Request, q: str = ""):
+    """'Find more': photos for a typed search, for someone to pick from."""
+    need_login(request)
+    return JSONResponse({"candidates": photos.find_more(q)})
+
+
+def _card_team(mlbam, year, kind):
+    """The card's team when a form didn't send one (from its saved card)."""
+    saved = db.get_built(kind, mlbam, year, C.DEFAULT_REGRESSION, cardstore.VERSION)
+    try:
+        return (json.loads(saved).get("team") or "") if saved else ""
+    except Exception:
+        return ""
 
 
 @app.post("/card/photo")
@@ -699,27 +725,35 @@ async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = 
     if kind not in ("hitter", "pitcher"):
         raise HTTPException(400, "Unknown card options.")
     nxt = _safe_next(next, mlbam, year, kind)
+    team = (team or _card_team(mlbam, year, kind) or "").strip().upper()
     try:
         if action == "url":
             clean = photos.validate_image_url(url)
-            cached = photos.lookup(mlbam, year, team or None, fetch=False)
-            # Prefer framing already computed for this candidate.
-            framing = photos.framing_for_url(clean, (cached or {}).get("candidates") or [])
-            db.save_card_photo(mlbam, year, kind, "url", url=clean, focus="auto",
-                               focus_x=framing["focus_x"], focus_y=framing["focus_y"],
-                               zoom=framing["zoom"])
-            return _photo_redirect(nxt, ok="Photo link saved.")
+            try:
+                # Copy it into the photo library: instant from then on, and reused
+                # for this player's other cards.
+                photos.save_url_to_library(mlbam, year, team, clean, source="picked")
+                db.reset_card_photo(mlbam, year, kind)
+                return _photo_redirect(nxt, ok="Photo saved to your photo library.")
+            except ValueError:
+                # Some sites refuse copies but allow showing the image: keep it as a link.
+                cached = photos.lookup(mlbam, year, team or None, fetch=False)
+                framing = photos.framing_for_url(clean, (cached or {}).get("candidates") or [])
+                db.save_card_photo(mlbam, year, kind, "url", url=clean, focus="auto",
+                                   focus_x=framing["focus_x"], focus_y=framing["focus_y"],
+                                   zoom=framing["zoom"])
+                return _photo_redirect(nxt, ok="Saved as a link (that site wouldn't let us keep a copy).")
         if action == "upload":
             if file is None:
                 raise ValueError("Choose a JPEG, PNG, or WebP photo.")
             raw = await file.read()
-            data, mime = photos.process_upload(raw, file.content_type or "")
-            framing = photos.framing_for_bytes(data)
-            db.save_card_photo(mlbam, year, kind, "upload", mime=mime, data=data, focus="auto",
-                               focus_x=framing["focus_x"], focus_y=framing["focus_y"],
-                               zoom=framing["zoom"])
-            return _photo_redirect(nxt, ok="Photo uploaded.")
+            photos.process_upload(raw, file.content_type or "")       # size and type checks
+            photos.save_to_library(mlbam, year, team, raw, "upload",
+                                   f"uploaded by {user(request)['username']}")
+            db.reset_card_photo(mlbam, year, kind)
+            return _photo_redirect(nxt, ok="Photo uploaded to your photo library.")
         if action == "reset":
+            db.delete_library_photo(mlbam, year, team)
             db.reset_card_photo(mlbam, year, kind)
             return _photo_redirect(nxt, ok="Back to the auto photo.")
         if action == "focus":
