@@ -75,14 +75,38 @@
     <input type="hidden" name="next" value="{{ photo_next }}">
     <input type="hidden" name="action" value="focus">
     <div>
-      <label for="photo-focus">Framing</label>
+      <label for="photo-focus">Framing preset</label>
       <select id="photo-focus" name="focus" onchange="this.form.submit()">
         <option value="auto" {% if picker.focus == 'auto' %}selected{% endif %}>Auto</option>
         <option value="top" {% if picker.focus == 'top' %}selected{% endif %}>Top</option>
         <option value="center" {% if picker.focus == 'center' %}selected{% endif %}>Center</option>
+        {% if picker.focus == 'custom' %}<option value="custom" selected>Custom (dragged)</option>{% endif %}
       </select>
     </div>
     <noscript><button class="btn">Save framing</button></noscript>
+  </form>
+
+  <form method="post" action="/card/photo" class="photo-reframe-form" id="photo-reframe-form">
+    <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
+    <input type="hidden" name="year" value="{{ opts.year }}">
+    <input type="hidden" name="kind" value="{{ opts.kind }}">
+    <input type="hidden" name="next" value="{{ photo_next }}">
+    <input type="hidden" name="action" value="reframe">
+    <input type="hidden" name="focus_x" id="reframe-x" value="{{ picker.framing.focus_x }}">
+    <input type="hidden" name="focus_y" id="reframe-y" value="{{ picker.framing.focus_y }}">
+    <div class="reframe-head">
+      <button type="button" class="btn" id="reframe-toggle">Drag photo to reframe</button>
+      <span class="quiet reframe-hint" id="reframe-hint">Click to drag the card photo onto the right player.</span>
+    </div>
+    <div class="reframe-controls" id="reframe-controls" hidden>
+      <label for="reframe-zoom">Zoom <span id="reframe-zoom-val">{{ '%.2f'|format(picker.framing.zoom or 1.0) }}×</span></label>
+      <input id="reframe-zoom" name="zoom" type="range" min="1" max="3" step="0.05"
+             value="{{ picker.framing.zoom or 1.0 }}">
+      <div class="row reframe-actions">
+        <button type="submit" class="btn btn-primary">Save framing</button>
+        <button type="button" class="btn" id="reframe-cancel">Cancel</button>
+      </div>
+    </div>
   </form>
 
   {% if picker.custom %}
@@ -156,5 +180,125 @@
     .catch(() => {
       if (status) status.textContent = "Could not look up photos right now. Paste a link or upload one.";
     });
+})();
+</script>
+
+<script>
+(function () {
+  const form = document.getElementById("photo-reframe-form");
+  const toggle = document.getElementById("reframe-toggle");
+  const controls = document.getElementById("reframe-controls");
+  const hint = document.getElementById("reframe-hint");
+  const cancelBtn = document.getElementById("reframe-cancel");
+  const xInput = document.getElementById("reframe-x");
+  const yInput = document.getElementById("reframe-y");
+  const zInput = document.getElementById("reframe-zoom");
+  const zVal = document.getElementById("reframe-zoom-val");
+  const card = document.querySelector(".card-stage .sd-card");
+  const img = card ? card.querySelector(".sd-photo") : null;
+  if (!form || !toggle || !card || !img) return;
+
+  let active = false;
+  let dragging = false;
+  let startX = 0, startY = 0, origX = 50, origY = 34;
+  const saved = {
+    x: parseFloat(xInput.value) || 50,
+    y: parseFloat(yInput.value) || 34,
+    z: parseFloat(zInput.value) || 1.0,
+  };
+  let cur = { ...saved };
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function readLive() {
+    const sx = parseFloat(img.style.getPropertyValue("--photo-x"));
+    const sy = parseFloat(img.style.getPropertyValue("--photo-y"));
+    const sz = parseFloat(img.style.getPropertyValue("--photo-zoom"));
+    if (!Number.isNaN(sx)) cur.x = clamp(sx, 0, 100);
+    if (!Number.isNaN(sy)) cur.y = clamp(sy, 0, 100);
+    if (!Number.isNaN(sz)) cur.z = clamp(sz, 1, 3.0);
+  }
+
+  function apply() {
+    const x = Math.round(clamp(cur.x, 0, 100) * 10) / 10;
+    const y = Math.round(clamp(cur.y, 0, 100) * 10) / 10;
+    const z = Math.round(clamp(cur.z, 1, 3.0) * 100) / 100;
+    xInput.value = String(x);
+    yInput.value = String(y);
+    zInput.value = String(z);
+    zVal.textContent = z.toFixed(2) + "× (" + Math.round(x) + "% / " + Math.round(y) + "%)";
+    img.dataset.framed = "1";
+    img.classList.remove("sd-photo-top", "sd-photo-center");
+    img.classList.add("sd-photo-auto");
+    img.style.setProperty("--photo-x", x + "%");
+    img.style.setProperty("--photo-y", y + "%");
+    img.style.setProperty("--photo-xn", String(x / 100));
+    img.style.setProperty("--photo-yn", String(y / 100));
+    img.style.setProperty("--photo-zoom", String(z));
+    img.style.objectPosition = x + "% " + y + "%";
+    img.style.transform = "none";
+  }
+
+  function setActive(on) {
+    active = on;
+    card.classList.toggle("is-reframing", on);
+    controls.hidden = !on;
+    toggle.textContent = on ? "Dragging enabled" : "Drag photo to reframe";
+    hint.textContent = on
+      ? "Drag directly on the card photo (use Zoom to pan further on both axes), then click Save framing."
+      : "Click to drag the card photo onto the right player.";
+    if (on) {
+      readLive();
+      saved.x = cur.x; saved.y = cur.y; saved.z = cur.z;
+      apply();
+    }
+  }
+
+  toggle.addEventListener("click", function () { setActive(!active); });
+  cancelBtn.addEventListener("click", function () {
+    cur = { ...saved };
+    apply();
+    setActive(false);
+  });
+  zInput.addEventListener("input", function () {
+    cur.z = parseFloat(zInput.value) || 1.0;
+    apply();
+  });
+
+  card.addEventListener("pointerdown", function (e) {
+    if (!active) return;
+    e.preventDefault();
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    origX = cur.x;
+    origY = cur.y;
+    card.classList.add("is-dragging");
+    if (card.setPointerCapture) card.setPointerCapture(e.pointerId);
+  });
+
+  card.addEventListener("pointermove", function (e) {
+    if (!active || !dragging) return;
+    const rect = card.getBoundingClientRect();
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    // Dragging the photo right reveals more of the left side (smaller focus_x).
+    // Responsive full-range panning across the entire photo
+    const sens = 150 / Math.max(1, cur.z * 0.65);
+    cur.x = clamp(origX - (dx / Math.max(120, rect.width)) * sens, 0, 100);
+    cur.y = clamp(origY - (dy / Math.max(160, rect.height)) * sens, 0, 100);
+    apply();
+  });
+
+  function stopDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    card.classList.remove("is-dragging");
+    if (card.releasePointerCapture && e && e.pointerId != null) {
+      try { card.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+  }
+  card.addEventListener("pointerup", stopDrag);
+  card.addEventListener("pointercancel", stopDrag);
 })();
 </script>

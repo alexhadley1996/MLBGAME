@@ -883,3 +883,12 @@ input[type=text], input[type=password], input[type=search], input[type=url], inp
 
 /* second team logo for players who changed teams mid-season */
 .sd-logo.sd-logo-2 { left: 48px; }
+/* Manual drag-to-reframe controls */
+.photo-reframe-form { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid rgba(0, 0, 0, 0.08); }
+.reframe-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.reframe-controls { margin-top: 0.65rem; display: grid; gap: 0.45rem; }
+.reframe-controls input[type="range"] { width: 100%; accent-color: #11882e; }
+.reframe-actions { gap: 0.5rem; margin-top: 0.25rem; }
+.sd-card.is-reframing { cursor: grab; touch-action: none; user-select: none; outline: 3px solid #d92323; outline-offset: 3px; }
+.sd-card.is-reframing.is-dragging { cursor: grabbing; }
+.sd-card.is-reframing * { pointer-events: none; }
