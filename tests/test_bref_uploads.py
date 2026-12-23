@@ -91,3 +91,21 @@ def test_pitcher_skips_pages_when_season_uploaded(monkeypatch):
     _no_pages(monkeypatch)
     s = assemble.pitcher(570649, 2014, Store({"bat_baserunning": BASERUN}))
     assert s.salary is None
+
+
+def test_id_in_unlabeled_trailing_column():
+    # group row without "-additional", real header's last cell blank: ids still read
+    text = (",,,,,,Batted Ball,,,\n"
+            "Rk,Player,Age,Team,Lg,PA,LD%,GB%,FB%,\n"
+            "1,Aaron Judge,32,NYY,AL,704,21.1%,32.5%,46.4%,judgeaa01\n"
+            ",MLB Average,,,,,20.3%,42.5%,37.2%,\n"
+            ",LgAvg per 600 PA,,,,600,,,,\n")
+    table, rows = bref_csv.read(text)
+    assert table == "bat_advanced" and "judgeaa01" in rows
+    assert not any("average" in k or "lgavg" in k for k in rows)
+
+
+def test_fg_rows_kind_fits_bref_kinds():
+    from webapp import db
+    longest = max(len("bref:" + t) for t in list(bref_csv.LABELS))
+    assert db.fg_rows.c.kind.type.length >= longest

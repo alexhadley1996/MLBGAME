@@ -39,7 +39,7 @@ cards = Table("cards", meta,
 
 fg_rows = Table("fg_rows", meta,
                 Column("id", Integer, primary_key=True),
-                Column("kind", String(12)),          # players / parks / constants
+                Column("kind", String(32)),          # players / parks / constants / bref:<table>
                 Column("season", Integer),
                 Column("key", String(60)),           # mlb id, team nickname, or ""
                 Column("data", Text),
@@ -144,6 +144,14 @@ def _migrate():
             with engine.begin() as con:
                 con.exec_driver_sql("DROP TABLE photo_cache")
             photo_cache.create(engine, checkfirst=True)
+    # fg_rows.kind was VARCHAR(12); Baseball Reference tables use longer kinds
+    # like "bref:bat_baserunning". SQLite doesn't enforce lengths, Postgres does.
+    if "fg_rows" in names and engine.dialect.name == "postgresql":
+        kind = next((c for c in insp.get_columns("fg_rows") if c["name"] == "kind"), None)
+        length = getattr(kind["type"], "length", None) if kind else None
+        if length is not None and length < 32:
+            with engine.begin() as con:
+                con.exec_driver_sql("ALTER TABLE fg_rows ALTER COLUMN kind TYPE VARCHAR(32)")
 
 
 def now():

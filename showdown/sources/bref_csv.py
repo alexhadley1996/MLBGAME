@@ -83,6 +83,11 @@ def _rows(text):
             header[j] = group[j].strip()
     if group and len(group) > len(header):    # group row carries a column the header row lacks
         header += [g.strip() for g in group[len(header):]]
+    width = max([len(header)] + [len(c) for c in data[:50]])
+    header += [""] * (width - len(header))
+    for j, h in enumerate(header):            # still blank (no group label): keep it, named, so
+        if not h:                             # a trailing player-id column isn't thrown away
+            header[j] = f"_blank{j}"
     out = []
     for cells in data:
         r = {header[j]: (cells[j] or "").strip() for j in range(min(len(header), len(cells))) if header[j]}
@@ -108,6 +113,9 @@ def detect(cols):
 def _player_id(r):
     for k, v in r.items():
         if k.endswith("-additional") and _ID.match(v or ""):
+            return v
+    for k, v in r.items():                    # unlabeled trailing column holding the id
+        if k.startswith("_blank") and _ID.match(v or ""):
             return v
     return None
 
