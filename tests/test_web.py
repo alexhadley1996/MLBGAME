@@ -119,9 +119,11 @@ def test_prebuild_runs_in_background(monkeypatch):
     # a restart in the middle of a run picks it back up, skipping finished cards
     db.set_job("prebuild", {"year": 2026})
     from webapp import app as appmod
+    appmod.RESUME_DELAY_SECONDS = 0
+    before = cardstore.STATE["finished"]
     appmod.resume_prebuild()
-    for _ in range(100):
-        if not cardstore.STATE["running"]:
+    for _ in range(200):
+        if cardstore.STATE["finished"] != before and not cardstore.STATE["running"]:
             break
         time.sleep(0.05)
     assert (cardstore.STATE["skipped"], cardstore.STATE["built"]) == (2, 0)

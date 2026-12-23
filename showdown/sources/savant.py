@@ -22,6 +22,7 @@ from .http import season_age
 _MEMO = {}
 _MEMO_LOCK = _threading.Lock()
 MEMO_SECONDS = 6 * 3600
+MEMO_MAX = 24             # about two seasons' worth of Savant tables
 
 
 def _season_memo(fn):
@@ -36,6 +37,9 @@ def _season_memo(fn):
         value = fn(*args, **kw)
         with _MEMO_LOCK:
             _MEMO[key] = (_time.time(), value)
+            if len(_MEMO) > MEMO_MAX:            # oldest out: memory on the free plan is tight
+                for k, _v in sorted(_MEMO.items(), key=lambda kv: kv[1][0])[:len(_MEMO) - MEMO_MAX]:
+                    del _MEMO[k]
         return value
     return wrapper
 

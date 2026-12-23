@@ -195,8 +195,17 @@ def resume_prebuild():
     except Exception:
         job = None
     if job and job.get("year") and not os.environ.get("NO_RESUME"):
-        start_prebuild(int(job["year"]), force=bool(job.get("force")), since=job.get("since"),
-                       fast=bool(job.get("fast")))
+        import threading, time as _t
+
+        def later():
+            _t.sleep(RESUME_DELAY_SECONDS)   # let the site finish starting (and pass Render's
+            start_prebuild(int(job["year"]),  # startup check) before the heavy work begins
+                           force=bool(job.get("force")), since=job.get("since"),
+                           fast=bool(job.get("fast")))
+        threading.Thread(target=later, daemon=True).start()
+
+
+RESUME_DELAY_SECONDS = int(os.environ.get("RESUME_DELAY_SECONDS", "90"))
 
 
 @app.post("/admin/prebuild")

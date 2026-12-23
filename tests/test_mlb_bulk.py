@@ -38,3 +38,27 @@ def test_bulk_tables(monkeypatch):
     assert sum("/stats?stats=season&group=hitting" in u for u in calls) == 1           # one season download
     assert mlb.person(1, 2024) == {"name": "One", "bats": "L", "throws": "R"}
     assert mlb.person(9, 2024)["bats"] == "S"                       # not in the table: asked directly
+
+
+def test_bulk_tables_are_compact_and_capped(monkeypatch):
+    calls = []
+    monkeypatch.setattr(mlb, "get", _fake_get(calls))
+    monkeypatch.setattr(mlb, "_bulk_off", False)
+    mlb._bulk.clear()
+    rows = mlb.season_splits(1, 2024, "hitting")
+    assert set(rows[0]) <= {"stat", "team"}                      # only what cards use is kept
+    assert "fields=" in next(u for u in calls if "group=hitting" in u)
+    for y in (2022, 2023, 2024, 2025):
+        mlb._season_table(y, "hitting")
+    assert {k[0] for k in mlb._bulk} == {2024, 2025}               # two seasons in memory at most
+
+
+def test_bulk_table_without_needed_stats_falls_back(monkeypatch):
+    def get(url, max_age_days=30, as_json=False):
+        if "playerPool=ALL" in url:
+            return {"stats": [{"splits": [{"player": {"id": 1}, "team": {"id": 1}, "stat": {"gamesPlayed": 3}}]}]}
+        return {"stats": [{"splits": [{"stat": {"plateAppearances": 7}}]}]}
+    monkeypatch.setattr(mlb, "get", get)
+    monkeypatch.setattr(mlb, "_bulk_off", False)
+    mlb._bulk.clear()
+    assert mlb.season_splits(1, 2024, "hitting")[0]["stat"]["plateAppearances"] == 7

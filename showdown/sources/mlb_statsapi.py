@@ -6,6 +6,7 @@ player pages don't show.
 STATUS: written against the public API's documented shape; not yet run live
 (this build environment can't reach statsapi.mlb.com).
 """
+import gc
 import threading
 import time
 from urllib.parse import quote
@@ -20,9 +21,43 @@ API = "https://statsapi.mlb.com/api/v1"
 # fallback (a player missing from the table, or a traded player whose table
 # rows don't include a combined line).
 BULK_MEMO_SECONDS = 6 * 3600
+BULK_MEMO_SEASONS = 2          # Render's free plan has 512 MB: keep only recent seasons in memory
 _bulk = {}
 _bulk_lock = threading.Lock()
 _bulk_off = False      # tests and fixtures can switch the bulk path off
+
+# Only the stats cards use, so the season download stays small (MLB's "fields"
+# filter) and so what's kept in memory is small even if the filter is ignored.
+STAT_KEYS = {
+    "hitting": ["plateAppearances", "atBats", "hits", "doubles", "triples", "homeRuns",
+                "baseOnBalls", "intentionalWalks", "strikeOuts", "hitByPitch", "sacFlies",
+                "sacBunts", "stolenBases", "caughtStealing", "groundIntoDoublePlay"],
+    "pitching": ["battersFaced", "inningsPitched", "gamesPlayed", "gamesPitched", "gamesStarted",
+                 "hits", "doubles", "triples", "homeRuns", "baseOnBalls", "strikeOuts",
+                 "hitByPitch", "sacFlies", "sacBunts", "stolenBases", "caughtStealing", "pickoffs"],
+    "fielding": ["innings", "games", "gamesStarted", "stolenBases", "caughtStealing"],
+}
+_MUST = {"hitting": "plateAppearances", "pitching": "battersFaced", "fielding": "innings"}
+
+
+def _remember(key, value):
+    with _bulk_lock:
+        _bulk[key] = (time.time(), value)
+        seasons = sorted({k[0] for k in _bulk}, key=lambda y: max(t for (yy, _), (t, _v) in _bulk.items() if yy == y))
+        for old in seasons[:-BULK_MEMO_SEASONS]:
+            for k in [k for k in _bulk if k[0] == old]:
+                del _bulk[k]
+
+
+def _compact(sp, group):
+    stat = sp.get("stat") or {}
+    out = {"stat": {k: stat[k] for k in STAT_KEYS[group] if k in stat}}
+    pos = stat.get("position") or sp.get("position")
+    if pos:
+        out["stat"]["position"] = {"abbreviation": pos.get("abbreviation")}
+    if "team" in sp:
+        out["team"] = {"id": (sp.get("team") or {}).get("id")}
+    return out
 
 
 def _season_table(year, group):
@@ -33,19 +68,28 @@ def _season_table(year, group):
     hit = _bulk.get(key)
     if hit and time.time() - hit[0] < BULK_MEMO_SECONDS:
         return hit[1]
+    fields = ",".join(["stats", "splits", "player", "id", "team", "stat", "position",
+                       "abbreviation"] + STAT_KEYS[group])
+    table = None
     try:
         d = get(f"{API}/stats?stats=season&group={group}&season={year}&sportId=1"
-                f"&playerPool=ALL&limit=10000", max_age_days=season_age(year), as_json=True)
+                f"&playerPool=ALL&limit=10000&fields={fields}",
+                max_age_days=season_age(year), as_json=True)
+        splits = (d.get("stats") or [{}])[0].get("splits", [])
+        del d
         table = {}
-        for sp in (d.get("stats") or [{}])[0].get("splits", []):
+        for sp in splits:
             pid = (sp.get("player") or {}).get("id")
             if pid:
-                table.setdefault(int(pid), []).append(sp)
-        table = table or None
+                table.setdefault(int(pid), []).append(_compact(sp, group))
+        del splits
+        sample = next(iter(table.values()), [{}])[0].get("stat", {})
+        if not table or _MUST[group] not in sample:
+            table = None            # empty or missing what cards need: ask player by player
     except Exception:
         table = None
-    with _bulk_lock:
-        _bulk[key] = (time.time(), table)
+    gc.collect()
+    _remember(key, table)
     return table
 
 
@@ -57,16 +101,21 @@ def _season_people(year):
     hit = _bulk.get(key)
     if hit and time.time() - hit[0] < BULK_MEMO_SECONDS:
         return hit[1]
+    people = None
     try:
-        d = get(f"{API}/sports/1/players?season={year}", max_age_days=season_age(year), as_json=True)
-        people = {int(p["id"]): {"name": p["fullName"], "bats": p.get("batSide", {}).get("code", "R"),
-                                 "throws": p.get("pitchHand", {}).get("code", "R")}
+        d = get(f"{API}/sports/1/players?season={year}"
+                f"&fields=people,id,fullName,batSide,pitchHand,code",
+                max_age_days=season_age(year), as_json=True)
+        people = {int(p["id"]): {"name": p.get("fullName", ""),
+                                 "bats": (p.get("batSide") or {}).get("code", "R"),
+                                 "throws": (p.get("pitchHand") or {}).get("code", "R")}
                   for p in d.get("people", []) if p.get("id")}
+        del d
         people = people or None
     except Exception:
         people = None
-    with _bulk_lock:
-        _bulk[key] = (time.time(), people)
+    gc.collect()
+    _remember(key, people)
     return people
 
 
