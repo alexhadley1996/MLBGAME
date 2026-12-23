@@ -405,3 +405,18 @@ def test_two_team_logos(monkeypatch):
     db.put_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION, json.dumps(saved))
     page = c.get("/card?mlbam=683002&year=2026&kind=hitter").text
     assert page.count('class="sd-logo') >= 2 and "sd-logo-2" in page and "BAL / NYY" in page
+
+
+def test_bref_upload_page():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    page = c.get("/uploads?year=2014").text
+    assert "Baseball Reference season tables" in page and "2014-baserunning-batting.shtml" in page
+    csvt = ("Rk,Player,Age,Team,Lg,PA,ROE,XI,SB,CS,SB%,XBT%,Player-additional\n"
+            "1,Ian Kinsler,32,DET,AL,726,7,0,15,7,68%,48%,kinslia01\n")
+    r = c.post("/uploads/bref", data={"year": 2014, "pasted": csvt})
+    assert "Baserunning (batting) for 2014, 1 players" in r.text
+    from webapp import db
+    st = db.Store()
+    assert st.bref_has(2014, "bat_baserunning") and st.bref(2014, "bat_baserunning", "kinslia01")["ROE"] == 7
+    assert db.bref_summary()[2014]["bat_baserunning"] == 1
+    assert "not a Baseball Reference table" in c.post("/uploads/bref", data={"year": 2014, "pasted": "a,b\n1,2"}).text

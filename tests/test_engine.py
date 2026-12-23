@@ -256,6 +256,7 @@ def test_savant_park_page_parsing(monkeypatch):
     page = ('<script>var data = [{"venue_id": 19, "venue_name": "Coors Field", '
             '"name_display_club": "Rockies", "main_team_id": 115, "index_1b": "110", '
             '"index_hr": "112", "index_so": "90"}];</script>')
-    monkeypatch.setattr(savant, "get", lambda url: "<html>" if "csv" in url else page)
+    monkeypatch.setattr(savant, "get", lambda url, **k: "<html>" if "csv" in url else page)
+    savant._MEMO.clear()
     t = savant.park_factors(2025)
     assert t["115"]["HR"] == 112 and t["rockies"]["1B"] == 110 and t["coors field"]["SO"] == 90

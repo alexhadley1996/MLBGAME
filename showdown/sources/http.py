@@ -7,6 +7,9 @@ import os
 import time
 import json
 import hashlib
+import base64
+import zlib
+import datetime as _dt
 from urllib.parse import urlparse
 
 import requests
@@ -59,6 +62,30 @@ def _db():
     return _engine
 
 
+_Z = "z1:"   # cached bodies are stored compressed (pages run 0.5-1 MB; this keeps the database small)
+
+
+def _pack(text):
+    return _Z + base64.b64encode(zlib.compress(text.encode("utf-8"), 6)).decode("ascii")
+
+
+def _unpack(body):
+    if body and body.startswith(_Z):
+        return zlib.decompress(base64.b64decode(body[len(_Z):])).decode("utf-8")
+    return body
+
+
+def season_age(year, now=None):
+    """Cache life for a season's data: a finished season never changes, so keep it ~forever."""
+    now = now or _dt.date.today()
+    try:
+        year = int(year)
+    except (TypeError, ValueError):
+        return 30
+    finished = year < now.year or (year == now.year and now.month >= 11)
+    return 3650 if finished else 1
+
+
 def get(url, max_age_days=30, as_json=False):
     """GET with caching. Past seasons rarely change, so the default cache is long."""
     key = hashlib.sha1(url.encode()).hexdigest()
@@ -68,6 +95,7 @@ def get(url, max_age_days=30, as_json=False):
     if row:
         fetched_at, body = row[0], row[1]        # (row.t is a built-in Row method, not the column)
         if time.time() - fetched_at < max_age_days * 86400:
+            body = _unpack(body)
             return json.loads(body) if as_json else body
 
     from .. import config as C
@@ -98,5 +126,5 @@ def get(url, max_age_days=30, as_json=False):
         raise
     with eng.begin() as con:
         con.execute(delete(_cache).where(_cache.c.k == key))
-        con.execute(insert(_cache).values(k=key, t=time.time(), body=r.text))
+        con.execute(insert(_cache).values(k=key, t=time.time(), body=_pack(r.text)))
     return r.json() if as_json else r.text

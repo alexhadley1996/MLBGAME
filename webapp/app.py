@@ -697,9 +697,17 @@ def remove(request: Request, cid: int):
 
 # -------------------------------------------------------------- uploads ---
 @app.get("/uploads", response_class=HTMLResponse)
-def uploads(request: Request):
+def uploads(request: Request, year: int = 0):
     need_login(request)
-    return page(request, "uploads.html", summary=db.fg_summary(), message=None)
+    return _uploads_page(request, bref_year=year or None)
+
+
+def _uploads_page(request, message=None, bref_year=None):
+    from showdown.sources import bref_csv
+    year = bref_year or C_PREBUILD_YEAR
+    return page(request, "uploads.html", summary=db.fg_summary(), message=message,
+                bref_summary=db.bref_summary(), bref_tables=bref_csv.TABLES,
+                bref_year=year, bref_pages={t: u.format(year=year) for t, u in bref_csv.PAGES.items()})
 
 
 @app.post("/uploads", response_class=HTMLResponse)
@@ -717,4 +725,30 @@ async def upload(request: Request, files: list[UploadFile] = File(...)):
     _build.cache_clear()
     assemble._LEAGUES.clear()
     db.clear_built()                            # new uploads can change any saved card
-    return page(request, "uploads.html", summary=db.fg_summary(), message=" ".join(msgs))
+    return _uploads_page(request, " ".join(msgs))
+
+
+@app.post("/uploads/bref", response_class=HTMLResponse)
+async def upload_bref(request: Request, year: int = Form(...), pasted: str = Form(""),
+                      files: list[UploadFile] = File(default=[])):
+    """Baseball Reference season tables (CSV export, or the table copied and pasted)."""
+    from showdown.sources import bref_csv
+    need_login(request)
+    u = user(request)
+    texts = [(f.filename, (await f.read()).decode("utf-8", "replace")) for f in files if f and f.filename]
+    if pasted.strip():
+        texts.append(("pasted table", pasted))
+    if not texts:
+        return _uploads_page(request, "Choose a file or paste a table first.", year)
+    msgs = []
+    for label, text in texts:
+        table, rows = bref_csv.read(text)
+        if not table or not rows:
+            msgs.append(f"{label}: not a Baseball Reference table I know (see the list below).")
+            continue
+        n = db.save_bref(year, table, rows, u["id"])
+        msgs.append(f"{label}: {bref_csv.TABLES[table]} for {year}, {n} players.")
+    db.clear_built_year(year)                   # that season's saved cards rebuild with it
+    _build.cache_clear()
+    assemble._LEAGUES.pop(int(year), None)
+    return _uploads_page(request, " ".join(msgs), year)

@@ -13,8 +13,40 @@ from .. import config as C
 BASE = "https://baseballsavant.mlb.com/leaderboard"
 
 
+import re as _re
+import threading as _threading
+import time as _time
+from functools import wraps as _wraps
+from .http import season_age
+
+_MEMO = {}
+_MEMO_LOCK = _threading.Lock()
+MEMO_SECONDS = 6 * 3600
+
+
+def _season_memo(fn):
+    """Keep a parsed season table in memory, so each card doesn't re-read and
+    re-parse the same whole-season download (they run to hundreds of KB)."""
+    @_wraps(fn)
+    def wrapper(*args, **kw):
+        key = (fn.__name__, args, tuple(sorted(kw.items())))
+        hit = _MEMO.get(key)
+        if hit and _time.time() - hit[0] < MEMO_SECONDS:
+            return hit[1]
+        value = fn(*args, **kw)
+        with _MEMO_LOCK:
+            _MEMO[key] = (_time.time(), value)
+        return value
+    return wrapper
+
+
+def _url_year(url):
+    m = _re.search(r"(?:[?&]year|season_end)=(\d{4})", url)
+    return int(m.group(1)) if m else None
+
+
 def _rows(url):
-    text = get(url).lstrip("\ufeff")
+    text = get(url, max_age_days=season_age(_url_year(url))).lstrip("\ufeff")
     return list(csv.DictReader(io.StringIO(text)))
 
 
@@ -30,6 +62,7 @@ def by_player(rows, id_field="player_id"):
     return {int(r[id_field]): r for r in rows if r.get(id_field)}
 
 
+@_season_memo
 def batted_ball(year, kind="batter"):
     """{mlb_id: {GB, LD, FB, PU, pull, center, oppo}} — shares as fractions."""
     rows = _rows(f"{BASE}/batted-ball?year={year}&type={kind}&min=1&csv=true")
@@ -48,11 +81,13 @@ def batted_ball(year, kind="batter"):
     return out
 
 
+@_season_memo
 def sprint_speed(year):
     rows = _rows(f"{BASE}/sprint_speed?year={year}&position=&team=&min=1&csv=true")
     return {int(r["player_id"]): _num(r, "sprint_speed") for r in rows if r.get("player_id")}
 
 
+@_season_memo
 def outs_above_average(year):
     """{mlb_id: [{position, oaa}]} (one row per position when Savant splits them)."""
     rows = _rows(f"{BASE}/outs_above_average?type=Fielder&year={year}&team=&range=year"
@@ -69,12 +104,14 @@ def outs_above_average(year):
     return out
 
 
+@_season_memo
 def arm_strength(year):
     rows = _rows(f"{BASE}/arm-strength?type=player&year={year}&minThrows=1&pos=&team=&csv=true")
     return {int(r["player_id"]): _num(r, "arm_overall", "max_arm_strength")
             for r in rows if r.get("player_id")}
 
 
+@_season_memo
 def expected_stats(year, kind="batter"):
     """{mlb_id: {xBA, xSLG, xwOBA}} (2015+)."""
     rows = _rows(f"{BASE}/expected_statistics?type={kind}&year={year}&position=&team="
@@ -97,6 +134,7 @@ def _pid(r):
     return int(float(v)) if v else None
 
 
+@_season_memo
 def catcher_framing(year):
     """{mlb_id: framing runs} (2015+)."""
     rows = _rows(f"https://baseballsavant.mlb.com/catcher_framing?year={year}&team=&min=1"
@@ -109,6 +147,7 @@ def catcher_framing(year):
     return out
 
 
+@_season_memo
 def catcher_blocking(year):
     """{mlb_id: blocking runs} (2018+)."""
     out = {}
@@ -119,6 +158,7 @@ def catcher_blocking(year):
     return out
 
 
+@_season_memo
 def catcher_throwing(year):
     """{mlb_id: throwing runs} (2016+), caught-stealing runs above average."""
     out = {}
@@ -139,6 +179,7 @@ def _first(row, *names):
     return None
 
 
+@_season_memo
 def park_factors(year, side=""):
     """{key: {team_id, team, venue, 1B, 2B, 3B, HR, BB, SO}} for each venue (2015+).
 
@@ -152,13 +193,13 @@ def park_factors(year, side=""):
            f"&stat=index_wOBA&condition=All&rolling={C.SAVANT_PF_ROLLING}")
     rows = []
     try:
-        text = get(url + "&csv=true").lstrip("\ufeff")
+        text = get(url + "&csv=true", max_age_days=season_age(year)).lstrip("\ufeff")
         if "venue" in text.split("\n", 1)[0].lower():
             rows = list(csv.DictReader(io.StringIO(text)))
     except Exception:
         rows = []
     if not rows:
-        html = get(url)
+        html = get(url, max_age_days=season_age(year))
         m = re.search(r"var\s+data\s*=\s*(\[.*?\]);", html, re.S)
         if not m:
             raise ValueError("park factor rows not found on the Savant page")

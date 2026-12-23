@@ -4,6 +4,37 @@
 {% block main %}
 <div class="page-head">
   <p class="kicker">Press box files</p>
+  <h1>Baseball Reference season tables</h1>
+  <p class="lede">Each table covers every player in a season, so cards for that season never fetch Baseball Reference pages one player at a time. Building a card drops from about 15–25 seconds to a few.</p>
+</div>
+{% if message %}<p class="ok banner-ok">{{ message }}</p>{% endif %}
+<form method="get" action="/uploads" class="row">
+  <div><label for="by">Season</label><input id="by" name="year" type="text" inputmode="numeric" value="{{ bref_year }}" style="max-width:7rem"></div>
+  <button class="btn">Show links</button>
+</form>
+<p>For {{ bref_year }}, open each page, find the player table, then use <b>Share &amp; Export → Get table as CSV</b>. Paste the text below (or save it as a .csv file), one table at a time or several files at once:</p>
+<ul class="notes sheet">
+  {% for t, label in bref_tables.items() %}<li><a href="{{ bref_pages[t] }}" target="_blank" rel="noopener">{{ label }}</a>{% if bref_summary.get(bref_year, {}).get(t) %} <span class="ok">uploaded ({{ bref_summary[bref_year][t] }} players)</span>{% endif %}</li>{% endfor %}
+</ul>
+<p class="quiet">Before 1988 there are no batted-ball numbers, so the two Advanced tables can be skipped; Value tables only matter for salaries (mostly 1985 on).</p>
+<form method="post" action="/uploads/bref" enctype="multipart/form-data" class="upload-panel">
+  <input type="hidden" name="year" value="{{ bref_year }}">
+  <div><label for="bp">Paste a table</label><textarea id="bp" name="pasted" rows="6" style="width:min(100%, 40rem); min-width: 16rem; display:block" placeholder="Rk,Player,Age,Team,..."></textarea></div>
+  <div><label for="bf">Or CSV files</label><input id="bf" name="files" type="file" accept=".csv,.txt" multiple></div>
+  <button class="btn btn-primary">{{ icon('upload') }} Upload for {{ bref_year }}</button>
+</form>
+{% if bref_summary %}
+<div class="table-wrap">
+<table class="ledger">
+  <thead><tr><th>Season</th>{% for t, label in bref_tables.items() %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for season, k in bref_summary.items() %}
+  <tr><td><a href="/uploads?year={{ season }}">{{ season }}</a></td>{% for t in bref_tables %}<td>{{ k.get(t) or '' }}</td>{% endfor %}</tr>
+  {% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+
+<div class="page-head">
   <h1>FanGraphs uploads</h1>
   <p class="lede">FanGraphs doesn't allow automatic downloads, so its stats come from the CSV exports in your membership.
 Upload any of these; the site recognizes each file from its columns, and you can upload several for the same season.</p>
@@ -15,7 +46,6 @@ Upload any of these; the site recognizes each file from its columns, and you can
   <li><b>Guts: wOBA and FIP constants</b>: already built in for 1871–2026. Upload only to add a newer season (a copied table saved as .txt works too).</li>
 </ul>
 <p class="quiet">Leaderboard exports need the MLBAMID column; turn it on in the export settings if it's missing.</p>
-{% if message %}<p class="ok banner-ok">{{ message }}</p>{% endif %}
 <form method="post" action="/uploads" enctype="multipart/form-data" class="upload-panel">
   <div><label for="f">CSV files</label><input id="f" name="files" type="file" accept=".csv" multiple required></div>
   <button class="btn btn-primary">{{ icon('upload') }} Upload</button>

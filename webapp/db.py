@@ -184,13 +184,67 @@ def fg_summary():
         rows = con.execute(select(fg_rows.c.kind, fg_rows.c.season)).all()
     out = {}
     for kind, season in rows:
+        if kind.startswith("bref:"):
+            continue
         out.setdefault(season, {}).setdefault(kind, 0)
         out[season][kind] += 1
     return dict(sorted(out.items(), reverse=True))
 
 
+def save_bref(year, table, rows, user_id):
+    """Replace one season's uploaded Baseball Reference table."""
+    kind = "bref:" + table
+    stamp = now()
+    with engine.begin() as con:
+        con.execute(delete(fg_rows).where(and_(fg_rows.c.kind == kind, fg_rows.c.season == int(year))))
+        batch = [{"kind": kind, "season": int(year), "key": k, "data": json.dumps(v),
+                  "uploaded_by": user_id, "created": stamp} for k, v in rows.items()]
+        for i in range(0, len(batch), 500):
+            con.execute(insert(fg_rows), batch[i:i + 500])
+    return len([k for k in rows if not k.startswith("n:")]) or len(rows)
+
+
+def bref_summary():
+    """{season: {table: players}} for uploaded Baseball Reference tables."""
+    from sqlalchemy import func
+    with engine.connect() as con:
+        rows = con.execute(select(fg_rows.c.kind, fg_rows.c.season, func.count())
+                           .where(fg_rows.c.kind.like("bref:%"))
+                           .where(~fg_rows.c.key.like("n:%"))
+                           .group_by(fg_rows.c.kind, fg_rows.c.season)).all()
+    out = {}
+    for kind, season, n in rows:
+        out.setdefault(season, {})[kind[5:]] = n
+    return dict(sorted(out.items(), reverse=True))
+
+
+def clear_built_year(year):
+    with engine.begin() as con:
+        con.execute(delete(built).where(built.c.year == int(year)))
+
+
 class Store:
-    """FanGraphs uploads, in the shape showdown.assemble expects."""
+    """FanGraphs and Baseball Reference uploads, in the shape showdown.assemble expects."""
+
+    def __init__(self):
+        self._has = {}
+
+    def bref_has(self, season, table):
+        k = (int(season), table)
+        if k not in self._has:
+            with engine.connect() as con:
+                self._has[k] = con.execute(select(fg_rows.c.id).where(and_(
+                    fg_rows.c.kind == "bref:" + table, fg_rows.c.season == int(season))).limit(1)).first() is not None
+        return self._has[k]
+
+    def bref(self, season, table, key):
+        return self._get("bref:" + table, int(season), key) if key else None
+
+    def bref_rows(self, season, table):
+        with engine.connect() as con:
+            rows = con.execute(select(fg_rows.c.key, fg_rows.c.data).where(and_(
+                fg_rows.c.kind == "bref:" + table, fg_rows.c.season == int(season)))).all()
+        return {k: json.loads(d) for k, d in rows} or None
 
     def _get(self, kind, season, key):
         with engine.connect() as con:

@@ -24,6 +24,9 @@ class EmptyStore:
     def fg_player(self, season, mlb_id): return None
     def fg_park(self, season, nickname): return None
     def fg_constants(self, season): return None
+    def bref_has(self, season, table): return False
+    def bref(self, season, table, key): return None
+    def bref_rows(self, season, table): return None
 
 
 class NoData(Exception):
@@ -54,6 +57,28 @@ def guess_kind(mlbam, year):
     return "pitcher" if total("pitching", "battersFaced") > total("hitting", "plateAppearances") else "hitter"
 
 
+def _uploaded(store, year, table, ids, name):
+    """(row, season_uploaded) from a Baseball Reference season table someone uploaded."""
+    has = getattr(store, "bref_has", None)
+    if not has or not has(year, table):
+        return None, False
+    from .sources.bref_csv import name_key
+    row = store.bref(year, table, ids.get("bbref")) if ids.get("bbref") else None
+    if row is None and name:
+        row = store.bref(year, table, name_key(name))
+    return row, True
+
+
+def _uploaded_mix(row, hitter=True):
+    from .sources import bref
+    if not row:
+        return None
+    mix = bref.mix_from_rates(row.get("LD"), row.get("GB"), row.get("FB"))
+    if mix and hitter and None not in (row.get("pull"), row.get("center"), row.get("oppo")):
+        mix.update(pull=row["pull"], center=row["center"], oppo=row["oppo"])
+    return mix
+
+
 def _try(notes, label, fn, *a):
     try:
         return fn(*a)
@@ -82,7 +107,12 @@ def league(year, store=None):
     notes = []
     line = mlb.league_totals(year)
     runs = _try(notes, "league runs", mlb.league_runs, year)
-    br = (_try(notes, "B-Ref league baserunning", bref.league_baserunning, year) or {}) if C.BREF_ENABLED else {}
+    up_rows = store.bref_rows(year, "bat_baserunning") if hasattr(store, "bref_rows") else None
+    if up_rows:
+        from .sources.bref_csv import league_baserunning as _up_league
+        br = _up_league(up_rows)
+    else:
+        br = (_try(notes, "B-Ref league baserunning", bref.league_baserunning, year) or {}) if C.BREF_ENABLED else {}
 
     mix = None
     if year >= 2015:
@@ -213,7 +243,10 @@ def hitter(mlbam, year, store=None):
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
         mix = batted_ball_from_fg(fg)
-    if ((not mix or not spray) and C.BREF_ENABLED and ids.get("bbref")
+    up_adv, has_adv = _uploaded(store, year, "bat_advanced", ids, info["name"])
+    if (not mix or not spray) and up_adv:
+        bref_bb = _uploaded_mix(up_adv)
+    elif ((not mix or not spray) and not has_adv and C.BREF_ENABLED and ids.get("bbref")
             and year >= C.BREF_BATTED_BALL_FIRST_YEAR):
         bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "batter")
                    or {}).get(ids["bbref"])
@@ -229,7 +262,13 @@ def hitter(mlbam, year, store=None):
         spray = Spray(bref_bb["pull"], bref_bb["center"], bref_bb["oppo"])
 
     ex = {}
-    if C.BREF_ENABLED and ids.get("bbref"):
+    up_run, has_run = _uploaded(store, year, "bat_baserunning", ids, info["name"])
+    up_val, has_val = _uploaded(store, year, "bat_value", ids, info["name"])
+    if has_run or has_val:                      # uploaded season tables: no per-player pages
+        ex = {"roe": (up_run or {}).get("ROE"),
+              "xbt": (up_run or {}).get("XBT") or (up_adv or {}).get("XBT"),
+              "salary": (up_val or {}).get("Salary")}
+    elif C.BREF_ENABLED and ids.get("bbref"):
         ex = _try(notes, "Baseball Reference", bref.hitter_extras, ids["bbref"], year) or {}
     rows = _try(notes, "MLB fielding", mlb.fielding, mlbam, year) or []
     if rows:
@@ -303,7 +342,12 @@ def pitcher(mlbam, year, store=None):
     if not mix:
         from .sources.fangraphs_csv import batted_ball_from_fg
         mix = batted_ball_from_fg(fg)
-        if (not mix and C.BREF_ENABLED and ids.get("bbref")
+        up_adv, has_adv = _uploaded(store, year, "pit_advanced", ids, info["name"])
+        if not mix and up_adv:
+            mix = _uploaded_mix(up_adv, hitter=False)
+            if mix:
+                notes.append("batted-ball mix from Baseball Reference")
+        if (not mix and not has_adv and C.BREF_ENABLED and ids.get("bbref")
                 and year >= C.BREF_BATTED_BALL_FIRST_YEAR):
             bref_bb = (_try(notes, "B-Ref batted balls", bref.season_batted_ball, year, "pitcher")
                        or {}).get(ids["bbref"])
@@ -314,8 +358,12 @@ def pitcher(mlbam, year, store=None):
             mix = dict(DEFAULT_MIX)
             notes.append("batted-ball mix estimated from league average")
 
-    ex = _try(notes, "Baseball Reference", bref.pitcher_extras, ids["bbref"], year) if C.BREF_ENABLED and ids.get("bbref") else None
-    ex = ex or {}
+    up_val, has_val = _uploaded(store, year, "pit_value", ids, info["name"])
+    if has_val:                                  # uploaded season table: no per-player pages
+        ex = {"salary": (up_val or {}).get("Salary")}
+    else:
+        ex = _try(notes, "Baseball Reference", bref.pitcher_extras, ids["bbref"], year) if C.BREF_ENABLED and ids.get("bbref") else None
+        ex = ex or {}
     era_minus = fg.get("era_minus")
     if era_minus is None and ex.get("era_plus"):
         era_minus = 10000 / ex["era_plus"]

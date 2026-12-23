@@ -51,3 +51,24 @@ def test_rate_limit_and_failures_fail_fast(monkeypatch, tmp_path):
         except RuntimeError:
             pass
     assert calls.count("https://b.example/broken") == 1  # a failure isn't retried right away
+
+
+def test_cache_is_compressed_and_seasons_kept():
+    import datetime
+    from showdown.sources import http
+    big = "<html>" + "baseball " * 50000 + "</html>"
+    packed = http._pack(big)
+    assert packed.startswith("z1:") and len(packed) < len(big) / 20
+    assert http._unpack(packed) == big and http._unpack("plain") == "plain"   # old rows still read
+    dec = datetime.date(2026, 12, 23)
+    assert http.season_age(2026, dec) == 3650 and http.season_age(1927, dec) == 3650
+    assert http.season_age(2027, datetime.date(2027, 6, 1)) == 1
+
+
+def test_savant_tables_memoized(monkeypatch):
+    from showdown.sources import savant
+    calls = []
+    monkeypatch.setattr(savant, "get", lambda url, **k: calls.append(url) or "player_id,sprint_speed\n1,28.5\n")
+    savant._MEMO.clear()
+    assert savant.sprint_speed(2024) == {1: 28.5} and savant.sprint_speed(2024) == {1: 28.5}
+    assert len(calls) == 1

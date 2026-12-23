@@ -7,7 +7,7 @@ STATUS: written against the public API's documented shape; not yet run live
 (this build environment can't reach statsapi.mlb.com).
 """
 from urllib.parse import quote
-from .http import get
+from .http import get, season_age
 from ..models import BattingLine
 
 API = "https://statsapi.mlb.com/api/v1"
@@ -28,7 +28,7 @@ def person(person_id):
 
 def teams(year):
     """{team_id: {abbr, nickname}} for a season."""
-    d = get(f"{API}/teams?season={year}&sportId=1", as_json=True)
+    d = get(f"{API}/teams?season={year}&sportId=1", max_age_days=season_age(year), as_json=True)
     return {t["id"]: {"abbr": t.get("abbreviation", ""), "nickname": t.get("teamName", "")}
             for t in d.get("teams", [])}
 
@@ -36,14 +36,14 @@ def teams(year):
 def season_splits(person_id, year, group):
     """All splits for a season: one per team, plus a total row when traded."""
     d = get(f"{API}/people/{person_id}/stats?stats=season&season={year}&group={group}",
-            as_json=True)
+            max_age_days=season_age(year), as_json=True)
     return d["stats"][0]["splits"] if d.get("stats") else []
 
 
 def season_stats(person_id, year, group):
     """group = 'hitting' or 'pitching'. Returns the raw stat dict (combined teams)."""
     d = get(f"{API}/people/{person_id}/stats?stats=season&season={year}&group={group}",
-            as_json=True)
+            max_age_days=season_age(year), as_json=True)
     splits = d["stats"][0]["splits"] if d.get("stats") else []
     if not splits:
         return None
@@ -64,14 +64,14 @@ def batting_line(stat, pitching=False):
 
 def league_runs(year):
     d = get(f"{API}/teams/stats?season={year}&group=hitting&stats=season&sportIds=1",
-            as_json=True)
+            max_age_days=season_age(year), as_json=True)
     return sum(int(s["stat"].get("runs", 0)) for s in d["stats"][0]["splits"])
 
 
 def league_totals(year):
     """Sum every team's season batting line into a league line."""
     d = get(f"{API}/teams/stats?season={year}&group=hitting&stats=season&sportIds=1",
-            as_json=True)
+            max_age_days=season_age(year), as_json=True)
     keys = ["plateAppearances", "hits", "doubles", "triples", "homeRuns", "baseOnBalls",
             "strikeOuts", "hitByPitch", "sacFlies", "sacBunts", "stolenBases", "caughtStealing"]
     tot = {k: 0 for k in keys}
