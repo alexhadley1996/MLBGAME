@@ -33,7 +33,7 @@ PAGES = {   # the Baseball Reference page each table comes from, for a season
     "bat_advanced": "https://www.baseball-reference.com/leagues/majors/{year}-advanced-batting.shtml",
     "pit_advanced": "https://www.baseball-reference.com/leagues/majors/{year}-advanced-pitching.shtml",
 }
-_ID = re.compile(r"^[a-z][a-z.'\-]{0,7}\d{2}$")
+_ID = re.compile(r"^[a-z][a-z.'_\-]{0,7}\d{2}$")
 _TOTAL = re.compile(r"^(TOT|\d+TM)$", re.I)
 _SUMMARY = re.compile(r"average|lgavg|league totals?|^totals?$", re.I)   # MLB Average, LgAvg per 600 PA ...
 

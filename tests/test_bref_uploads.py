@@ -109,3 +109,9 @@ def test_fg_rows_kind_fits_bref_kinds():
     from webapp import db
     longest = max(len("bref:" + t) for t in list(bref_csv.LABELS))
     assert db.fg_rows.c.kind.type.length >= longest
+
+
+def test_ids_with_underscores():
+    text = ("Rk,Player,Age,Team,Lg,PA,ROE,XI,SB,CS,SB%,XBT%,Player-additional\n"
+            "1,U L Washington,27,KCR,AL,500,4,0,10,5,67%,40%,washiu_01\n")
+    assert "washiu_01" in bref_csv.read(text)[1]
