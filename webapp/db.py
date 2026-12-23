@@ -16,7 +16,50 @@ if URL.startswith("postgres://"):                    # some hosts still hand out
 if URL.startswith("postgresql://"):
     URL = "postgresql+psycopg://" + URL[len("postgresql://"):]
 
-engine = create_engine(URL, pool_pre_ping=True, future=True)
+from showdown.sources.http import tune_engine
+engine = tune_engine(create_engine(URL, pool_recycle=1800, future=True))
+
+# ------------------------------------------------ per-request read memo ---
+# A page asks for the same rows several times (the card's photo row is read
+# by the card face, the framing and the picker). Within one request the first
+# answer is reused; any write clears it. Outside a request nothing is memoized.
+import contextvars as _cv
+_memo = _cv.ContextVar("db_memo", default=None)
+
+
+def memo_scope():
+    """Start a request's memo (the timing middleware calls this). Returns a reset token."""
+    return _memo.set({})
+
+
+def memo_end(token):
+    _memo.reset(token)
+
+
+def _memoized(fn):
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kw):
+        m = _memo.get()
+        if m is None:
+            return fn(*args, **kw)
+        key = (fn.__name__, args, tuple(sorted(kw.items())))
+        if key not in m:
+            m[key] = fn(*args, **kw)
+        return m[key]
+    return wrapper
+
+
+from sqlalchemy import event as _event
+
+
+@_event.listens_for(engine, "before_cursor_execute")
+def _writes_clear_memo(conn, cursor, statement, params, context, executemany):
+    if not statement.lstrip()[:6].upper().startswith("SELECT"):
+        m = _memo.get()
+        if m:
+            m.clear()
 meta = MetaData()
 
 users = Table("users", meta,
@@ -338,6 +381,7 @@ def built_key(kind, mlbam, year, regression):
     return f"{kind}:{int(mlbam)}:{int(year)}:{regression}"
 
 
+@_memoized
 def get_built(kind, mlbam, year, regression, version):
     with engine.connect() as con:
         r = con.execute(select(built.c.card).where(and_(
@@ -355,6 +399,7 @@ def put_built(kind, mlbam, year, regression, version, card_json):
                                          created=now()))
 
 
+@_memoized
 def built_kinds(mlbam, year, regression, version):
     with engine.connect() as con:
         rows = con.execute(select(built.c.kind).where(and_(
@@ -380,6 +425,7 @@ def clear_built(version=None):
 
 
 # --------------------------------------------------------------- photos ---
+@_memoized
 def get_card_photo(mlbam, year, kind):
     with engine.connect() as con:
         r = con.execute(select(card_photos).where(and_(
@@ -466,6 +512,7 @@ def _cache_key(mlbam, year=None, team=None):
     return int(mlbam), int(year or 0), (team or "").strip().upper()
 
 
+@_memoized
 def get_photo_cache(mlbam, year=None, team=None):
     mlbam, year, team = _cache_key(mlbam, year, team)
     with engine.connect() as con:
@@ -478,19 +525,24 @@ def get_photo_cache(mlbam, year=None, team=None):
 
 
 def save_photo_cache(mlbam, payload, year=None, team=None):
+    """Insert or update. Two requests can finish a lookup for the same card at
+    the same moment; if the other one inserted first, update its row instead."""
     import time
+    from sqlalchemy.exc import IntegrityError
     mlbam, year, team = _cache_key(mlbam, year, team)
     body = json.dumps(payload)
+    where = and_(photo_cache.c.mlbam == mlbam, photo_cache.c.year == year, photo_cache.c.team == team)
     with engine.begin() as con:
-        old = con.execute(select(photo_cache.c.id).where(and_(
-            photo_cache.c.mlbam == mlbam, photo_cache.c.year == year,
-            photo_cache.c.team == team))).first()
-        if old:
-            con.execute(update(photo_cache).where(photo_cache.c.id == old.id)
-                        .values(payload=body, fetched=time.time()))
-        else:
+        n = con.execute(update(photo_cache).where(where).values(payload=body, fetched=time.time())).rowcount
+    if n:
+        return
+    try:
+        with engine.begin() as con:
             con.execute(insert(photo_cache).values(
                 mlbam=mlbam, year=year, team=team, payload=body, fetched=time.time()))
+    except IntegrityError:
+        with engine.begin() as con:
+            con.execute(update(photo_cache).where(where).values(payload=body, fetched=time.time()))
 
 
 def list_built(year, regression, version):
@@ -559,6 +611,7 @@ def save_library_photo(mlbam, season, team, data, mime="image/jpeg", width=None,
         return r.inserted_primary_key[0]
 
 
+@_memoized
 def library_rows(mlbam):
     cols = [photo_library.c[k] for k in _LIB_META]
     with engine.connect() as con:
@@ -588,6 +641,7 @@ def library_best(mlbam, season, team=None):
     return min(rows, key=near)
 
 
+@_memoized
 def library_data(photo_id):
     with engine.connect() as con:
         r = con.execute(select(photo_library.c.data, photo_library.c.mime, photo_library.c.created)

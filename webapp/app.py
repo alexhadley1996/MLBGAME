@@ -698,10 +698,11 @@ def card_photo(request: Request, mlbam: int, year: int, kind: str, team: str = "
 
 
 @app.get("/card/photo/search")
-def photo_search(request: Request, q: str = ""):
+def photo_search(request: Request, q: str = "", mlbam: int = 0, year: int = 0):
     """'Find more': photos for a typed search, for someone to pick from."""
     need_login(request)
-    return JSONResponse({"candidates": photos.find_more(q)})
+    found, notes = photos.find_more(q, mlbam=mlbam or None, year=year or None)
+    return JSONResponse({"candidates": found, "notes": notes})
 
 
 def _card_team(mlbam, year, kind):

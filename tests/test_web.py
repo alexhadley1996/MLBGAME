@@ -448,4 +448,4 @@ def test_picked_photo_goes_into_library(monkeypatch):
         "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "reset", "team": "BAL",
         "next": "/card?mlbam=683002&year=2026&kind=hitter"}, follow_redirects=True)
     assert db.library_best(683002, 2026, "BAL") is None
-    assert c.get("/card/photo/search?q=Gunnar+Henderson").json() == {"candidates": []}   # offline in tests
+    assert c.get("/card/photo/search?q=Gunnar+Henderson").json()["candidates"] == []   # offline in tests

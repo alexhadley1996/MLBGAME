@@ -57,9 +57,40 @@ def _db():
     if _engine is None:
         if _url.startswith("sqlite"):
             os.makedirs("data", exist_ok=True)
-        _engine = create_engine(_url, pool_pre_ping=True, future=True)
+        _engine = tune_engine(create_engine(_url, pool_recycle=1800, future=True))
         _meta.create_all(_engine)
     return _engine
+
+
+PING_IF_IDLE_SECONDS = 60
+
+
+def tune_engine(engine):
+    """Check a pooled connection only when it has sat idle, not before every query.
+
+    pool_pre_ping costs a full round trip per checkout; with Render and Supabase
+    in different regions that doubled every page's database time. A page's
+    queries run back to back, so only the first after a quiet spell is checked,
+    and a dead connection is replaced (the pool retries on DisconnectionError).
+    """
+    from sqlalchemy import event, exc
+
+    @event.listens_for(engine, "checkin")
+    def _checkin(dbapi_conn, record):
+        record.info["idle_since"] = time.time()
+
+    @event.listens_for(engine, "checkout")
+    def _checkout(dbapi_conn, record, proxy):
+        since = record.info.get("idle_since")
+        if since is None or time.time() - since < PING_IF_IDLE_SECONDS:
+            return
+        try:
+            cur = dbapi_conn.cursor()
+            cur.execute("SELECT 1")
+            cur.close()
+        except Exception as e:
+            raise exc.DisconnectionError() from e
+    return engine
 
 
 _Z = "z1:"   # cached bodies are stored compressed (pages run 0.5-1 MB; this keeps the database small)

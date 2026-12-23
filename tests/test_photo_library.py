@@ -76,6 +76,7 @@ def test_strict_filters():
 def test_wikidata_needs_exactly_one_player(monkeypatch):
     from webapp import photos
     monkeypatch.setenv("DATA_MODE", "live")
+    photos._WD_CACHE.clear()
     calls = {"hits": [{"title": "Q123"}]}
 
     def wd(host, params):
@@ -93,7 +94,16 @@ def test_wikidata_needs_exactly_one_player(monkeypatch):
     got = photos.wikidata_candidates(592450, "Aaron Judge")
     assert got and got[0]["source"] == "wikidata" and got[0]["url"].endswith("judge-1200.jpg")
     calls["hits"] = [{"title": "Q1"}, {"title": "Q2"}]
+    photos._WD_CACHE.clear()
     assert photos.wikidata_candidates(592450, "Aaron Judge") == []          # ambiguous: no guess
+
+
+def test_commons_category_comes_from_wikidata(monkeypatch):
+    from webapp import photos
+    photos._WD_CACHE.clear()
+    monkeypatch.setattr(photos, "_wikidata_entity",
+                        lambda m: {"qid": "Q1", "files": [], "enwiki": None, "commonscat": "Ken Griffey Jr."})
+    assert photos.commons_category_names(115135, "Ken Griffey") == ["Ken Griffey Jr.", "Ken Griffey"]
 
 
 def test_group_shot_never_auto_and_budget_holds(libdb, monkeypatch):
@@ -121,13 +131,54 @@ def test_group_shot_never_auto_and_budget_holds(libdb, monkeypatch):
     assert time.monotonic() - t0 < 3 and slow["auto"] is None
 
 
-def test_find_more_labels_results(monkeypatch):
+def test_find_more_uses_the_matched_player(monkeypatch):
     from webapp import photos
     monkeypatch.setenv("DATA_MODE", "live")
-    monkeypatch.setattr(photos, "_wiki_pages", lambda *a, **k: [
-        {"title": "File:Aaron Judge 2022.jpg", "imageinfo": [{"thumburl": "https://c/1.jpg"}]}])
-    monkeypatch.setattr(photos, "_openverse_search", lambda *a, **k: [
-        {"url": "https://o/2.jpg", "thumbnail": "https://o/2t.jpg", "title": "Judge homer"}])
-    got = photos.find_more("Aaron Judge 2022")
-    assert [(c["source_label"], c["label"]) for c in got] == [
-        ("Wikimedia Commons", "Aaron Judge 2022.jpg"), ("Openverse", "Judge homer")]
+    monkeypatch.setattr(photos, "mlb_photo_if_real", lambda url: url if "headshot" in url else None)
+    monkeypatch.setattr(photos, "wikidata_candidates", lambda *a, **k: [
+        {"url": "https://wd/griffey.jpg", "thumb": "https://wd/griffey.jpg", "source": "wikidata",
+         "label": "Ken Griffey Jr 1997.jpg"}])
+    monkeypatch.setattr(photos, "_wikidata_entity",
+                        lambda m: {"qid": "Q1", "files": [], "enwiki": None, "commonscat": "Ken Griffey Jr."})
+    seen_titles = []
+    def category(name, limit=20, title=None, max_rounds=6):
+        seen_titles.append(title)
+        return [{"title": "File:Griffey swing.jpg", "imageinfo": [{"thumburl": "https://c/swing.jpg"}]}]
+    monkeypatch.setattr(photos, "_wiki_category", category)
+    def busy(*a, **k):
+        raise RuntimeError("cirrussearch-too-busy-error")
+    monkeypatch.setattr(photos, "_wiki_pages", busy)                 # full-text search busy
+    monkeypatch.setattr(photos, "_openverse_search", busy)           # rate limited
+    found, notes = photos.find_more("Ken Griffey Jr. 1997")
+    sources = {c["source"] for c in found}
+    assert {"mlb-headshot", "wikidata", "wikimedia"} <= sources
+    assert "Category:Ken Griffey Jr. in 1997" in seen_titles and "Category:Ken Griffey Jr." in seen_titles
+    assert any("busy" in n for n in notes)
+    # searching from a card works even with an empty box
+    found2, _ = photos.find_more("", mlbam=115135, year=1998)
+    assert found2
+
+
+def test_photo_cache_save_survives_a_race(libdb):
+    from sqlalchemy import insert
+    import time as _t
+    libdb.save_photo_cache(518692, {"auto": None}, 2024, "LAD")
+    libdb.save_photo_cache(518692, {"auto": {"url": "u"}}, 2024, "LAD")      # update path
+    assert libdb.get_photo_cache(518692, 2024, "LAD")["payload"]["auto"]["url"] == "u"
+    # the other request's row appears between our update (found nothing) and our insert
+    real_insert = libdb.insert
+    state = {"raced": False}
+    def racing_insert(table):
+        if table is libdb.photo_cache and not state["raced"]:
+            state["raced"] = True
+            with libdb.engine.begin() as con:
+                con.execute(real_insert(libdb.photo_cache).values(mlbam=1, year=2024, team="X",
+                                                                  payload="{}", fetched=_t.time()))
+        return real_insert(table)
+    libdb.insert = racing_insert
+    try:
+        libdb.save_photo_cache(1, {"auto": {"url": "mine"}}, 2024, "X")   # would raise UniqueViolation before
+    finally:
+        libdb.insert = real_insert
+    assert state["raced"]
+    assert libdb.get_photo_cache(1, 2024, "X")["payload"]["auto"]["url"] == "mine"

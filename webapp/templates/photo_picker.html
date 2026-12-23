@@ -184,12 +184,15 @@ function sdPhotoChoice(wrap, c) {
     status.textContent = "Searching…";
     box.hidden = true;
     box.innerHTML = "";
-    fetch("/card/photo/search?" + new URLSearchParams({q: q}).toString(), {credentials: "same-origin"})
+    fetch("/card/photo/search?" + new URLSearchParams({q: q, mlbam: wrap.dataset.mlbam,
+                                                         year: wrap.dataset.year}).toString(),
+          {credentials: "same-origin"})
       .then((r) => r.ok ? r.json() : Promise.reject())
       .then((data) => {
         const list = data.candidates || [];
-        if (!list.length) { status.textContent = "Nothing found. Try different words, or paste a link."; return; }
-        status.textContent = "Tap a photo to use it. It's saved to your photo library.";
+        const notes = (data.notes || []).length ? " (" + data.notes.join("; ") + ")" : "";
+        if (!list.length) { status.textContent = "Nothing found" + notes + ". Try different words, or paste a link."; return; }
+        status.textContent = "Tap a photo to use it. It's saved to your photo library." + notes;
         list.forEach((c) => box.appendChild(sdPhotoChoice(wrap, c)));
         box.hidden = false;
       })

@@ -76,6 +76,8 @@ def install(app):
     async def timing_middleware(request, call_next):
         st = {"db_n": 0, "db_t": 0.0, "checkouts": 0, "new_conns": 0, "web_n": 0, "web_t": 0.0}
         token = _cur.set(st)
+        from . import db as _db
+        memo_token = _db.memo_scope()
         t0 = time.perf_counter()
         c0 = time.process_time()          # CPU used by the whole site meanwhile (all threads)
         status = 500
@@ -87,6 +89,7 @@ def install(app):
             total = time.perf_counter() - t0
             cpu = time.process_time() - c0
             _cur.reset(token)
+            _db.memo_end(memo_token)
             path = request.url.path
             if not path.startswith("/static"):
                 print(f"[timing] {request.method} {path} {status} {total:.1f} s | "

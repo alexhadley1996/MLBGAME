@@ -1002,12 +1002,13 @@ def _strict_pages(pages, name):
     return keep
 
 
-def commons_candidates(name, year=None, team=None, limit=6):
+def commons_candidates(name, year=None, team=None, limit=6, mlbam=None):
     """The player's Commons categories only (no full-text search: it throttles)."""
     if fixtures_mode() or not name:
         return []
     out, seen = [], set()
-    titles = ([f"Category:{name} in {int(year)}"] if year else []) + [f"Category:{name}"]
+    cats = commons_category_names(mlbam, name)
+    titles = ([f"Category:{c} in {int(year)}" for c in cats] if year else []) + [f"Category:{c}" for c in cats]
     for t in titles:
         try:
             pages = _wiki_category(name, limit=60, title=t, max_rounds=2)
@@ -1030,30 +1031,56 @@ def _wd_get(host, params):
     return r.json()
 
 
+_WD_CACHE = {}
+
+
+def _wikidata_entity(mlbam):
+    """{qid, files, enwiki, commonscat} for the player's own Wikidata entry, found
+    by his MLB player ID (P3541); None if there isn't exactly one. Kept in memory."""
+    key = int(mlbam)
+    if key in _WD_CACHE:
+        return _WD_CACHE[key]
+    hits = (_wd_get("www.wikidata.org", {"action": "query", "list": "search", "srlimit": 2,
+                                         "srsearch": f"haswbstatement:P3541={key}"})
+            .get("query") or {}).get("search") or []
+    if len(hits) != 1:
+        _WD_CACHE[key] = None                       # none, or ambiguous: don't guess
+        return None
+    qid = hits[0]["title"]
+    ent = (_wd_get("www.wikidata.org", {"action": "wbgetentities", "ids": qid,
+                                        "props": "claims|sitelinks", "sitefilter": "enwiki"})
+           .get("entities") or {}).get(qid) or {}
+    claims = ent.get("claims") or {}
+
+    def values(prop, n=2):
+        out = []
+        for claim in claims.get(prop, [])[:n]:
+            v = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+            if isinstance(v, str):
+                out.append(v)
+        return out
+    info = {"qid": qid, "files": values("P18"), "commonscat": (values("P373", 1) or [None])[0],
+            "enwiki": ((ent.get("sitelinks") or {}).get("enwiki") or {}).get("title")}
+    if len(_WD_CACHE) > 2000:
+        _WD_CACHE.clear()
+    _WD_CACHE[key] = info
+    return info
+
+
 def wikidata_candidates(mlbam, name=""):
     """Lead image of the player's own Wikidata/Wikipedia entry, found through his
     MLB player ID (Wikidata property P3541), so it can't be someone else."""
     if fixtures_mode() or not mlbam:
         return []
-    hits = (_wd_get("www.wikidata.org", {"action": "query", "list": "search", "srlimit": 2,
-                                         "srsearch": f"haswbstatement:P3541={int(mlbam)}"})
-            .get("query") or {}).get("search") or []
-    if len(hits) != 1:
-        return []                                   # none, or ambiguous: don't guess
-    qid = hits[0]["title"]
-    ent = (_wd_get("www.wikidata.org", {"action": "wbgetentities", "ids": qid,
-                                        "props": "claims|sitelinks", "sitefilter": "enwiki"})
-           .get("entities") or {}).get(qid) or {}
-    files = []
-    for claim in (ent.get("claims") or {}).get("P18", [])[:2]:
-        v = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
-        if v:
-            files.append(v)
-    enwiki = ((ent.get("sitelinks") or {}).get("enwiki") or {}).get("title")
-    if enwiki:
+    info = _wikidata_entity(mlbam)
+    if not info:
+        return []
+    files = list(info["files"])
+    if info.get("enwiki"):
         try:
             pages = (_wd_get("en.wikipedia.org", {"action": "query", "prop": "pageimages",
-                                                  "piprop": "name", "titles": enwiki, "redirects": 1})
+                                                  "piprop": "name", "titles": info["enwiki"],
+                                                  "redirects": 1})
                      .get("query") or {}).get("pages") or {}
             for page in pages.values():
                 if page.get("pageimage") and page["pageimage"] not in files:
@@ -1066,14 +1093,29 @@ def wikidata_candidates(mlbam, name=""):
                       **_WIKI_INFO}, retries=1)
     out = []
     for page in ((data.get("query") or {}).get("pages") or {}).values():
-        info = (page.get("imageinfo") or [{}])[0]
-        url = info.get("thumburl") or info.get("url")
+        info_i = (page.get("imageinfo") or [{}])[0]
+        url = info_i.get("thumburl") or info_i.get("url")
         title = page.get("title") or ""
         if not url or group_title(title):
             continue
-        out.append({"url": url, "thumb": info.get("thumburl") or url, "source": "wikidata",
+        out.append({"url": url, "thumb": info_i.get("thumburl") or url, "source": "wikidata",
                     "label": title.replace("File:", ""), "score": 30.0, "exact": True})
     return out
+
+
+def commons_category_names(mlbam, name):
+    """The player's Commons category: Wikidata's exact one (P373) when known,
+    plus one built from his name ("Ken Griffey" vs "Ken Griffey Jr.")."""
+    names = []
+    try:
+        info = _wikidata_entity(mlbam) if mlbam else None
+        if info and info.get("commonscat"):
+            names.append(info["commonscat"])
+    except Exception:
+        pass
+    if name and name not in names:
+        names.append(name)
+    return names
 
 
 def _analyze_within(cands, deadline):
@@ -1108,7 +1150,27 @@ def _empty_lookup(pending=False):
     return {"auto": None, "candidates": [], "pending": pending}
 
 
+_lookup_locks = {}
+_lookup_locks_guard = __import__("threading").Lock()
+
+
+def _lookup_lock(key):
+    with _lookup_locks_guard:
+        return _lookup_locks.setdefault(key, __import__("threading").Lock())
+
+
 def lookup(mlbam, year=None, team=None, force=False, fetch=True):
+    """Cached auto-photo lookup (see _lookup). The card page and its /photo
+    request often ask at the same moment: only one runs the live search, the
+    other waits and reads its result."""
+    if not fetch or fixtures_mode():
+        return _lookup(mlbam, year, team, force, fetch)
+    key = (int(mlbam), int(year) if year else None, (team or "").strip().upper() or None)
+    with _lookup_lock(key):
+        return _lookup(mlbam, year, team, force, fetch)
+
+
+def _lookup(mlbam, year=None, team=None, force=False, fetch=True):
     """Cached auto-photo lookup for one player-season. Empty/offline in fixtures mode.
 
     fetch=False returns a cached payload or a pending stub without hitting the
@@ -1151,11 +1213,11 @@ def lookup(mlbam, year=None, team=None, force=False, fetch=True):
 
     pool = ThreadPoolExecutor(max_workers=5)
     futs = {
-        "prefer": pool.submit(_safe, mlb_current_matches_card, mlbam, year, team),
-        "action": pool.submit(_safe, _mlb_action),
-        "head": pool.submit(_safe, mlb_photo_if_real, mlb_headshot(mlbam)),
-        "wikidata": pool.submit(_safe, wikidata_candidates, mlbam, name),
-        "commons": pool.submit(_safe, commons_candidates, name, year, team),
+        "prefer": _ctx_submit(pool, _safe, mlb_current_matches_card, mlbam, year, team),
+        "action": _ctx_submit(pool, _safe, _mlb_action),
+        "head": _ctx_submit(pool, _safe, mlb_photo_if_real, mlb_headshot(mlbam)),
+        "wikidata": _ctx_submit(pool, _safe, wikidata_candidates, mlbam, name),
+        "commons": _ctx_submit(pool, _safe, commons_candidates, name, year, team, 6, mlbam),
     }
     done, _ = wait(futs.values(), timeout=max(0.5, deadline - time.monotonic() - ANALYSIS_RESERVE))
     pool.shutdown(wait=False, cancel_futures=True)
@@ -1556,25 +1618,71 @@ def _library_note(mlbam, year, team):
 
 
 # ------------------------------------------------------------ find more ---
-def find_more(query, limit=18):
-    """Photos for a typed search, for someone to choose from (not auto-picked):
-    Wikimedia Commons search plus Openverse, and Brave/Google if keys are set.
-    Answers within about 8 seconds whatever the sources do."""
-    query = (query or "").strip()
-    if not query or fixtures_mode():
-        return []
+def _ctx_submit(pool, fn, *args, **kw):
+    """Submit with the current request's context (so page timing counts the calls)."""
+    import contextvars
+    return pool.submit(contextvars.copy_context().run, fn, *args, **kw)
 
-    def commons():
+
+def find_more(query, mlbam=None, year=None, limit=24):
+    """Photos for someone to choose from (not auto-picked). The typed words are
+    matched to players first, so the reliable sources work: that player's MLB
+    portraits, his Wikidata image, and every file in his Commons categories.
+    Commons full-text search and Openverse are tried too, but they're often
+    busy or rate-limited. Returns (candidates, notes); answers within ~8 s."""
+    query = (query or "").strip()
+    if (not query and not mlbam) or fixtures_mode():
+        return [], []
+    m = re.search(r"\b(18|19|20)\d{2}\b", query)
+    year = int(m.group(0)) if m else (int(year) if year else None)
+    name_q = re.sub(r"\b(18|19|20)\d{2}\b", " ", query).strip()
+    people = []
+    if mlbam:
+        row = players.by_mlbam(mlbam)
+        if row and (not name_q or _full_name_in(row.get("full", ""), name_q)
+                    or _full_name_in(name_q, row.get("full", ""))):
+            people.append(row)
+    for row in players.search(name_q)[:3] if name_q else []:
+        if year and not (int(row.get("first_year") or 0) <= year <= int(row.get("last_year") or 9999)):
+            continue
+        if all(int(p["mlbam"]) != int(row["mlbam"]) for p in people):
+            people.append(row)
+    people = people[:2]
+
+    def mlb_photos(row):
+        pid = int(row["mlbam"])
+        out = []
+        for url, label, src in ((mlb_action_vertical(pid), "MLB action photo", "mlb-action"),
+                                (mlb_action_hero(pid), "MLB action photo (wide)", "mlb-action"),
+                                (mlb_headshot(pid), "MLB headshot", "mlb-headshot")):
+            if mlb_photo_if_real(url):
+                out.append({"url": url, "thumb": url, "source": src, "label": f"{row['full']}: {label}"})
+        return out
+
+    def categories(row):
+        name = row["full"]
+        cats = commons_category_names(row["mlbam"], name)
+        titles = ([f"Category:{c} in {year}" for c in cats] if year else []) + [f"Category:{c}" for c in cats]
+        out = []
+        for t in titles:
+            try:
+                pages = _wiki_category(name, limit=40, title=t, max_rounds=1)
+            except Exception:
+                continue
+            for page in pages:
+                info = (page.get("imageinfo") or [{}])[0]
+                url = info.get("thumburl") or info.get("url")
+                if url:
+                    out.append({"url": url, "thumb": url, "source": "wikimedia",
+                                "label": (page.get("title") or "").replace("File:", "")})
+        return out
+
+    def commons_search():
         pages = _wiki_pages({"action": "query", "generator": "search", "gsrsearch": query,
                              "gsrnamespace": 6, "gsrlimit": 15, **_WIKI_INFO}, max_rounds=1, retries=1)
-        out = []
-        for page in pages:
-            info = (page.get("imageinfo") or [{}])[0]
-            url = info.get("thumburl") or info.get("url")
-            if url:
-                out.append({"url": url, "thumb": url, "source": "wikimedia",
-                            "label": (page.get("title") or "").replace("File:", "")})
-        return out
+        return [{"url": (p.get("imageinfo") or [{}])[0].get("thumburl") or (p.get("imageinfo") or [{}])[0].get("url"),
+                 "thumb": (p.get("imageinfo") or [{}])[0].get("thumburl"), "source": "wikimedia",
+                 "label": (p.get("title") or "").replace("File:", "")} for p in pages]
 
     def openverse():
         out = []
@@ -1585,21 +1693,34 @@ def find_more(query, limit=18):
                             "label": item.get("title") or "Openverse photo"})
         return out
 
-    jobs = [commons, openverse]
+    jobs = []
+    for row in people:
+        jobs += [("MLB", mlb_photos, row), ("Wikidata", lambda r: wikidata_candidates(r["mlbam"], r["full"]), row),
+                 ("Commons categories", categories, row)]
+    jobs += [("Commons search", lambda _r: commons_search(), None), ("Openverse", lambda _r: openverse(), None)]
     if os.environ.get("BRAVE_SEARCH_API_KEY"):
-        jobs.append(lambda: brave_image_candidates(query, 6))
+        jobs.append(("Brave", lambda _r: brave_image_candidates(query, 6), None))
     if os.environ.get("GOOGLE_CSE_API_KEY") and os.environ.get("GOOGLE_CSE_CX"):
-        jobs.append(lambda: google_cse_candidates(query, 6))
-    pool = ThreadPoolExecutor(max_workers=len(jobs))
-    futs = [pool.submit(j) for j in jobs]
-    done, _ = wait(futs, timeout=8.0)
+        jobs.append(("Google", lambda _r: google_cse_candidates(query, 6), None))
+    pool = ThreadPoolExecutor(max_workers=min(6, len(jobs)))
+    futs = [(label, _ctx_submit(pool, fn, row)) for label, fn, row in jobs]
+    done, _ = wait([f for _l, f in futs], timeout=8.0)
     pool.shutdown(wait=False, cancel_futures=True)
-    out, seen = [], set()
-    for f in futs:
-        if f in done and f.exception() is None:
-            for c in f.result() or []:
-                if c["url"] not in seen:
-                    seen.add(c["url"])
-                    c["source_label"] = SOURCE_LABELS.get(c.get("source"), c.get("source") or "")
-                    out.append(c)
-    return out[:limit]
+    out, seen, notes = [], set(), []
+    for label, f in futs:
+        if f not in done:
+            notes.append(f"{label} didn't answer in time")
+            continue
+        if f.exception() is not None:
+            notes.append(f"{label} is busy right now")
+            continue
+        for c in f.result() or []:
+            if c.get("url") and c["url"] not in seen:
+                seen.add(c["url"])
+                c["source_label"] = SOURCE_LABELS.get(c.get("source"), c.get("source") or "")
+                out.append(c)
+    if not people and name_q:
+        notes.append(f"no player named \"{name_q}\" found, so only the general searches ran")
+    return out[:limit], sorted(set(notes))
+
+
