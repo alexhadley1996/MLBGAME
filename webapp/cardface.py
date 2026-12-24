@@ -121,10 +121,10 @@ CARD_COLORS = {
     "LAA": ("#BA0021", "#003263", "#BA0021"),   # Angels: red / navy / red (flipped)
     "LAD": ("#002F6C", "#EF3E42", "#002F6C"),   # Dodgers: blue / red
     "MIA": ("#111318", "#00A3E0", "#3D3B36"),   # Marlins: black / Miami blue / charcoal
-    "MIL": ("#152B4F", "#FFC52F", "#152B4F"),   # Brewers: navy / gold
+    "MIL": ("#12284B", "#FFC52F", "#12284B"),   # Brewers: navy (original) / gold
     "MIN": ("#0F3157", "#D31145", "#0F3157"),   # Twins: navy / red
     "NYM": ("#002D72", "#FF5910", "#002D72"),   # Mets: blue / orange
-    "NYY": ("#102947", "#C4CED4", "#102947"),   # Yankees: navy (still the deepest) / silver
+    "NYY": ("#0C2340", "#C4CED4", "#0C2340"),   # Yankees: navy (original) / silver
     "ATH": ("#003831", "#EFB21E", "#003831"),   # Athletics: green / gold
     "PHI": ("#E81828", "#002D72", "#E81828"),   # Phillies: red / blue / red (flipped)
     "PIT": ("#27251F", "#FDB827", "#3D3B36"),   # Pirates: black / gold / charcoal
