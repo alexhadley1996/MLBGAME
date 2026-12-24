@@ -12,6 +12,7 @@
   <p><span class="rule-status st-official">Official</span> In use, and checked against real stats.</p>
   <p><span class="rule-status st-prov">Provisional</span> Decided or proposed, but not fully checked against real stats yet. It may change.</p>
   <p><span class="rule-status st-opt">Optional</span> A house rule you can switch on. Off unless both players agree.</p>
+  <p><span class="rule-status st-bal">Game balance</span> Deliberately harsher or softer than real stats, for game play. The note says how and why.</p>
 </div>
 
 <nav class="rules-toc sheet" aria-label="Rules contents">
@@ -117,15 +118,21 @@
 <h2 id="fatigue">5. Pitcher fatigue</h2>
 
 <section class="rule">
-  <div class="rule-head"><h3>Innings limit and times through the order</h3><span class="rule-status st-prov">Provisional</span></div>
+  <div class="rule-head"><h3>Starters: innings limit and times through the order</h3><span class="rule-status st-official">Official</span></div>
   <ol>
     <li><b>Innings limit:</b> subtract 1 from the pitcher's Control for each inning he starts beyond his <b>IP</b>. An inning he enters with two outs doesn't count.</li>
     <li><b>Times through the order:</b> put a coin on the lineup spot of the first batter he faces. Each time that spot comes up again, the order has turned over. Starting the <b>3rd time through</b>, subtract 1 from his Control, and 1 more each time after.</li>
-    <li><b>Relievers (IP 1 or 2) triple everything:</b> they lose 3 per extra inning, and their order penalty starts the <b>2nd time through</b>, at 3 each time.</li>
+    <li><b>Don't add them together:</b> the pitcher takes whichever of the two penalties is bigger.</li>
   </ol>
-  <p>All penalties add together for the rest of the game. Control can drop below 0; just subtract it from the roll.</p>
-  <p class="based"><b>Based on:</b> hitters really do better each time they see a pitcher. Research finds wOBA is about 9 points higher the second time through the order than the first, and higher again the third time. In this game, each lost point of Control adds about 20 points of wOBA, so the third-time −1 matches the real climb from first look to third. Relievers' ratings come from short, max-effort outings, which is why they fade faster. With these rules, an elite closer (Control 8) allows about .199 wOBA in his first inning, .251 in his second, .342 in his third and .407 in his fourth (an average pitcher allows .320). A Control 6 closer goes .265 → .317 → .408. IP is innings per start for starters and innings per appearance for relievers.</p>
-  <p class="prov-note"><b>Why provisional:</b> adopted December 2026 and sized with the matchup math above. It still needs testing in full simulated games against how deep real starters and relievers go.</p>
+  <p>Control can drop below 0; just subtract it from the roll. IP is his innings per start.</p>
+  <p class="based"><b>Based on:</b> hitters do better each time they see a starter. Against MLB starters from 2016 to 2025, hitters posted a .713 OPS the first time through, .747 the second and .780 the third. In simulated games, an average starter (Control 3, IP 5) under this rule allows .719 the first and second times through and <b>.779 the third</b>. Adding the two penalties together overshot (.809), and the innings limit alone let higher-IP starters go through the lineup a third time with almost no decline. The coin makes every starter wear down gradually, the way real pitchers do. The one gap: real hitters already improve a little the second time through, and a whole −1 there would overshoot. The check can be rerun with <code>scripts/check_fatigue.py</code>.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Relievers: triple everything</h3><span class="rule-status st-bal">Game balance</span></div>
+  <p>Relievers (IP 1 or 2) use the same two penalties, tripled: they lose <b>3 per extra inning</b>, and their order penalty starts the <b>2nd time through</b>, at 3 each time. For relievers, the two penalties <b>are added together</b>.</p>
+  <p class="based"><b>Based on:</b> performance alone would justify about −1 per extra inning. Relievers who threw two full innings from 2011 to 2015 allowed 1.77 runs per nine in the first inning and 2.20 in the second, about 24% more, and that likely overstates it because only the ones who did well got sent back out. Under a plain −1, the game matches that (+15% to +19%).</p>
+  <p class="prov-note"><b>Why it's harsher than real:</b> in real baseball, what keeps an elite closer to one inning is that he's needed again tomorrow. A short series has no rest days, so this penalty stands in for that workload. With it, an elite closer (Control 8) allows about 1.4 runs per nine in his first inning, 2.4 in his second and 4.9 in his third, worse than an average pitcher.</p>
 </section>
 
 <!-- ============================================================ 6 -->

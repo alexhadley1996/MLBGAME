@@ -978,3 +978,4 @@ input[type="file"] { max-width: 100%; box-sizing: border-box; }
   .rules-table tr { padding: 0.45rem 0; border-bottom: 1px solid rgba(30, 77, 54, 0.15); }
   .rules-table td { border: 0; padding: 0.1rem 0; }
 }
+.st-bal { background: #EDE4F7; color: #4C2A7A; border: 1px solid #B9A1DA; }
