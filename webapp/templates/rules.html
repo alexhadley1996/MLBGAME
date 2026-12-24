@@ -114,6 +114,19 @@
   <p class="based"><b>Based on:</b> every target was set by simulating thousands of innings with all-average players until the game matched real 2026 rates (right-hand column). The field adjustments follow where the throw comes from: a single to left leaves the shortest throw to third, so taking the extra base there is hardest. Ratings: <b>STL</b> from steal success, pulled toward what his sprint speed predicts (the more he ran, the more his own record counts). <b>GREEN LIGHT</b> for runners who tried to steal at twice the league rate. <b>RUN</b> from extra bases taken and sprint speed. <b>HLD</b> from stolen-base success against him. Catcher <b>ARM</b> from caught-stealing rate plus blocking. <b>TRN</b> from double-play runs. Outfield <b>ARM</b> from arm runs or arm strength.</p>
 </section>
 
+<section class="rule">
+  <div class="rule-head"><h3>Tag-ups on caught fly balls</h3><span class="rule-status st-official">Official</span></div>
+  <p>With fewer than two outs, after a caught fly ball to the outfield (FB or FBd). The spray roll tells you which outfielder caught it.</p>
+  <ul>
+    <li><b>Runner on 3rd, deep fly (FBd):</b> he scores.</li>
+    <li><b>Runner on 3rd, shallow fly (FB):</b> roll d20 + RUN − OF ARM. <b>10 or more</b>: he scores. <b>Natural 1</b>: thrown out at home. Anything else: he holds.</li>
+    <li><b>Runner on 2nd, third base open:</b> roll d20 + RUN − OF ARM, <b>+3 on a deep fly or −3 on a shallow one</b>, and by field: <b>LF −8, CF −1, RF 0</b>. <b>11 or more</b>: he takes third. <b>Natural 1</b>: thrown out. Anything else: he holds.</li>
+    <li>On tag-ups, a natural 20 has no special effect. Runners don't tag on popups or line drives.</li>
+  </ul>
+  <p class="based"><b>Based on:</b> caught fly balls from 2000 to 2005 (Baseball Prospectus). A runner on third tagged and scored about 78% of the time and was thrown out under 3%. A runner on second with nobody out took third 12% of the time on flies to left, 47% to center and 55% to right, and was thrown out about 2%. With all-average players, the game produces: from third, 80% scored and 2% out; from second, 15% to left, 48% to center and 55% to right. Runners from second are thrown out 5% of the time (the natural 1) against a real 2%. One roll covers both the coach's decision and the play, so a runner holds when the ball is too shallow or the throw is too short. The check can be rerun with <code>scripts/check_tagups.py</code>.</p>
+  <p class="prov-note"><b>Known gap:</b> the game produces about 0.33 sacrifice flies per 100 plate appearances against a real 0.71. When a runner is on third with fewer than two outs, the game scores him about as often as real baseball does (49% against 51%). It just puts runners on third less often, partly because it leaves out wild pitches, passed balls, balks and errors.</p>
+</section>
+
 <!-- ============================================================ 5 -->
 <h2 id="fatigue">5. Pitcher fatigue</h2>
 
@@ -170,12 +183,6 @@
 
 <!-- ============================================================ 7 -->
 <h2 id="provisional">7. Provisional, optional and planned</h2>
-
-<section class="rule">
-  <div class="rule-head"><h3>Tag-ups</h3><span class="rule-status st-prov">Provisional</span></div>
-  <p>Runner on 3rd, shallow fly (FB): d20 + RUN − OF ARM ≥ 4. Deep fly (FBd): a runner on 3rd scores automatically. A runner on 2nd can tag on a deep fly: d20 + RUN − OF ARM ≥ 6.</p>
-  <p class="prov-note"><b>Why provisional:</b> these targets haven't yet been matched to real tag-up and sacrifice-fly rates the way the plays in section 4 have.</p>
-</section>
 
 <section class="rule">
   <div class="rule-head"><h3>Grounders without a double play</h3><span class="rule-status st-prov">Provisional</span></div>
