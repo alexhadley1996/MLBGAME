@@ -72,6 +72,25 @@ NEW_FLY = '''
 '''
 
 
+SIMPLE_FLY = NEW_FLY.replace(
+    "elif f + r2.running - arm + FIELD2[of] + (DEPTH2 if deep else -DEPTH2) >= TAG2:",
+    "elif f + r2.running - arm >= TAG3:").replace(
+    "            if r2 and not r3 and outs < 3:",
+    "            if r2 and not r3 and outs < 3 and of != 'LF':")
+
+
+# Zone targets for 2nd to 3rd (the five spray zones printed on the card); None = he holds.
+ZONE2 = {"LF": None, "LC": 17, "CF": 12, "RC": 11, "RF": 10}
+ZONE_FLY = SIMPLE_FLY.replace(
+    "            if r2 and not r3 and outs < 3 and of != 'LF':",
+    "            fz = (['LF', 'LC', 'CF', 'RC', 'RF'] if b.bats != 'L' else ['RF', 'RC', 'CF', 'LC', 'LF'])[z]\n"
+    "            if r2 and not r3 and outs < 3:\n"
+    "                self.st['T2_' + of] += 1\n"
+    "            if r2 and not r3 and outs < 3 and ZONE2[fz] is not None:").replace(
+    '                self.st["T2_" + of] += 1\n', '').replace(
+    "elif f + r2.running - arm >= TAG3:", "elif f + r2.running - arm >= ZONE2[fz]:")
+
+
 def _patched(new_rules):
     src = textwrap.dedent(inspect.getsource(Sim.half_inning))
     hooks = (("    while outs < 3:\n", "    while outs < 3:\n        self._check(bases, outs, runs)\n"),
@@ -82,11 +101,12 @@ def _patched(new_rules):
         assert a in src, a
         src = src.replace(a, b, 1)
     if new_rules:
+        body = {"simple": SIMPLE_FLY, "zones": ZONE_FLY}.get(new_rules, NEW_FLY)
         start = src.index('        elif t == "FB out (deep)":')
         end = src.index('        elif t == "GB out":')
-        src = src[:start] + textwrap.indent(textwrap.dedent(NEW_FLY).strip("\n"), "        ") + "\n" + src[end:]
+        src = src[:start] + textwrap.indent(textwrap.dedent(body).strip("\n"), "        ") + "\n" + src[end:]
     ns = {}
-    env = dict(vars(game), TAG3=TAG3, TAG2=TAG2, FIELD2=FIELD2, DEPTH2=DEPTH2)
+    env = dict(vars(game), TAG3=TAG3, TAG2=TAG2, FIELD2=FIELD2, DEPTH2=DEPTH2, ZONE2=ZONE2)
     exec(src, env, ns)
     return ns["half_inning"]
 
@@ -145,14 +165,17 @@ def report(name, t, st, br):
     print(f"  Runner on 3rd, caught outfield fly: scores {t['F3_score'] / t['F3']:.0%}, thrown out {t['F3_out'] / t['F3']:.0%}"
           f"   (real: about 78%, under 3%)")
     for k, label in (("F2_0out", "0 outs"), ("F2_1out", "1 out")):
-        print(f"  Runner on 2nd, 3rd open, {label}: takes 3rd {t[k + '_adv'] / t[k]:.0%}, thrown out {t[k + '_out'] / t[k]:.0%}"
+        print(f"  Runner on 2nd, 3rd open, {label}: takes 3rd {t[k + '_adv'] / t[k]:.0%}, thrown out {t[k + '_out'] / t[k]:.1%}"
               + ("   (real, 0 outs: LF 12% / CF 47% / RF 55%, about 2% out)" if k == "F2_0out" else ""))
-    if st["T2_LF"]:
-        print("    by field: " + "  ".join(f"{of} {st['T2adv_' + of] / st['T2_' + of]:.0%}" for of in ("LF", "CF", "RF")))
+    if st["T2_CF"]:
+        print("    by field: " + "  ".join(f"{of} {st['T2adv_' + of] / st['T2_' + of]:.0%}" if st["T2_" + of] else f"{of} 0% (holds)"
+                                        for of in ("LF", "CF", "RF")))
     print(f"  Runner on 3rd, <2 outs, scores during the PA: {t['r3_scored'] / t['r3_opp']:.1%}   (real 50.7%, which also counts wild pitches etc.)")
     print(f"  Sac flies per PA {st['SF'] / st['PA']:.4f} (real {1298 / 183849:.4f});  runs per game {st['R'] / (st['innings'] / 9):.2f} (real {br['R_per_G']:.2f})")
 
 
 if __name__ == "__main__":
     report("CURRENT RULES (deep fly from 3rd scores; shallow: >= 4; from 2nd on deep flies only: >= 6)", *run(False))
-    report(f"PROPOSED (3rd: shallow fly >= {TAG3}, else holds; 2nd: >= {TAG2}, LF {FIELD2["LF"]:+d}, CF {FIELD2["CF"]:+d}, RF {FIELD2["RF"]:+d}, deep +{DEPTH2} / shallow -{DEPTH2}, else holds)", *run(True))
+    report(f"SIMPLE (3rd: shallow fly >= {TAG3}, else holds; 2nd: same roll, except he holds on flies to LF)", *run("simple"))
+    report("ZONES (3rd: shallow fly >= 10, else holds; 2nd by spray zone: RF 10+, RC 11+, CF 12+, LC 17+, LF holds)", *run("zones"))
+    report(f"DETAILED (3rd: shallow fly >= {TAG3}, else holds; 2nd: >= {TAG2}, LF {FIELD2["LF"]:+d}, CF {FIELD2["CF"]:+d}, RF {FIELD2["RF"]:+d}, deep +{DEPTH2} / shallow -{DEPTH2}, else holds)", *run(True))
