@@ -68,8 +68,8 @@ LABELS = {
     "FB*": "FB*", "3-2": "3-2", "E": "E", "BB": "BB", "HBP": "HBP",
     "1B": "1B", "2B": "2B", "3B": "3B", "HR": "HR",
 }
-OUTS = {"SO", "PU out", "LD out", "FB out (shallow)", "GB out", "FB out (deep)"}
-TOSS = {"GB*", "LD*", "FB*", "3-2"}
+OUTS = {"SO", "PU out", "LD out", "FB out (shallow)", "GB out"}
+TOSS = {"GB*", "LD*", "FB*", "3-2", "FB out (deep)"}   # a deep fly can still leave the park
 
 TRAIT_FULL = {
     "CMD": "COMMAND", "WILD": "WILD", "CON": "CONTACT", "WHF": "WHIFF",
@@ -96,9 +96,18 @@ FIELD_ORDER = ["LF", "LC", "CF", "RC", "RF"]
 POS_TOKEN = {"C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH", "SP", "RP", "P"}
 
 # 3-Tone Yellow, matching the approved studio palette.
-TONE = {"out": "#111111", "toss": "#D4D4D4", "reach": "#FFFFFF"}
+TONE = {"out": "#111111", "toss": "#BFBFBF", "reach": "#FFFFFF"}
 CREAM = "#FBF6EA"
 INK = "#111827"
+
+
+def chart_color(team):
+    """Color of the panel behind the chart: the team's main color, or its second
+    color when the main one is a silver/grey (Yankees, White Sox, Rockies)."""
+    h = (team.get("primary") or "#1F2937").lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    grey = max(r, g, b) - min(r, g, b) < 40 and min(r, g, b) > 120
+    return team.get("banner") if grey and team.get("banner") else "#" + h
 
 
 def team_info(abbr):
@@ -364,6 +373,7 @@ def card_face(card, mlbam=None):
         "photo_style": photo_style,
         "logo": logo_url(team),
         "team": team,
+        "chart_color": chart_color(team),
         "logos": _logos(card),
         "attrs": _attr_tokens(card),
         "attr_groups": attr_groups(card),

@@ -452,13 +452,17 @@ select { min-height: 2.5rem; }
 .sd-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 1px;
            width: 100%; min-width: 0; box-sizing: border-box; border-top: 1px solid #D9C9A8; padding-top: 1px; }
 .sd-grid + .sd-grid { border-top: 0; padding-top: 0; }
+/* the chart sits on a panel in the team's color */
+.sd-chart { background: var(--chart-color, var(--team-primary)); border-radius: 4px; padding: 3px;
+            display: flex; flex-direction: column; gap: 2.5px; box-sizing: border-box; width: 100%; min-width: 0; }
+.sd-chart .sd-grid { border-top: 0; padding-top: 0; gap: 2.5px; }
 .sd-cell { width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; text-align: center;
            height: 21.25px; padding: 0; border-radius: 3px; border: 1px solid rgba(17,24,39,0.22);
            line-height: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 /* Outs black, contested (GB* LD* FB* 3-2) light grey, reaching base white. */
-.sd-out { background: #111111; border-color: #111111; }
+.sd-out { background: #111111; border-color: rgba(255,255,255,0.45); }  /* light edge keeps outs distinct on dark panels */
 .sd-out .sd-cell-label, .sd-out .sd-cell-range { color: #FFFFFF; }
-.sd-toss { background: #D4D4D4; border-color: rgba(17,24,39,0.35); }
+.sd-toss { background: #BFBFBF; border-color: rgba(17,24,39,0.40); }
 .sd-reach { background: #FFFFFF; border-color: rgba(17,24,39,0.45); }
 .sd-hr { border: 1.5px solid var(--ink); }
 .sd-cell-label { font-size: 9px; font-weight: 900; color: var(--ink); white-space: nowrap; line-height: 0.92; }
