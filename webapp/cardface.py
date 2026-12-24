@@ -101,19 +101,43 @@ CREAM = "#FBF6EA"
 INK = "#111827"
 
 
-def chart_color(team):
-    """Color of the panel behind the chart: the team's main color, or its second
-    color when the main one is a silver/grey (Yankees, White Sox, Rockies)."""
-    h = (team.get("primary") or "#1F2937").lstrip("#")
-    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
-    grey = max(r, g, b) - min(r, g, b) < 40 and min(r, g, b) > 120
-    if not grey:
-        return "#" + h
-    alt = (team.get("banner") or "#1F2937").lstrip("#")
-    ar, ag, ab_ = (int(alt[i:i + 2], 16) for i in (0, 2, 4))
-    if _luminance(alt) < 0.025 and max(ar, ag, ab_) - min(ar, ag, ab_) < 24:   # plain black (White Sox): charcoal so black boxes show
-        return "#3D3B36"
-    return "#" + alt
+# Card colors, top to bottom: name bar, position/traits strip, chart section.
+# Edit freely: any hex color works. Strip text turns black or white by itself,
+# whichever reads better. Historical clubs use their franchise's row.
+CARD_COLORS = {
+    #        name bar   strip      chart
+    "ARI": ("#A71930", "#E3D4AD", "#A71930"),   # Diamondbacks: Sedona red / sand
+    "ATL": ("#13274F", "#CE1141", "#13274F"),   # Braves: navy / red
+    "BAL": ("#DF4601", "#141416", "#DF4601"),   # Orioles: orange / black / orange (flipped)
+    "BOS": ("#0C2340", "#BD3039", "#0C2340"),   # Red Sox: navy / red
+    "CHC": ("#0E3386", "#CC3433", "#0E3386"),   # Cubs: blue / red
+    "CWS": ("#27251F", "#C4CED4", "#3D3B36"),   # White Sox: black / silver / charcoal
+    "CIN": ("#000000", "#C6011F", "#3D3B36"),   # Reds: black / red / charcoal
+    "CLE": ("#0C2340", "#E31937", "#0C2340"),   # Guardians: navy / red
+    "COL": ("#33006F", "#C4CED4", "#33006F"),   # Rockies: purple / silver
+    "DET": ("#0C2340", "#FA4616", "#0C2340"),   # Tigers: navy / orange
+    "HOU": ("#002D62", "#EB6E1F", "#002D62"),   # Astros: navy / orange
+    "KC":  ("#004687", "#BD9B60", "#004687"),   # Royals: royal blue / gold
+    "LAA": ("#003263", "#BA0021", "#003263"),   # Angels: navy / red
+    "LAD": ("#002F6C", "#EF3E42", "#002F6C"),   # Dodgers: blue / red
+    "MIA": ("#111318", "#00A3E0", "#3D3B36"),   # Marlins: black / Miami blue / charcoal
+    "MIL": ("#12284B", "#FFC52F", "#12284B"),   # Brewers: navy / gold
+    "MIN": ("#002B5C", "#D31145", "#002B5C"),   # Twins: navy / red
+    "NYM": ("#002D72", "#FF5910", "#002D72"),   # Mets: blue / orange
+    "NYY": ("#0C2340", "#C4CED4", "#0C2340"),   # Yankees: navy / silver
+    "ATH": ("#003831", "#EFB21E", "#003831"),   # Athletics: green / gold
+    "PHI": ("#002D72", "#E81828", "#002D72"),   # Phillies: blue / red
+    "PIT": ("#27251F", "#FDB827", "#3D3B36"),   # Pirates: black / gold / charcoal
+    "SD":  ("#2F241D", "#FFC425", "#3D3B36"),   # Padres: brown / gold / charcoal
+    "SF":  ("#27251F", "#FD5A1E", "#3D3B36"),   # Giants: black / orange / charcoal
+    "SEA": ("#0C2C56", "#005C5C", "#0C2C56"),   # Mariners: navy / teal
+    "STL": ("#0C2340", "#C41E3A", "#0C2340"),   # Cardinals: navy / red
+    "TB":  ("#092C5C", "#8FBCE6", "#092C5C"),   # Rays: navy / Columbia blue
+    "TEX": ("#003278", "#C0111F", "#003278"),   # Rangers: blue / red
+    "TOR": ("#134A8E", "#E8291C", "#134A8E"),   # Blue Jays: blue / red
+    "WSH": ("#14225A", "#AB0003", "#14225A"),   # Nationals: navy / red
+}
+_CARD_COLORS_BY_ID = {}
 
 
 def _luminance(h):
@@ -125,15 +149,32 @@ def _luminance(h):
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 
 
+def _contrast(a, b):
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def card_colors(team):
+    """{"namebar", "strip", "chart", "strip_light"} for a team (franchise row, or worked out)."""
+    if not _CARD_COLORS_BY_ID:
+        for ab, cols in CARD_COLORS.items():
+            if ab in TEAMS:
+                _CARD_COLORS_BY_ID[TEAMS[ab]["id"]] = cols
+    cols = _CARD_COLORS_BY_ID.get(team.get("id"))
+    if not cols:                         # unknown team: darkest color / lightest color
+        found = sorted({(team.get(k) or "#1F2937").upper() for k in ("primary", "banner", "accent")}, key=_luminance)
+        cols = (found[0], found[-1], found[0])
+    namebar, strip, chart = cols
+    return {"namebar": namebar, "strip": strip, "chart": chart,
+            "strip_light": _contrast(strip, "#111827") > _contrast(strip, "#FFFFFF")}
+
+
+def chart_color(team):
+    return card_colors(team)["chart"]
+
+
 def strip_color(team):
-    """The position/traits strip: the chart color darkened until white text reads clearly (7:1)."""
-    h = chart_color(team).lstrip("#")
-    rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
-    for k in range(40, 101, 2):          # at least 40% darker so it stands apart from the panel
-        c = "#" + "".join(f"{round(v * (1 - k / 100)):02X}" for v in rgb)
-        if 1.05 / (_luminance(c) + 0.05) >= 7:
-            return c
-    return "#0F1A2E"
+    return card_colors(team)["strip"]
 
 
 def team_info(abbr):
@@ -399,6 +440,7 @@ def card_face(card, mlbam=None):
         "photo_style": photo_style,
         "logo": logo_url(team),
         "team": team,
+        "colors": card_colors(team),
         "chart_color": chart_color(team),
         "strip_color": strip_color(team),
         "logos": _logos(card),
