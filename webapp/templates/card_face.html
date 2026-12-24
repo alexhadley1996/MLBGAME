@@ -1,6 +1,6 @@
 {% set t = face.team %}
 <article class="sd-card{% if compact %} sd-card-compact{% endif %}"
-         style="--team-primary: {{ t.primary }}; --team-banner: {{ t.banner }}; --team-accent: {{ t.accent }}; --chart-color: {{ face.chart_color }}; --cream: {{ face.cream }}; --ink: {{ face.ink }};"
+         style="--team-primary: {{ t.primary }}; --team-banner: {{ t.banner }}; --team-accent: {{ t.accent }}; --chart-color: {{ face.chart_color }}; --strip-color: {{ face.strip_color }}; --cream: {{ face.cream }}; --ink: {{ face.ink }};"
          aria-label="{{ face.name }} card">
   <div class="sd-photo-fallback" aria-hidden="true"></div>
   {% if face.photo %}

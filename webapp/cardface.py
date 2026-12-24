@@ -107,7 +107,33 @@ def chart_color(team):
     h = (team.get("primary") or "#1F2937").lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
     grey = max(r, g, b) - min(r, g, b) < 40 and min(r, g, b) > 120
-    return team.get("banner") if grey and team.get("banner") else "#" + h
+    if not grey:
+        return "#" + h
+    alt = (team.get("banner") or "#1F2937").lstrip("#")
+    ar, ag, ab_ = (int(alt[i:i + 2], 16) for i in (0, 2, 4))
+    if _luminance(alt) < 0.025 and max(ar, ag, ab_) - min(ar, ag, ab_) < 24:   # plain black (White Sox): charcoal so black boxes show
+        return "#3D3B36"
+    return "#" + alt
+
+
+def _luminance(h):
+    def lin(c):
+        c /= 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    h = h.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def strip_color(team):
+    """The position/traits strip: the chart color darkened until white text reads clearly (7:1)."""
+    h = chart_color(team).lstrip("#")
+    rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    for k in range(40, 101, 2):          # at least 40% darker so it stands apart from the panel
+        c = "#" + "".join(f"{round(v * (1 - k / 100)):02X}" for v in rgb)
+        if 1.05 / (_luminance(c) + 0.05) >= 7:
+            return c
+    return "#0F1A2E"
 
 
 def team_info(abbr):
@@ -374,6 +400,7 @@ def card_face(card, mlbam=None):
         "logo": logo_url(team),
         "team": team,
         "chart_color": chart_color(team),
+        "strip_color": strip_color(team),
         "logos": _logos(card),
         "attrs": _attr_tokens(card),
         "attr_groups": attr_groups(card),
