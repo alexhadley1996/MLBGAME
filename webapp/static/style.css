@@ -944,3 +944,37 @@ input[type=text], input[type=password], input[type=search], input[type=url], inp
 
 /* file pickers never wider than their box (phones) */
 input[type="file"] { max-width: 100%; box-sizing: border-box; }
+
+
+/* ---------------------------------------------------------- rules page */
+.rules-legend p { margin: 0.35rem 0; }
+.rules-toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
+.rules-toc a { font-weight: 700; text-decoration: none; }
+.rules-toc a:hover { text-decoration: underline; }
+.rule { background: var(--paper); border: 1px solid rgba(30, 77, 54, 0.18); border-radius: 6px;
+        box-shadow: var(--shadow); padding: 1rem 1.1rem; margin: 0.9rem 0; }
+.rule-head { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap;
+             margin-bottom: 0.3rem; }
+.rule-head h3 { margin: 0; font-size: 1.25rem; }
+.rule p, .rule li { max-width: 72ch; }
+.rule ul, .rule ol { padding-left: 1.3rem; }
+.rule li { margin: 0.25rem 0; }
+.rule-status { display: inline-block; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em;
+               padding: 0.15rem 0.55rem; border-radius: 999px; white-space: nowrap; }
+.st-official { background: #DCEFE0; color: #14532D; border: 1px solid #86C79A; }
+.st-prov { background: #FDF0C8; color: #6B4A00; border: 1px solid #E0B94D; }
+.st-opt { background: #E7EAF0; color: #334155; border: 1px solid #B6BFCC; }
+.based { background: rgba(30, 77, 54, 0.06); border-left: 3px solid var(--green); padding: 0.55rem 0.75rem;
+         border-radius: 0 4px 4px 0; font-size: 0.95rem; }
+.prov-note { background: #FFF8E1; border-left: 3px solid #E0B94D; padding: 0.55rem 0.75rem;
+             border-radius: 0 4px 4px 0; font-size: 0.95rem; }
+.rules-table { border-collapse: collapse; width: 100%; margin: 0.6rem 0; font-size: 0.93rem; }
+.rules-table th, .rules-table td { text-align: left; vertical-align: top; padding: 0.4rem 0.5rem;
+                                   border-bottom: 1px solid rgba(30, 77, 54, 0.15); }
+.rules-table th { font-family: var(--display); font-size: 0.85rem; letter-spacing: 0.05em; color: var(--quiet); }
+@media (max-width: 640px) {
+  .rules-table, .rules-table thead, .rules-table tbody, .rules-table tr, .rules-table td { display: block; }
+  .rules-table thead { display: none; }
+  .rules-table tr { padding: 0.45rem 0; border-bottom: 1px solid rgba(30, 77, 54, 0.15); }
+  .rules-table td { border: 0; padding: 0.1rem 0; }
+}

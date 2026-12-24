@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set active = 'rules' %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker">The rulebook</p>
+  <h1>Rules of the game</h1>
+  <p class="lede">Every rule here comes from real baseball and is checked against real stats. Under each rule, "Based on" says where it comes from and how it was measured.</p>
+</div>
+
+<div class="sheet rules-legend">
+  <p><span class="rule-status st-official">Official</span> In use, and checked against real stats.</p>
+  <p><span class="rule-status st-prov">Provisional</span> Decided or proposed, but not fully checked against real stats yet. It may change.</p>
+  <p><span class="rule-status st-opt">Optional</span> A house rule you can switch on. Off unless both players agree.</p>
+</div>
+
+<nav class="rules-toc sheet" aria-label="Rules contents">
+  <a href="#pa">1. The plate appearance</a>
+  <a href="#traits">2. Trait tags</a>
+  <a href="#asterisk">3. Asterisk plays and errors</a>
+  <a href="#bases">4. On the bases</a>
+  <a href="#fatigue">5. Pitcher fatigue</a>
+  <a href="#cards">6. How cards are built</a>
+  <a href="#provisional">7. Provisional, optional and planned</a>
+</nav>
+
+<!-- ============================================================ 1 -->
+<h2 id="pa">1. The plate appearance</h2>
+
+<section class="rule">
+  <div class="rule-head"><h3>Advantage roll (d20)</h3><span class="rule-status st-official">Official</span></div>
+  <p>Roll d20 and add the pitcher's <b>Control</b>. If the total is <b>higher</b> than the batter's <b>On-Base</b>, use the pitcher's chart. If it's equal or lower, use the hitter's chart.</p>
+  <p class="based"><b>Based on:</b> an average hitter (On-Base 10) against an average pitcher (Control 3) gets his own chart 35% of the time. Each point of On-Base or Control moves one d20 face, which is 5% of plate appearances. That's less lopsided than the original game, and every card is fitted so the two charts together reproduce the player's real season.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Outcome roll (d100)</h3><span class="rule-status st-official">Official</span></div>
+  <p>Roll d100 (00 = 100) and read the result off the chart the advantage roll picked. Hitter charts start with BB, pitcher charts start with SO, and both end with the deep fly ball (FBd) and then HR.</p>
+  <ul>
+    <li><b>PU, LD, FB, GB</b>: outs (popup, line drive, shallow fly, grounder). <b>FBd</b>: a deep fly out that runners can tag up on.</li>
+    <li><b>GB*, LD*, FB*</b>: contested balls; see section 3.</li>
+    <li><b>E</b> (hitter charts): reached on error. <b>3&#8209;2</b> (pitcher charts): full count; see section 3.</li>
+  </ul>
+  <p class="based"><b>Based on:</b> each chart is built from the player's real season: strikeouts, walks, hit-by-pitches, singles, doubles, triples and homers, his ground-ball/line-drive/fly-ball/popup mix, and how often he reached on errors. The engine solves the chart so that, against an average opponent, the card reproduces his real average, on-base, slugging, strikeout and walk rates and wOBA. Every card is checked by simulating 10,000 plate appearances. Matchups between real cards are compared with log5, the standard formula for how a hitter's and a pitcher's real rates combine.</p>
+</section>
+
+<!-- ============================================================ 2 -->
+<h2 id="traits">2. Trait tags</h2>
+
+<section class="rule">
+  <div class="rule-head"><h3>CON / WHF, SLG / SLAP, CMD / WILD, GB / FB</h3><span class="rule-status st-official">Official</span></div>
+  <p>Each player has two traits. Each one is either blank (normal) or a tag that changes part of the <b>opponent's</b> chart:</p>
+  <table class="rules-table">
+    <thead><tr><th>Tag</th><th>Who gets it</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><b>CON</b> Contact</td><td>Hitters whose K% is at or below 82.5% of the league's</td><td>Shrinks the pitcher's SO range to 55%. Cut-off rolls re-roll on the hitter's chart.</td></tr>
+      <tr><td><b>WHF</b> Whiff</td><td>Hitters whose K% is 107.5%+ of the league's</td><td>Stretches the pitcher's SO range to 115%, into the outs printed right after it.</td></tr>
+      <tr><td><b>SLG</b> Slugger</td><td>Hitters whose HR rate is 150%+ of the league's</td><td>Adds one HR number to the pitcher's chart, taken from the deep fly right before HR.</td></tr>
+      <tr><td><b>SLAP</b></td><td>Hitters whose HR rate is at or below 50% of the league's</td><td>Removes one HR number from the pitcher's chart. That roll re-rolls on the hitter's chart.</td></tr>
+      <tr><td><b>CMD</b> Command</td><td>Pitchers whose BB% is at or below 82.5% of the league's</td><td>Shrinks the hitter's BB range to 65%. Cut-off rolls re-roll on the pitcher's chart.</td></tr>
+      <tr><td><b>WILD</b></td><td>Pitchers whose BB% is 110%+ of the league's</td><td>Stretches the hitter's BB range to 120%.</td></tr>
+      <tr><td><b>GB</b> Groundball</td><td>Pitchers whose HR rate allowed is at or below 80% of the league's</td><td>Shrinks the hitter's HR range to 60%.</td></tr>
+      <tr><td><b>FB</b> Flyball</td><td>Pitchers whose HR rate allowed is 125%+ of the league's</td><td>Stretches the hitter's HR range to 120%, into his deep flies.</td></tr>
+    </tbody>
+  </table>
+  <p>Shrinks round down. A re-roll reads the other chart as printed. A stretched SO or BB range uses up popups first, then other outs, so it never eats a hit.</p>
+  <p class="based"><b>Based on:</b> each tag is judged against that season's league rates, so it means the same thing in any era. Matchups like a contact hitter against a strikeout pitcher are checked against what log5 predicts from both players' real rates. SLG and SLAP are a flat one number, because pitcher HR ranges are only a few numbers wide (one number is about 4 home runs a season). In True talent mode, GB/FB is judged on fly-ball rate instead of home runs.</p>
+</section>
+
+<!-- ============================================================ 3 -->
+<h2 id="asterisk">3. Asterisk plays, errors and full counts</h2>
+
+<section class="rule">
+  <div class="rule-head"><h3>Asterisk plays (GB*, LD*, FB*)</h3><span class="rule-status st-official">Official</span></div>
+  <ol>
+    <li>Roll the hitter's <b>spray</b> (d20, the zones printed along the bottom of his card) to see where the ball went.</li>
+    <li>Find the fielder. Fly balls and liners go to that outfielder; in the gaps (LC, RC) the better Range of the two makes the play. Ground balls, by zone: LF → 3B, LC → SS, CF → SS (righty) or 2B (lefty), RC → 2B, RF → 1B.</li>
+    <li>Roll d20 + that fielder's <b>Range</b> (RNG): <b>11 or more = out</b>. Otherwise it's a hit: GB* and LD* are singles, FB* is a double.</li>
+    <li><b>Natural 1</b> = the hit plus an error: the batter and every runner take an extra base.</li>
+  </ol>
+  <p class="based"><b>Based on:</b> about 40% of ground-ball singles, 30% of line-drive singles and 40% of fly-ball doubles are treated as plays a fielder could make. Against average defense (Range 0) they're 50% hits, so average fielders reproduce real hit rates on balls in play, and the natural 1 adds errors at a realistic rate. Range comes from Statcast Outs Above Average (or DRS / Total Zone before Statcast) per full season, scaled to how many asterisk chances that position gets, from −3 to +3. The spray zones come from the hitter's real pull/center/opposite split, with 35% of his pulled balls and 30% of his opposite-field balls placed down the line.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>E: reached on error</h3><span class="rule-status st-official">Official</span></div>
+  <p>The batter reaches first, and every runner moves up one base. It counts as an out in his stats.</p>
+  <p class="based"><b>Based on:</b> each hitter's real reached-on-error count (Baseball Reference). In 2026, batters reached on errors in 0.57% of plate appearances (1,048 of 183,849), and that rate is used when a season has no error data.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>3&#8209;2: full count</h3><span class="rule-status st-official">Official</span></div>
+  <p>Roll d20 + the catcher's <b>FRAMING</b>: <b>11 or more = strikeout</b>, otherwise a walk.</p>
+  <p class="based"><b>Based on:</b> 3-2 numbers are taken equally out of a pitcher's SO and BB ranges, so with an average catcher (FRAMING 0) his stats don't change. FRAMING comes from Statcast framing runs per full season (−4 to +4). Each point swings 5% of full-count results between a walk and a strikeout, which is worth about 0.58 runs each time.</p>
+</section>
+
+<!-- ============================================================ 4 -->
+<h2 id="bases">4. On the bases</h2>
+
+<section class="rule">
+  <div class="rule-head"><h3>Every running play is one d20</h3><span class="rule-status st-official">Official</span></div>
+  <p>Roll d20 + the ratings below and compare with the target. On the runner's roll, a <b>natural 1 is out</b>, and a <b>natural 20 means the throw gets away</b>: he's safe and everyone moves up. With <b>two outs</b>, runners add +3 (they're running on contact). For hits, the spray roll tells you which outfielder's ARM the runner is testing.</p>
+  <table class="rules-table">
+    <thead><tr><th>Play</th><th>Roll</th><th>Real 2026 / game</th></tr></thead>
+    <tbody>
+      <tr><td>Steal 2nd</td><td>d20 + STL − catcher ARM − pitcher HLD ≥ 6</td><td>77% / 76% safe</td></tr>
+      <tr><td>Steal 3rd</td><td>Same roll; only runners with GREEN LIGHT may try</td><td></td></tr>
+      <tr><td>1st to 3rd on a single</td><td>d20 + RUN − OF ARM ≥ 8, with LF −4, CF −1, RF +2</td><td>32% / 32% make it</td></tr>
+      <tr><td>2nd to home on a single</td><td>d20 + RUN − OF ARM ≥ 6, with LF −3, RF −1</td><td>61% / 60%</td></tr>
+      <tr><td>1st to home on a double</td><td>d20 + RUN − OF ARM ≥ 10, with LF −2, CF +2</td><td>38% / 40%</td></tr>
+      <tr><td>Double play (grounder, runner on 1st, under 2 outs)</td><td>d20 + average of 2B and SS TRN − batter's RUN ≥ 14</td><td>1.7% / 1.6% of PA</td></tr>
+    </tbody>
+  </table>
+  <p class="based"><b>Based on:</b> every target was set by simulating thousands of innings with all-average players until the game matched real 2026 rates (right-hand column). The field adjustments follow where the throw comes from: a single to left leaves the shortest throw to third, so taking the extra base there is hardest. Ratings: <b>STL</b> from steal success, pulled toward what his sprint speed predicts (the more he ran, the more his own record counts). <b>GREEN LIGHT</b> for runners who tried to steal at twice the league rate. <b>RUN</b> from extra bases taken and sprint speed. <b>HLD</b> from stolen-base success against him. Catcher <b>ARM</b> from caught-stealing rate plus blocking. <b>TRN</b> from double-play runs. Outfield <b>ARM</b> from arm runs or arm strength.</p>
+</section>
+
+<!-- ============================================================ 5 -->
+<h2 id="fatigue">5. Pitcher fatigue</h2>
+
+<section class="rule">
+  <div class="rule-head"><h3>Innings limit and times through the order</h3><span class="rule-status st-prov">Provisional</span></div>
+  <ol>
+    <li><b>Innings limit:</b> subtract 1 from the pitcher's Control for each inning he starts beyond his <b>IP</b>. An inning he enters with two outs doesn't count.</li>
+    <li><b>Times through the order:</b> put a coin on the lineup spot of the first batter he faces. Each time that spot comes up again, the order has turned over. Starting the <b>3rd time through</b>, subtract 1 from his Control, and 1 more each time after.</li>
+    <li><b>Relievers (IP 1 or 2) triple everything:</b> they lose 3 per extra inning, and their order penalty starts the <b>2nd time through</b>, at 3 each time.</li>
+  </ol>
+  <p>All penalties add together for the rest of the game. Control can drop below 0; just subtract it from the roll.</p>
+  <p class="based"><b>Based on:</b> hitters really do better each time they see a pitcher. Research finds wOBA is about 9 points higher the second time through the order than the first, and higher again the third time. In this game, each lost point of Control adds about 20 points of wOBA, so the third-time −1 matches the real climb from first look to third. Relievers' ratings come from short, max-effort outings, which is why they fade faster. With these rules, an elite closer (Control 8) allows about .199 wOBA in his first inning, .251 in his second, .342 in his third and .407 in his fourth (an average pitcher allows .320). A Control 6 closer goes .265 → .317 → .408. IP is innings per start for starters and innings per appearance for relievers.</p>
+  <p class="prov-note"><b>Why provisional:</b> adopted December 2026 and sized with the matchup math above. It still needs testing in full simulated games against how deep real starters and relievers go.</p>
+</section>
+
+<!-- ============================================================ 6 -->
+<h2 id="cards">6. How cards are built</h2>
+
+<section class="rule">
+  <div class="rule-head"><h3>On-Base and Control</h3><span class="rule-status st-official">Official</span></div>
+  <ul>
+    <li><b>On-Base</b> comes from wRC+ (OPS+ if missing): 100 wRC+ = On-Base 10, and every 13 points is one step. Range 5 to 20.</li>
+    <li><b>Control</b> comes from FIP- (ERA- if missing): 100 FIP- = Control 3, and every 13 points is one step. Range 0 to 8.</li>
+    <li>Both reflect the player's overall quality. The engine moves one a single step (the <b>±1 rule</b>) only when the chart can't be built otherwise, and the card says so.</li>
+  </ul>
+  <p class="based"><b>Based on:</b> wRC+ and FIP- are each player's real production compared with his league and park (100 = average). The chart carries the details, such as how he gets on and what kind of power he has.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Stat versions (regression)</h3><span class="rule-status st-official">Official</span></div>
+  <ul>
+    <li><b>Small sample</b> (default): partial seasons are blended toward replacement level by plate appearances ÷ 600 (relievers: about 60 innings of batters faced). Full seasons are untouched.</li>
+    <li><b>As it happened:</b> the real line, with no regression.</li>
+    <li><b>True talent:</b> each stat is pulled toward league average by how quickly it becomes reliable, so strikeout and walk rates barely move, while a pitcher's homers and hits on balls in play move a lot.</li>
+  </ul>
+  <p class="based"><b>Based on:</b> True talent uses FanGraphs' stabilization points (how many plate appearances each stat needs before it's mostly skill). On-Base and Control are recalculated from the regressed stats.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Parks, eras, defense ratings and salary</h3><span class="rule-status st-official">Official</span></div>
+  <ul>
+    <li>Cards are <b>park-neutral</b>, judged against the player's own season ("as played").</li>
+    <li>A position is listed with 200+ innings there or 20%+ of his defensive innings. Defensive ratings are pulled toward average for small samples (value × 1300 ÷ (innings + 500)).</li>
+    <li><b>Close calls:</b> when two charts fit his real stats almost equally well, Statcast expected stats (xBA, xSLG, xwOBA) pick between them. They never override real results.</li>
+    <li><b>Salary</b> in the corner is his real salary that season, 1995 on, rounded to the nearest $0.1M. It isn't adjusted for inflation.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ 7 -->
+<h2 id="provisional">7. Provisional, optional and planned</h2>
+
+<section class="rule">
+  <div class="rule-head"><h3>Tag-ups</h3><span class="rule-status st-prov">Provisional</span></div>
+  <p>Runner on 3rd, shallow fly (FB): d20 + RUN − OF ARM ≥ 4. Deep fly (FBd): a runner on 3rd scores automatically. A runner on 2nd can tag on a deep fly: d20 + RUN − OF ARM ≥ 6.</p>
+  <p class="prov-note"><b>Why provisional:</b> these targets haven't yet been matched to real tag-up and sacrifice-fly rates the way the plays in section 4 have.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Grounders without a double play</h3><span class="rule-status st-prov">Provisional</span></div>
+  <p>Runner on 1st with fewer than two outs and no double play: roll d20. On 1–10 it's a force out at second and the batter is safe at first. On 11–20 the out is at first and the runner moves to second. Either way, a runner on 2nd moves to 3rd and a runner on 3rd scores. With no runner on 1st, a runner on 3rd scores on 11+, and a runner on 2nd moves to 3rd on 11+ if third is open.</p>
+  <p class="prov-note"><b>Why provisional:</b> the 50/50 splits are placeholders that haven't been checked against real productive-out rates.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Ball gets away</h3><span class="rule-status st-opt">Optional</span></div>
+  <p>With runners on, a natural 20 on the advantage roll means roll d20 + the catcher's ARM. On 10 or less, every runner moves up a base (wild pitches, passed balls and balks rolled into one).</p>
+  <p class="based"><b>Based on:</b> with all-average teams, the game scores about 4.1 runs per game against 4.48 in real 2026, partly because it leaves out wild pitches, passed balls, balks and errors that let runners advance. This rule adds back about 0.1 runs per game.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Salary budget for team building</h3><span class="rule-status st-opt">Optional</span></div>
+  <p>Build teams under an agreed total of the salaries printed on the cards (1995 and later).</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Planned, not built yet</h3><span class="rule-status st-prov">Provisional</span></div>
+  <ul>
+    <li><b>Ballpark cards:</b> a stadium card that works as the game mat and adds real park effects back at the table (park only, not era).</li>
+    <li><b>Pickoffs:</b> HLD only affects steals for now.</li>
+    <li><b>Era-neutral cards:</b> an option that converts every player into one reference league.</li>
+  </ul>
+</section>
+{% endblock %}

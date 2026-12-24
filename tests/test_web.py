@@ -490,3 +490,12 @@ def test_admin_salary_upload():
     assert "2026 (2)" in c.get("/admin").text
     bad = c.post("/admin/salaries", files={"file": ("s.csv", b"who,when\n1,2\n", "text/csv")})
     assert "needs columns mlbam, year and salary" in bad.text
+
+
+def test_rules_page():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    r = c.get("/rules")
+    assert r.status_code == 200
+    for text in ("Rules of the game", "Advantage roll", "Pitcher fatigue", "triple everything", "Provisional", "Based on"):
+        assert text in r.text
+    assert 'href="/rules"' in r.text

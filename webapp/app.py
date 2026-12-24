@@ -638,6 +638,12 @@ def season(request: Request, year: int = 0, show: str = "all", team: str = "", p
                 regressions=REGRESSIONS, is_admin=user(request)["is_admin"])
 
 
+@app.get("/rules", response_class=HTMLResponse)
+def rules(request: Request):
+    need_login(request)
+    return page(request, "rules.html")
+
+
 @app.get("/collection", response_class=HTMLResponse)
 def collection(request: Request, who: str = ""):
     need_login(request)
