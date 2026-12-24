@@ -96,7 +96,7 @@ FIELD_ORDER = ["LF", "LC", "CF", "RC", "RF"]
 POS_TOKEN = {"C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH", "SP", "RP", "P"}
 
 # 3-Tone Yellow, matching the approved studio palette.
-TONE = {"out": "#D5DCE4", "toss": "#EAB949", "reach": "#FDF3C7"}
+TONE = {"out": "#111111", "toss": "#D4D4D4", "reach": "#FFFFFF"}
 CREAM = "#FBF6EA"
 INK = "#111827"
 
