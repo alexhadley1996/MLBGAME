@@ -17,7 +17,7 @@ from showdown import players, assemble, config as C
 from showdown.engine import build_hitter_card, build_pitcher_card
 from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
-from . import db, auth, cardstore, timing
+from . import photoimport, db, auth, cardstore, timing
 from .cardface import card_face
 from . import photos
 from . import printsheet
@@ -140,8 +140,29 @@ def admin(request: Request):
 def _admin_page(request, message=None):
     st = dict(cardstore.STATE)
     year = st["year"] or C_PREBUILD_YEAR
+    lib_count, lib_bytes = db.library_stats()
     return page(request, "admin.html", users=auth.all_users(), message=message, pb=st,
-                pb_year=year, pb_ready=db.built_count(year, cardstore.VERSION))
+                pb_year=year, pb_ready=db.built_count(year, cardstore.VERSION),
+                imp=dict(photoimport.STATE), lib_count=lib_count, lib_mb=lib_bytes / 1e6)
+
+
+@app.post("/admin/photos")
+async def import_library_photos(request: Request, file: UploadFile = File(...)):
+    """Bulk-add curated photos: a .zip of images plus manifest.csv."""
+    need_login(request)
+    if not user(request)["is_admin"]:
+        raise HTTPException(403, "Only the site admin can add library photos.")
+    import tempfile, shutil, zipfile
+    fd, path = tempfile.mkstemp(suffix=".zip")
+    with os.fdopen(fd, "wb") as out:              # stream to disk, not memory
+        shutil.copyfileobj(file.file, out, 1024 * 1024)
+    if not zipfile.is_zipfile(path):
+        os.remove(path)
+        return _admin_page(request, "That file isn't a .zip. Zip the photos and manifest.csv together.")
+    if not photoimport.start(path):
+        os.remove(path)
+        return _admin_page(request, "A photo import is already running.")
+    return RedirectResponse("/admin", status_code=303)
 
 
 C_PREBUILD_YEAR = 2026
@@ -155,7 +176,8 @@ def start_prebuild(year, force=False, since=None, fast=False):
         year,
         build=lambda kind, pid, y: build(kind, pid, y, reg, fast=fast),
         exists=lambda kind, pid, y: db.get_built(kind, pid, y, reg, cardstore.VERSION) is not None,
-        photo=lambda pid, y, team: bool(photos.lookup(pid, y, team, fetch=True).get("auto")),
+        photo=((lambda pid, y, team: bool(photos.lookup(pid, y, team, fetch=True).get("auto")))
+               if photos.AUTO_PHOTOS else None),
         remember=lambda data: db.set_job("prebuild", data),
         force=force,
         rebuild=lambda kind, pid, y: build(kind, pid, y, reg, fresh=True, fast=fast),
@@ -746,6 +768,10 @@ def photo_candidates(request: Request, mlbam: int, year: int, kind: str = "hitte
     need_login(request)
     if kind not in ("hitter", "pitcher"):
         raise HTTPException(400, "Unknown card options.")
+    if not photos.AUTO_PHOTOS:                 # automatic photo search is off
+        return JSONResponse({"candidates": [], "auto_label": "", "auto": {},
+                             "framing": photos.card_framing(mlbam, year, kind, team or None),
+                             "offline": photos.fixtures_mode(), "pending": False})
     found = photos.lookup(mlbam, year, team or None, fetch=True)
     return JSONResponse({
         "candidates": found.get("candidates") or [],
@@ -832,7 +858,8 @@ async def save_card_photo(request: Request, mlbam: int = Form(...), year: int = 
                 return _photo_redirect(nxt, ok="Photo saved to your photo library.")
             except ValueError:
                 # Some sites refuse copies but allow showing the image: keep it as a link.
-                cached = photos.lookup(mlbam, year, team or None, fetch=False)
+                cached = (photos.lookup(mlbam, year, team or None, fetch=False)
+                          if photos.AUTO_PHOTOS else {})
                 framing = photos.framing_for_url(clean, (cached or {}).get("candidates") or [])
                 db.save_card_photo(mlbam, year, kind, "url", url=clean, focus="auto",
                                    focus_x=framing["focus_x"], focus_y=framing["focus_y"],

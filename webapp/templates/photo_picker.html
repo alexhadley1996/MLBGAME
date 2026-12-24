@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon %}
 <section class="photo-picker no-print" aria-labelledby="photo-picker-title">
   <h2 id="photo-picker-title">{{ icon('photo') }} Change photo</h2>
-  <p class="quiet">Pick a photo, search for more, paste a link, or upload one. Whatever you choose is saved to your photo library and reused for this player's other cards.</p>
+  <p class="quiet">Upload a photo, paste a link, or search for one. Whatever you choose is saved to your photo library and reused for this player's other cards.</p>
   {% if picker.library %}
   <p class="photo-library-note">Using your photo library: {{ picker.library.season }}{% if picker.library.team %} {{ picker.library.team }}{% endif %} photo{% if not picker.library.exact %} (closest season on file){% endif %}.</p>
   {% endif %}
@@ -15,39 +15,14 @@
        data-kind="{{ opts.kind }}"
        data-team="{{ picker.team or photo_team or '' }}"
        data-next="{{ photo_next }}">
-  {% if picker.candidates %}
-  <p class="photo-picker-label">Auto-found photos</p>
-  <div class="photo-candidates" id="photo-candidates">
-    {% for c in picker.candidates %}
-    <form method="post" action="/card/photo">
-      <input type="hidden" name="mlbam" value="{{ opts.mlbam }}">
-      <input type="hidden" name="year" value="{{ opts.year }}">
-      <input type="hidden" name="kind" value="{{ opts.kind }}">
-      <input type="hidden" name="next" value="{{ photo_next }}">
-      <input type="hidden" name="team" value="{{ picker.team or photo_team or '' }}">
-      <input type="hidden" name="action" value="url">
-      <input type="hidden" name="url" value="{{ c.url }}">
-      <button class="photo-thumb" title="{{ c.label }}">
-        <img src="{{ c.thumb }}" alt="{{ c.label }}" loading="lazy">
-        <span class="photo-thumb-source">{{ c.source_label or c.source }}</span>
-        <span class="photo-thumb-title">{{ c.label }}</span>
-      </button>
-    </form>
-    {% endfor %}
-  </div>
-  {% elif picker.offline %}
-  <p class="quiet">Test mode is offline, so auto photos stay on the team colors. You can still paste a link or upload a file.</p>
-  {% elif picker.pending %}
-  <p class="quiet" id="photo-candidates-status">Looking up action photos for this season…</p>
-  <div class="photo-candidates" id="photo-candidates" hidden></div>
-  {% else %}
-  <p class="quiet">No action photo was found automatically. Paste a link or upload one.</p>
+  {% if not picker.library and not picker.custom %}
+  <p class="quiet">No photo for this player yet, so the card shows a silhouette.</p>
   {% endif %}
   </div>
 
   <form class="photo-search-form" id="photo-search-form" onsubmit="return false">
     <div>
-      <label for="photo-search">Find more</label>
+      <label for="photo-search">Search for a photo</label>
       <input id="photo-search" type="search" value="{{ card.name }} {{ opts.year }}" placeholder="Player name and year">
     </div>
     <button class="btn" type="submit" id="photo-search-go">Search</button>
@@ -133,7 +108,7 @@
     <input type="hidden" name="next" value="{{ photo_next }}">
     <input type="hidden" name="action" value="reset">
     <input type="hidden" name="team" value="{{ picker.team or photo_team or '' }}">
-    <button class="btn">Reset to auto photo</button>
+    <button class="btn">Remove this photo</button>
   </form>
   {% endif %}
 </section>
@@ -199,41 +174,7 @@ function sdPhotoChoice(wrap, c) {
       .catch(() => { status.textContent = "Search isn't answering right now. Paste a link or upload one."; });
   });
 })();
-(function () {
-  const wrap = document.getElementById("photo-candidates-wrap");
-  if (!wrap || wrap.dataset.pending !== "1") return;
-  const status = document.getElementById("photo-candidates-status");
-  const box = document.getElementById("photo-candidates");
-  const params = new URLSearchParams({
-    mlbam: wrap.dataset.mlbam,
-    year: wrap.dataset.year,
-    kind: wrap.dataset.kind,
-    team: wrap.dataset.team || "",
-  });
-  fetch("/card/photo/candidates?" + params.toString(), {credentials: "same-origin"})
-    .then((r) => r.ok ? r.json() : Promise.reject())
-    .then((data) => {
-      const list = data.candidates || [];
-      if (!list.length) {
-        if (status) status.textContent = "No action photo was found automatically. Paste a link or upload one.";
-        return;
-      }
-      if (status) status.remove();
-      const label = document.createElement("p");
-      label.className = "photo-picker-label";
-      label.textContent = "Auto-found photos";
-      wrap.insertBefore(label, box);
-      box.hidden = false;
-      const cardImg = document.querySelector(".card-stage .sd-photo");
-      if (cardImg && data.framing && typeof sdApplyPhotoFrame === "function") {
-        sdApplyPhotoFrame(cardImg, data.framing);
-      }
-      list.forEach((c) => box.appendChild(sdPhotoChoice(wrap, c)));
-    })
-    .catch(() => {
-      if (status) status.textContent = "Could not look up photos right now. Paste a link or upload one.";
-    });
-})();
+
 </script>
 
 <script>

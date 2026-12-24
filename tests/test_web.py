@@ -112,7 +112,7 @@ def test_prebuild_runs_in_background(monkeypatch):
         time.sleep(0.05)
     st = cardstore.STATE
     assert (st["total"], st["built"], len(st["failed"])) == (3, 2, 1)
-    assert st["photos"] + st["no_photo"] == 2          # a photo lookup for each built card
+    assert st["photos"] + st["no_photo"] == 0          # no automatic photo search any more
     assert db.get_job("prebuild") is None               # finished: nothing to resume
     assert db.built_count(2026, cardstore.VERSION) == 2
     assert "2 built" in c.get("/admin").text
@@ -160,7 +160,7 @@ def test_card_photos_persist_on_card_and_collection():
     }, follow_redirects=False)
     assert saved.status_code == 303
     page = c.get("/card?mlbam=683002&year=2026&kind=hitter")
-    assert "Reset to auto photo" in page.text
+    assert "Remove this photo" in page.text
     photo = c.get("/photo/683002/2026/hitter", follow_redirects=False)
     assert photo.status_code == 302
     assert photo.headers["location"] == "https://example.com/gunnar.jpg"
@@ -228,8 +228,9 @@ def test_card_html_does_not_run_photo_lookup(monkeypatch):
     assert "Change photo" in card.text
     grid = c.get("/collection")
     assert grid.status_code == 200
-    assert calls
-    assert all(k.get("fetch") is False for _a, k in calls)
+    assert calls == []            # automatic photo search is off: no lookups at all
+    photo = c.get("/photo/683002/2026/hitter?team=BAL", follow_redirects=False)
+    assert photo.headers["content-type"].startswith("image/svg") and calls == []
 
 
 def test_photo_candidates_endpoint_stays_offline_in_fixtures():
@@ -443,7 +444,7 @@ def test_picked_photo_goes_into_library(monkeypatch):
     # the same player's 2024 card reuses it (closest season on file)
     assert c.get("/photo/683002/2023/hitter?team=BAL").content[:3] == b"\xff\xd8\xff"
     page = c.get("/card?mlbam=683002&year=2026&kind=hitter").text
-    assert "Using your photo library" in page and "Find more" in page
+    assert "Using your photo library" in page and "Search for a photo" in page
     reset = c.post("/card/photo", data={
         "mlbam": 683002, "year": 2026, "kind": "hitter", "action": "reset", "team": "BAL",
         "next": "/card?mlbam=683002&year=2026&kind=hitter"}, follow_redirects=True)

@@ -952,6 +952,10 @@ def web_image_candidates(name, limit=6, year=None, team=None):
     return duckduckgo_image_candidates(name, limit=limit, year=year, team=team)
 
 
+# Automatic photo search is OFF: cards use the curated photo library, then a
+# silhouette. The search below is kept for AUTO_PHOTOS=1 only.
+AUTO_PHOTOS = os.environ.get("AUTO_PHOTOS", "0").strip().lower() in {"1", "true", "yes", "on"}
+
 # ---------------------------------------------------- strict live search ---
 # Showdown Bot style: the photo library comes first (see resolve); this live
 # search is only the backup, and it would rather show a silhouette than the
@@ -1488,10 +1492,11 @@ def card_framing(mlbam, year, kind, team=None):
     lib = db.library_best(mlbam, year, team) if mlbam else None
     if lib and lib.get("focus_x") is not None:
         return {"mode": "auto", **photoframe.framing_from_mapping(lib)}
-    found = lookup(mlbam, year, team, fetch=False) if mlbam else _empty_lookup()
-    auto = (found or {}).get("auto") or {}
-    if auto.get("focus_x") is not None:
-        return {"mode": "auto", **photoframe.framing_from_mapping(auto)}
+    if AUTO_PHOTOS:
+        found = lookup(mlbam, year, team, fetch=False) if mlbam else _empty_lookup()
+        auto = (found or {}).get("auto") or {}
+        if auto.get("focus_x") is not None:
+            return {"mode": "auto", **photoframe.framing_from_mapping(auto)}
     return {"mode": "auto", **photoframe.framing_from_mapping(None)}
 
 
@@ -1566,10 +1571,11 @@ def resolve(mlbam, year, kind, team=None):
     lib = db.library_best(mlbam, year, team)
     if lib:
         return {"kind": "library", "id": lib["id"], "etag": f'"lib-{lib["id"]}-{lib.get("bytes") or 0}"'}
-    found = lookup(mlbam, year, team)
-    auto = (found or {}).get("auto") or {}
-    if auto.get("url"):
-        return {"kind": "redirect", "url": auto["url"]}
+    if AUTO_PHOTOS:
+        found = lookup(mlbam, year, team)
+        auto = (found or {}).get("auto") or {}
+        if auto.get("url"):
+            return {"kind": "redirect", "url": auto["url"]}
     return {"kind": "silhouette"}
 
 
@@ -1586,7 +1592,7 @@ def silhouette_svg(kind):
 
 def picker_state(mlbam, year, kind, team=None, fetch=False):
     row = db.get_card_photo(mlbam, year, kind) or {}
-    found = lookup(mlbam, year, team, fetch=fetch) if mlbam else _empty_lookup()
+    found = (lookup(mlbam, year, team, fetch=fetch) if mlbam and AUTO_PHOTOS else _empty_lookup())
     custom = row.get("source") in ("url", "upload")
     stamp = ""
     if row.get("updated"):

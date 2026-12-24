@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set active = 'admin' %}
-{% block head %}{% if pb.running %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+{% block head %}{% if pb.running or imp.running %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 {% block main %}
 <div class="page-head">
   <p class="kicker">Clubhouse office</p>
@@ -16,12 +16,12 @@
 </div>
 <section class="sheet">
   <h2>Ready-made cards</h2>
-  <p>Builds the standard card (small-sample stats) and finds the photo for every regular in a season, hitters with 300+ PA, pitchers with 80+ IP and relievers with 45+ IP, so they open instantly. Cards anyone builds are saved the same way. Fast skips Baseball Reference: several times quicker, but E slots use the league average, RUNNING uses sprint speed only, and there are no salaries after 2016.</p>
+  <p>Builds the standard card (small-sample stats) for every regular in a season, hitters with 300+ PA, pitchers with 80+ IP and relievers with 45+ IP, so they open instantly. Cards anyone builds are saved the same way. Fast skips Baseball Reference: several times quicker, but E slots use the league average, RUNNING uses sprint speed only, and there are no salaries after 2016.</p>
   <p><b>{{ pb_ready }}</b> cards from {{ pb_year }} are ready now.</p>
   {% if pb.running %}
   <p class="ok">{{ 'Rebuilding' if pb.force else 'Building' }} {{ pb.year }}{{ ' (fast)' if pb.fast }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
   {% else %}
-  {% if pb.finished %}<p>Last run ({{ pb.year }}{% if pb.fast %}, fast{% endif %}{% if pb.force %}, rebuild{% endif %}): {{ pb.built }} built, {{ pb.skipped }} already ready{% if pb.failed %}, {{ pb.failed|length }} failed{% endif %}. Photos found for {{ pb.photos }}{% if pb.no_photo %}; {{ pb.no_photo }} had none (pick one on the card){% endif %}.</p>{% endif %}
+  {% if pb.finished %}<p>Last run ({{ pb.year }}{% if pb.fast %}, fast{% endif %}{% if pb.force %}, rebuild{% endif %}): {{ pb.built }} built, {{ pb.skipped }} already ready{% if pb.failed %}, {{ pb.failed|length }} failed{% endif %}.</p>{% endif %}
   <form method="post" action="/admin/prebuild" class="row">
     <div><label for="pby">Season</label><input id="pby" name="year" type="text" value="{{ pb_year }}" inputmode="numeric" style="max-width:7rem"></div>
     <div><label for="pbspeed">Speed</label>
@@ -31,6 +31,21 @@
   </form>
   {% endif %}
   {% if pb.failed %}<details><summary>{{ pb.failed|length }} cards failed</summary><ul class="notes">{% for f in pb.failed %}<li>{{ f }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+<section class="sheet">
+  <h2>Photo library</h2>
+  <p>Cards use these photos: the same season first, then the player's closest other season. A player with no photo gets a silhouette. <b>{{ lib_count }}</b> photos ({{ "%.1f"|format(lib_mb) }} MB) so far.</p>
+  {% if imp.running %}
+  <p class="ok">Adding photos: {{ imp.done }} of {{ imp.total or '?' }} done, {{ imp.saved }} saved. This page refreshes itself.</p>
+  {% else %}
+  {% if imp.finished %}<p>Last import: {{ imp.saved }} of {{ imp.total }} saved{% if imp.error %}. Stopped: {{ imp.error }}{% endif %}.</p>{% endif %}
+  <p>Upload a .zip of photos with a <b>manifest.csv</b> inside listing them. Columns: <code>file, mlbam, season, team, credit, focus_x, focus_y, zoom</code> (the last four can be blank). A photo already in the library for the same player, season and team is replaced.</p>
+  <form method="post" action="/admin/photos" enctype="multipart/form-data" class="row">
+    <div><label for="pz">Photos (.zip)</label><input id="pz" name="file" type="file" accept=".zip,application/zip" required></div>
+    <button class="btn btn-primary">Add to photo library</button>
+  </form>
+  {% endif %}
+  {% if imp.failed %}<details><summary>{{ imp.failed|length }} rows weren't added</summary><ul class="notes">{% for f in imp.failed %}<li>{{ f }}</li>{% endfor %}</ul></details>{% endif %}
 </section>
 <section class="sheet">
   <h2>Add an account</h2>
