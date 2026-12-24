@@ -107,35 +107,35 @@ INK = "#111827"
 CARD_COLORS = {
     #        name bar   strip      chart
     "ARI": ("#A71930", "#E3D4AD", "#A71930"),   # Diamondbacks: Sedona red / sand
-    "ATL": ("#172F5E", "#CE1141", "#172F5E"),   # Braves: navy (lightened) / red
+    "ATL": ("#152B56", "#CE1141", "#152B56"),   # Braves: navy / red
     "BAL": ("#DF4601", "#141416", "#DF4601"),   # Orioles: orange / black / orange (flipped)
     "BOS": ("#BD3039", "#0C2340", "#BD3039"),   # Red Sox: red / navy / red (flipped)
     "CHC": ("#0E3386", "#CC3433", "#0E3386"),   # Cubs: blue / red
     "CWS": ("#27251F", "#C4CED4", "#3D3B36"),   # White Sox: black / silver / charcoal
     "CIN": ("#C6011F", "#000000", "#C6011F"),   # Reds: red / black / red (flipped)
-    "CLE": ("#11345A", "#E31937", "#11345A"),   # Guardians: navy (lightened) / red
+    "CLE": ("#112D4B", "#E31937", "#112D4B"),   # Guardians: navy / red
     "COL": ("#33006F", "#C4CED4", "#33006F"),   # Rockies: purple / silver
-    "DET": ("#13315D", "#FA4616", "#13315D"),   # Tigers: navy (lightened) / orange
+    "DET": ("#12294C", "#FA4616", "#12294C"),   # Tigers: navy / orange
     "HOU": ("#EB6E1F", "#002D62", "#EB6E1F"),   # Astros: orange / navy / orange (flipped)
     "KC":  ("#004687", "#BD9B60", "#004687"),   # Royals: royal blue / gold
     "LAA": ("#BA0021", "#003263", "#BA0021"),   # Angels: red / navy / red (flipped)
     "LAD": ("#002F6C", "#EF3E42", "#002F6C"),   # Dodgers: blue / red
     "MIA": ("#111318", "#00A3E0", "#3D3B36"),   # Marlins: black / Miami blue / charcoal
-    "MIL": ("#152F58", "#FFC52F", "#152F58"),   # Brewers: navy (lightened) / gold
-    "MIN": ("#0F3867", "#D31145", "#0F3867"),   # Twins: navy (lightened) / red
+    "MIL": ("#152B4F", "#FFC52F", "#152B4F"),   # Brewers: navy / gold
+    "MIN": ("#0F3157", "#D31145", "#0F3157"),   # Twins: navy / red
     "NYM": ("#002D72", "#FF5910", "#002D72"),   # Mets: blue / orange
-    "NYY": ("#103056", "#C4CED4", "#103056"),   # Yankees: navy (lightened, still the deepest) / silver
+    "NYY": ("#102947", "#C4CED4", "#102947"),   # Yankees: navy (still the deepest) / silver
     "ATH": ("#003831", "#EFB21E", "#003831"),   # Athletics: green / gold
     "PHI": ("#E81828", "#002D72", "#E81828"),   # Phillies: red / blue / red (flipped)
     "PIT": ("#27251F", "#FDB827", "#3D3B36"),   # Pirates: black / gold / charcoal
     "SD":  ("#2F241D", "#FFC425", "#3D3B36"),   # Padres: brown / gold / charcoal
     "SF":  ("#27251F", "#FD5A1E", "#3D3B36"),   # Giants: black / orange / charcoal
-    "SEA": ("#103565", "#005C5C", "#103565"),   # Mariners: navy (lightened) / teal
+    "SEA": ("#123057", "#005C5C", "#123057"),   # Mariners: navy / teal
     "STL": ("#C41E3A", "#FEDB00", "#C41E3A"),   # Cardinals: red / yellow / red
-    "TB":  ("#0F366B", "#8FBCE6", "#0F366B"),   # Rays: navy (lightened) / Columbia blue
+    "TB":  ("#112F5A", "#8FBCE6", "#112F5A"),   # Rays: navy / Columbia blue
     "TEX": ("#003278", "#C0111F", "#003278"),   # Rangers: blue / red
     "TOR": ("#134A8E", "#E8291C", "#134A8E"),   # Blue Jays: blue / red
-    "WSH": ("#172769", "#AB0003", "#172769"),   # Nationals: navy (lightened) / red
+    "WSH": ("#172769", "#AB0003", "#172769"),   # Nationals: navy / red
 }
 _CARD_COLORS_BY_ID = {}
 
