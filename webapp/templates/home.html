@@ -6,14 +6,18 @@
   <div class="hero-copy">
   <p class="kicker">Ballpark workshop</p>
   <h1>Build a card</h1>
-  <p class="lede">Search a player, pick the season, and turn a real line into a 5:7 scoreboard card.</p>
+  <p class="lede">Type a player, or a player and a year ("Griffey 1997"), and go straight to the card.</p>
   <form method="get" action="/" role="search" class="search-form">
     <label for="q">Find a player</label>
     <div class="search-row">
+      <div class="search-field-wrap">
       <span class="search-field">
         {{ icon('search') }}
-        <input id="q" name="q" type="search" value="{{ q }}" placeholder="Gunnar Henderson" autofocus>
+        <input id="q" name="q" type="search" value="{{ q }}" placeholder="Gunnar Henderson 2024" autofocus
+               autocomplete="off" aria-autocomplete="list" aria-controls="q-suggest">
       </span>
+      <ul id="q-suggest" class="suggest" role="listbox" hidden></ul>
+      </div>
       <button class="btn btn-primary">Search</button>
     </div>
   </form>
@@ -26,16 +30,15 @@
 
 {% if q and not results %}<p class="empty-note">No MLB player matches “{{ q }}”. Try just a last name, or fewer letters.</p>{% endif %}
 {% if results %}
+<p class="quiet">Tap a name for his latest card, or pick a season.</p>
 <ul class="results">
   {% for r in results %}
   <li>
-    <span class="who">{{ r.full }}<span class="years">{{ r.first_year }}–{{ r.last_year }}</span></span>
+    <a class="who" href="{{ r.url }}">{{ r.full }}<span class="years">{{ r.first_year }}–{{ r.last_year }}</span></a>
     <form method="get" action="/card">
       <input type="hidden" name="mlbam" value="{{ r.mlbam }}">
-      <select name="year" aria-label="Season for {{ r.full }}">{% for y in r.seasons %}<option>{{ y }}</option>{% endfor %}</select>
-      <select name="kind" aria-label="Card type for {{ r.full }}"><option value="auto">Hitter or pitcher (auto)</option><option value="hitter">Hitter</option><option value="pitcher">Pitcher</option></select>
-      <select name="regression" aria-label="Stats for {{ r.full }}">{% for v, l in regressions %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
-      <button class="btn btn-primary">Build card</button>
+      <select name="year" aria-label="Season for {{ r.full }}" onchange="this.form.submit()">{% for y in r.seasons %}<option {% if y == r.pick %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+      <button class="btn btn-primary">Open card</button>
     </form>
   </li>
   {% endfor %}
@@ -71,4 +74,57 @@
   </div>
 </section>
 {% endif %}
+<script>
+(function () {
+  const input = document.getElementById("q");
+  const box = document.getElementById("q-suggest");
+  if (!input || !box) return;
+  let timer = null, last = "";
+  function hide() { box.hidden = true; box.innerHTML = ""; }
+  input.addEventListener("input", function () {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 3) { hide(); return; }
+    timer = setTimeout(function () {
+      if (q === last) return;
+      last = q;
+      fetch("/api/players?" + new URLSearchParams({q: q}).toString(), {credentials: "same-origin"})
+        .then((r) => r.ok ? r.json() : {players: []})
+        .then((data) => {
+          if (input.value.trim() !== q) return;
+          box.innerHTML = "";
+          (data.players || []).forEach(function (p) {
+            const li = document.createElement("li");
+            li.setAttribute("role", "option");
+            const a = document.createElement("a");
+            a.href = p.url;
+            a.textContent = p.name + " ";
+            const yrs = document.createElement("span");
+            yrs.className = "years";
+            yrs.textContent = p.years;
+            a.appendChild(yrs);
+            li.appendChild(a);
+            box.appendChild(li);
+          });
+          box.hidden = !box.children.length;
+        })
+        .catch(hide);
+    }, 180);
+  });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" && !box.hidden) {
+      const first = box.querySelector("a");
+      if (first) { e.preventDefault(); first.focus(); }
+    } else if (e.key === "Escape") { hide(); }
+  });
+  box.addEventListener("keydown", function (e) {
+    const links = Array.from(box.querySelectorAll("a"));
+    const i = links.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" && i < links.length - 1) { e.preventDefault(); links[i + 1].focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? links[i - 1] : input).focus(); }
+    if (e.key === "Escape") { hide(); input.focus(); }
+  });
+  document.addEventListener("click", function (e) { if (!box.contains(e.target) && e.target !== input) hide(); });
+})();
+</script>
 {% endblock %}

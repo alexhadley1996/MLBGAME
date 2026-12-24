@@ -1,6 +1,8 @@
 """MLBGAME website: build cards, save them to the shared collection."""
 import os
 import json
+import re
+from urllib.parse import urlencode
 import secrets
 from functools import lru_cache
 from pathlib import Path
@@ -291,13 +293,63 @@ def diagnostics(request: Request, mlbam: int = 683002, year: int = 2026):
 
 
 # ------------------------------------------------------------ search/card ---
+_YEAR_IN_QUERY = re.compile(r"(?:^|\s)'?(18[7-9]\d|19\d\d|20\d\d)(?=\s|$)")
+
+
+def _split_year(q):
+    """("Ken Griffey", 1997) from "Ken Griffey 1997"; (q, None) when there's no year."""
+    m = _YEAR_IN_QUERY.search(q or "")
+    if not m:
+        return (q or "").strip(), None
+    return (q[:m.start()] + " " + q[m.end():]).strip(), int(m.group(1))
+
+
+def _played(row, year):
+    return int(row["first_year"] or 0) <= year <= int(row["last_year"] or 0)
+
+
+def _card_url(row, year=None):
+    y = year if year and _played(row, year) else int(row["last_year"] or 0)
+    return f"/card?mlbam={row['mlbam']}&year={y}"
+
+
+def _search(q):
+    """(matches, year, the one player meant if there's no doubt)."""
+    name, year = _split_year(q)
+    found = players.search(name) if name else []
+    if year:
+        found = [r for r in found if _played(r, year)]
+    target = None
+    if len(found) == 1:
+        target = found[0]
+    elif found and name:
+        exact = [r for r in found if players._fold(r["full"]) == players._fold(name)]
+        if len(exact) == 1:
+            target = exact[0]
+    return found, year, target
+
+
+@app.get("/api/players")
+def player_suggestions(request: Request, q: str = ""):
+    """Suggestions while typing: up to 8 players, each with a link to his card."""
+    need_login(request)
+    found, year, _ = _search(q)
+    return JSONResponse({"players": [
+        {"name": r["full"], "years": f"{r['first_year']}–{r['last_year']}", "url": _card_url(r, year)}
+        for r in found[:8]]})
+
+
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request, q: str = ""):
+def home(request: Request, q: str = "", all: int = 0):
     need_login(request)
     results = []
     if q:
-        for r in players.search(q):
-            results.append({**r, "seasons": assemble.seasons_for(r)})
+        found, year, target = _search(q)
+        if target and not all:                  # no doubt who's meant: straight to the card
+            return RedirectResponse(_card_url(target, year), status_code=303)
+        for r in found:
+            results.append({**r, "seasons": assemble.seasons_for(r), "url": _card_url(r, year),
+                            "pick": year if year and _played(r, year) else int(r["last_year"] or 0)})
     recent = []
     if not q:                                   # a search only needs the results, not the shelf
         recent = db.list_cards()[:8]
@@ -439,7 +491,20 @@ def save(request: Request, mlbam: int = Form(...), year: int = Form(...),
 
 # ------------------------------------------------------------- seasons ---
 HITTER_POS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
-SEASON_SORTS = [("best", "Best first"), ("name", "Name"), ("team", "Team"), ("pos", "Position")]
+SEASON_SORTS = [("best", "Best first"), ("name", "Name"), ("team", "Team"), ("pos", "Position"),
+                ("rating", "Rating"), ("traits", "Traits"), ("salary", "Salary")]
+# Column headers sort the list; the first tap uses the natural direction for that
+# column (names A-Z, ratings and salaries high first), the next tap flips it.
+SEASON_COLUMNS = [("name", "Player", "asc"), ("team", "Team", "asc"), ("pos", "Pos", "asc"),
+                  ("rating", "Rating", "desc"), ("traits", "Traits", "asc"), ("salary", "Salary", "desc")]
+
+
+def _money(text):
+    """$6.5M -> 6500000 (None when there's no salary)."""
+    m = re.match(r"\$?([\d.]+)\s*([MK]?)", (text or "").strip(), re.I)
+    if not m:
+        return None
+    return float(m.group(1)) * {"M": 1e6, "K": 1e3}.get(m.group(2).upper(), 1)
 
 
 def _season_row(mlbam, kind, card, regression):
@@ -454,7 +519,8 @@ def _season_row(mlbam, kind, card, regression):
         pos = [card.get("role") or "P"]
         rating, label = card.get("control"), "Control"
     order = (HITTER_POS + ["SP", "RP", "P"])
-    return {"name": card.get("name", ""), "last": card.get("name", "").split(" ")[-1],
+    return {"money": _money(card.get("salary")),
+            "name": card.get("name", ""), "last": card.get("name", "").split(" ")[-1],
             "team": card.get("team", ""), "kind": kind, "pos": pos,
             "pos_order": order.index(pos[0]) if pos[0] in order else 99,
             "rating": rating, "label": label, "tags": tags, "salary": card.get("salary"),
@@ -463,7 +529,7 @@ def _season_row(mlbam, kind, card, regression):
 
 @app.get("/season", response_class=HTMLResponse)
 def season(request: Request, year: int = 0, show: str = "all", team: str = "", pos: str = "",
-           sort: str = "best", regression: str = C.DEFAULT_REGRESSION):
+           sort: str = "best", dir: str = "", regression: str = C.DEFAULT_REGRESSION):
     need_login(request)
     if regression not in dict(REGRESSIONS):
         regression = C.DEFAULT_REGRESSION
@@ -479,15 +545,43 @@ def season(request: Request, year: int = 0, show: str = "all", team: str = "", p
         rows = [r for r in rows if r["team"] == team]
     if pos:
         rows = [r for r in rows if pos in r["pos"]]
+    natural = {c: d for c, _l, d in SEASON_COLUMNS}
+    if sort not in dict(SEASON_SORTS):
+        sort = "best"
+    direction = dir if dir in ("asc", "desc") else natural.get(sort, "asc")
+    flip = direction != natural.get(sort, "asc")
     keys = {
         "best": lambda r: (r["kind"] != "hitter", -(r["rating"] or 0), r["last"]),
         "name": lambda r: (r["last"], r["name"]),
         "team": lambda r: (r["team"], r["kind"] != "hitter", r["pos_order"], r["last"]),
         "pos": lambda r: (r["pos_order"], -(r["rating"] or 0), r["last"]),
+        # hitters' On-Base and pitchers' Control are different scales: hitters first, then pitchers
+        "rating": lambda r: (r["kind"] != "hitter", -(r["rating"] or 0), r["last"]),
+        "traits": lambda r: (not r["tags"], " ".join(r["tags"]), r["last"]),
+        "salary": lambda r: (r["money"] is None, -(r["money"] or 0), r["last"]),
     }
-    rows.sort(key=keys.get(sort, keys["best"]))
+    rows.sort(key=keys[sort])
+    if flip:
+        if sort in ("rating", "salary"):        # flip within hitters/pitchers, blanks stay last
+            keys_flip = {
+                "rating": lambda r: (r["kind"] != "hitter", r["rating"] or 0, r["last"]),
+                "salary": lambda r: (r["money"] is None, r["money"] or 0, r["last"]),
+            }
+            rows.sort(key=keys_flip[sort])
+        else:
+            rows.reverse()
+    base = {"year": year, "show": show, "team": team, "pos": pos, "regression": regression}
+    columns = []
+    for key, label, nat in SEASON_COLUMNS:
+        active = sort == key
+        nxt = ("asc" if direction == "desc" else "desc") if active else nat
+        columns.append({"label": label, "active": active,
+                        "aria": ("ascending" if direction == "asc" else "descending") if active else None,
+                        "arrow": ("▲" if direction == "asc" else "▼") if active else "",
+                        "href": "/season?" + urlencode({**base, "sort": key, "dir": nxt})})
     return page(request, "season.html", rows=rows, total=total, years=years or [year], year=year,
                 show=show, team=team, pos=pos, sort=sort, teams=teams, sorts=SEASON_SORTS,
+                columns=columns, direction=direction,
                 positions=HITTER_POS + ["SP", "RP"], regression=regression,
                 regressions=REGRESSIONS, is_admin=user(request)["is_admin"])
 

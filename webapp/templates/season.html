@@ -21,7 +21,8 @@
   <select id="s-pos" name="pos" onchange="this.form.submit()"><option value="">All</option>
     {% for p in positions %}<option {% if p == pos %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
   <div><label for="s-sort">Sort</label>
-  <select id="s-sort" name="sort" onchange="this.form.submit()">{% for v, l in sorts %}<option value="{{ v }}" {% if v == sort %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <select id="s-sort" name="sort" onchange="this.form.submit()">{% for v, l in sorts %}<option value="{{ v }}" {% if v == sort %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <input type="hidden" name="dir" value="{{ direction }}"></div>
   <div><label for="s-reg">Stat version</label>
   <select id="s-reg" name="regression" onchange="this.form.submit()">{% for v, l in regressions %}<option value="{{ v }}" {% if v == regression %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
   <noscript><button class="btn">Show</button></noscript>
@@ -32,10 +33,10 @@
   <p>No ready-made cards for {{ year }} yet.{% if is_admin %} Build them from <a href="/admin">Accounts → Ready-made cards</a>.{% else %} Any card someone opens is added here.{% endif %}</p>
 </div>
 {% else %}
-<p class="quiet">{{ rows|length }} of {{ total }} cards. Tap a name to open the card.</p>
+<p class="quiet">{{ rows|length }} of {{ total }} cards. Tap a name to open the card, or a column heading to sort by it (tap again to flip).</p>
 <div class="table-wrap table-scroll">
 <table class="ledger season-list">
-  <thead><tr><th>Player</th><th>Team</th><th>Pos</th><th>Rating</th><th>Traits</th><th>Salary</th></tr></thead>
+  <thead><tr>{% for col in columns %}<th {% if col.aria %}aria-sort="{{ col.aria }}"{% endif %}><a class="sort-link{% if col.active %} is-active{% endif %}" href="{{ col.href }}">{{ col.label }}{% if col.arrow %} <span aria-hidden="true">{{ col.arrow }}</span>{% endif %}</a></th>{% endfor %}</tr></thead>
   <tbody>{% for r in rows %}
   <tr><td class="name"><a href="{{ r.href }}">{{ r.name }}</a></td>
       <td>{{ r.team }}</td>

@@ -449,3 +449,34 @@ def test_picked_photo_goes_into_library(monkeypatch):
         "next": "/card?mlbam=683002&year=2026&kind=hitter"}, follow_redirects=True)
     assert db.library_best(683002, 2026, "BAL") is None
     assert c.get("/card/photo/search?q=Gunnar+Henderson").json()["candidates"] == []   # offline in tests
+
+
+def test_search_goes_straight_to_the_card():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    r = c.get("/?q=Ken+Griffey+1997", follow_redirects=False)        # Sr.'s career ended in 1991
+    assert r.status_code == 303 and r.headers["location"] == "/card?mlbam=115135&year=1997"
+    r = c.get("/?q=Adley+Rutschman", follow_redirects=False)            # exact name: straight there
+    assert r.status_code == 303 and "mlbam=668939" in r.headers["location"]
+    typo = c.get("/?q=Rustchman", follow_redirects=False)               # a guess: show the choices
+    assert typo.status_code == 200 and "mlbam=668939" in typo.text
+    both = c.get("/?q=Ken+Griffey", follow_redirects=False)             # father and son: choose
+    assert both.status_code == 200 and both.text.count('class="who"') >= 2
+    assert "/card?mlbam=115135&amp;year=2010" in both.text              # name links to latest card
+    assert c.get("/?q=Ken+Griffey+1997&all=1", follow_redirects=False).status_code == 200
+    sugg = c.get("/api/players?q=griffey 1997").json()["players"]
+    assert sugg and sugg[0]["url"] == "/card?mlbam=115135&year=1997"
+
+
+def test_season_columns_sort():
+    import re as _re
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    for m, k in ((683002, "hitter"), (680757, "hitter"), (645261, "pitcher")):
+        c.get(f"/card?mlbam={m}&year=2026&kind={k}")
+    names = lambda html: _re.findall(r'class="name"><a href="[^"]+">([^<]+)</a>', html)
+    by_name = names(c.get("/season?year=2026&sort=name").text)
+    assert by_name == sorted(by_name, key=lambda n: n.split()[-1])
+    assert names(c.get("/season?year=2026&sort=name&dir=desc").text) == by_name[::-1]
+    page = c.get("/season?year=2026&sort=rating").text
+    assert 'aria-sort="descending"' in page and "sort=rating&amp;dir=asc" in page   # next tap flips
+    hitters = names(c.get("/season?year=2026&show=hitter&sort=rating").text)
+    assert hitters == names(c.get("/season?year=2026&show=hitter&sort=rating&dir=asc").text)[::-1] or len(hitters) < 2
