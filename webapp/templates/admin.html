@@ -16,7 +16,7 @@
 </div>
 <section class="sheet">
   <h2>Ready-made cards</h2>
-  <p>Builds the standard card (small-sample stats) for every regular in a season, hitters with 300+ PA, pitchers with 80+ IP and relievers with 45+ IP, so they open instantly. Cards anyone builds are saved the same way. Fast skips Baseball Reference: several times quicker, but E slots use the league average, RUNNING uses sprint speed only, and there are no salaries after 2016.</p>
+  <p>Builds the standard card (small-sample stats) for every regular in a season, hitters with 300+ PA, pitchers with 80+ IP and relievers with 45+ IP, so they open instantly. Cards anyone builds are saved the same way. Fast skips Baseball Reference: several times quicker, but E slots use the league average and RUNNING uses sprint speed only.</p>
   <p><b>{{ pb_ready }}</b> cards from {{ pb_year }} are ready now.</p>
   {% if pb.running %}
   <p class="ok">{{ 'Rebuilding' if pb.force else 'Building' }} {{ pb.year }}{{ ' (fast)' if pb.fast }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
@@ -31,6 +31,15 @@
   </form>
   {% endif %}
   {% if pb.failed %}<details><summary>{{ pb.failed|length }} cards failed</summary><ul class="notes">{% for f in pb.failed %}<li>{{ f }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+<section class="sheet">
+  <h2>Salaries</h2>
+  <p>1995&ndash;2016 salaries are built in. Upload later seasons as a CSV with columns <code>mlbam, year, salary</code>; a player-season already uploaded is replaced, and saved cards from those seasons get the salary added.</p>
+  {% if sal_years %}<p>Uploaded: {% for y, n in sal_years %}{{ y }} ({{ "{:,}".format(n) }}){{ ", " if not loop.last }}{% endfor %}.</p>{% else %}<p>No later seasons uploaded yet.</p>{% endif %}
+  <form method="post" action="/admin/salaries" enctype="multipart/form-data" class="row">
+    <div><label for="sal">Salaries (.csv)</label><input id="sal" name="file" type="file" accept=".csv,text/csv" required></div>
+    <button class="btn btn-primary">Upload salaries</button>
+  </form>
 </section>
 <section class="sheet">
   <h2>Photo library</h2>

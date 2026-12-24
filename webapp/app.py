@@ -17,7 +17,7 @@ from showdown import players, assemble, config as C
 from showdown.engine import build_hitter_card, build_pitcher_card
 from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
-from . import photoimport, db, auth, cardstore, timing
+from . import photoimport, salaryimport, db, auth, cardstore, timing
 from .cardface import card_face
 from . import photos
 from . import printsheet
@@ -34,6 +34,7 @@ tpl.env.filters["capitalize_first"] = lambda s: s[:1].upper() + s[1:]
 tpl.env.filters["tag"] = lambda name: C.TRAIT_TAGS.get(name, "")
 db.init()
 cardstore.install_switch()               # lets single builds skip Baseball Reference
+salaryimport.install()                   # salaries after 2016 come from the uploaded table
 try:
     db.clear_built(cardstore.VERSION)        # saved cards from older card math
 except Exception:
@@ -143,7 +144,32 @@ def _admin_page(request, message=None):
     lib_count, lib_bytes = db.library_stats()
     return page(request, "admin.html", users=auth.all_users(), message=message, pb=st,
                 pb_year=year, pb_ready=db.built_count(year, cardstore.VERSION),
-                imp=dict(photoimport.STATE), lib_count=lib_count, lib_mb=lib_bytes / 1e6)
+                imp=dict(photoimport.STATE), lib_count=lib_count, lib_mb=lib_bytes / 1e6,
+                sal_years=db.salary_summary())
+
+
+@app.post("/admin/salaries")
+async def import_salaries(request: Request, file: UploadFile = File(...)):
+    """Season salaries (mlbam,year,salary CSV) for years after the bundled 1995-2016 file."""
+    need_login(request)
+    if not user(request)["is_admin"]:
+        raise HTTPException(403, "Only the site admin can upload salaries.")
+    raw = await file.read()
+    try:
+        out = salaryimport.import_text(raw.decode("utf-8-sig", "replace"))
+    except ValueError as e:
+        return _admin_page(request, str(e))
+    if not out["saved"]:
+        return _admin_page(request, "No salaries were found in that file."
+                           + (f" First problem: {out['problems'][0]}" if out["problems"] else ""))
+    yrs = out["years"]
+    msg = (f"Saved {out['saved']:,} salaries for {yrs[0]}" + (f"\u2013{yrs[-1]}" if len(yrs) > 1 else "")
+           + f". {out['cards_filled']:,} saved cards updated.")
+    if out["duplicates"]:
+        msg += f" {out['duplicates']} repeated lines (the later one was kept)."
+    if out["problems"]:
+        msg += f" {len(out['problems'])} lines skipped, e.g. {out['problems'][0]}."
+    return _admin_page(request, msg)
 
 
 @app.post("/admin/photos")
@@ -435,12 +461,16 @@ def _build_inner(kind, mlbam, year, regression, fast=False):
             if fast and not had_league:
                 assemble._LEAGUES.pop(int(year), None)   # don't leave a fast league for full builds
     card["league_notes"] = lg_notes
+    if not card.get("salary") and year > 2016:      # say why, now that later salaries can be uploaded
+        why = ("no salary listed for him this season" if db.salary_year(year)
+               else f"no {year} salaries uploaded yet (Admin \u2192 Salaries)")
+        card["flags"] = [why if f in salaryimport.STALE_FLAGS else f for f in card.get("flags") or []]
     card, _ = _with_teams(card, mlbam, kind)
     if fast and C.BREF_ENABLED:
         card["fast"] = True
         card.setdefault("flags", []).append(
             "built fast: Baseball Reference skipped (E slots use the league average, RUNNING "
-            "uses sprint speed only, no salary after 2016). Rebuild for the full version")
+            "uses sprint speed only). Rebuild for the full version")
     return json.dumps(card)
 
 

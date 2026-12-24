@@ -481,3 +481,12 @@ def test_season_columns_sort():
     assert 'aria-sort="descending"' in page and "sort=rating&amp;dir=asc" in page   # next tap flips
     hitters = names(c.get("/season?year=2026&show=hitter&sort=rating").text)
     assert hitters == names(c.get("/season?year=2026&show=hitter&sort=rating&dir=asc").text)[::-1] or len(hitters) < 2
+
+
+def test_admin_salary_upload():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    r = c.post("/admin/salaries", files={"file": ("s.csv", b"mlbam,year,salary\n999001,2026,1000000\n999002,2026,2500000\n", "text/csv")})
+    assert r.status_code == 200 and "Saved 2 salaries for 2026" in r.text
+    assert "2026 (2)" in c.get("/admin").text
+    bad = c.post("/admin/salaries", files={"file": ("s.csv", b"who,when\n1,2\n", "text/csv")})
+    assert "needs columns mlbam, year and salary" in bad.text

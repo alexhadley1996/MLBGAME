@@ -132,6 +132,15 @@ built = Table("built_cards", meta,
               Column("created", DateTime(timezone=True)))
 
 
+# Season salaries uploaded for years the bundled Lahman file doesn't cover (2017+).
+salaries = Table("salaries", meta,
+                 Column("id", Integer, primary_key=True),
+                 Column("mlbam", Integer, nullable=False),
+                 Column("year", Integer, nullable=False),
+                 Column("salary", Float, nullable=False),
+                 Column("created", DateTime(timezone=True)),
+                 UniqueConstraint("mlbam", "year", name="uq_salary_player_year"))
+
 jobs = Table("jobs", meta,
              Column("name", String(40), primary_key=True),
              Column("data", Text),
@@ -661,3 +670,81 @@ def library_stats():
         n, total = con.execute(select(func.count(), func.coalesce(func.sum(photo_library.c.bytes), 0))
                                .select_from(photo_library)).first()
     return int(n or 0), int(total or 0)
+
+
+# ------------------------------------------------------------- salaries ---
+_SALARY_YEARS = {}          # year -> (loaded at, {mlbam: salary}); about 1,500 a season
+SALARY_CACHE_SECONDS = 300  # imports from a computer show up on the site within 5 minutes
+
+
+def save_salaries(rows):
+    """rows: [(mlbam, year, salary)]. Replaces those player-seasons. Returns the count."""
+    rows = list(rows)
+    by_year = {}
+    for m, y, sal in rows:
+        by_year.setdefault(int(y), {})[int(m)] = float(sal)
+    stamp = now()
+    with engine.begin() as con:
+        for y, players in by_year.items():
+            ids = list(players)
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                con.execute(delete(salaries).where(and_(salaries.c.year == y, salaries.c.mlbam.in_(chunk))))
+                con.execute(insert(salaries), [{"mlbam": m, "year": y, "salary": players[m], "created": stamp}
+                                               for m in chunk])
+    _SALARY_YEARS.clear()
+    return sum(len(v) for v in by_year.values())
+
+
+def salary_year(year):
+    import time
+    year = int(year)
+    hit = _SALARY_YEARS.get(year)
+    if not hit or time.time() - hit[0] > SALARY_CACHE_SECONDS:
+        with engine.connect() as con:
+            hit = (time.time(), {int(m): float(v) for m, v in con.execute(
+                select(salaries.c.mlbam, salaries.c.salary).where(salaries.c.year == year))})
+        _SALARY_YEARS[year] = hit
+    return hit[1]
+
+
+def uploaded_salary(mlbam, year):
+    try:
+        return salary_year(year).get(int(mlbam))
+    except Exception:            # table missing or DB hiccup: card just has no salary
+        return None
+
+
+def salary_summary():
+    """[(year, players)] for the admin page."""
+    from sqlalchemy import func
+    with engine.connect() as con:
+        return [(int(y), int(n)) for y, n in con.execute(
+            select(salaries.c.year, func.count()).group_by(salaries.c.year).order_by(salaries.c.year))]
+
+
+def fill_card_salaries(years, text_for, stale_flags=()):
+    """Put salaries on saved cards (ready-made and collections) of these seasons that
+    were built before the salary was uploaded. text_for(mlbam, year) -> "$1.2M" or None."""
+    n = 0
+    years = sorted({int(y) for y in years})
+    if not years:
+        return 0
+    with engine.begin() as con:
+        for table in (built, cards):
+            for rid, m, y, raw in con.execute(select(table.c.id, table.c.mlbam, table.c.year, table.c.card)
+                                              .where(table.c.year.in_(years))).all():
+                try:
+                    card = json.loads(raw)
+                except Exception:
+                    continue
+                if card.get("salary") or not m:
+                    continue
+                text = text_for(m, y)
+                if not text:
+                    continue
+                card["salary"] = text
+                card["flags"] = [f for f in card.get("flags") or [] if f not in stale_flags]
+                con.execute(update(table).where(table.c.id == rid).values(card=json.dumps(card)))
+                n += 1
+    return n
