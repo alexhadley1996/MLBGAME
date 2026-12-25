@@ -91,6 +91,65 @@ ZONE_FLY = SIMPLE_FLY.replace(
     "elif f + r2.running - arm >= TAG3:", "elif f + r2.running - arm >= ZONE2[fz]:")
 
 
+# Close-play version: one roll; at/above target he makes it, 1-4 below is a close play the
+# manager may send on (second roll: d20 + RUN - ARM >= CLOSE2), lower he holds. No natural-1 rule.
+S3 = 13
+ZONEC = {"LF": None, "LC": 20, "CF": 15, "RC": 14, "RF": 13}
+CLOSE2 = 6
+# Break-even success rates for sending (run expectancy): from 3rd by outs, from 2nd by outs.
+BE3 = {0: 0.73, 1: 0.40}
+BE2 = {0: 0.68, 1: 0.84}
+
+
+def p_close(mod):
+    return sum(1 for g in range(1, 21) if g + mod >= CLOSE2) / 20
+
+
+CLOSE_FLY = '''
+    elif t in ("FB out (deep)", "FB out (shallow)"):
+        deep = t == "FB out (deep)"
+        before = outs
+        outs += 1
+        if outs < 3:
+            z = _zone(b, rng)
+            of = _air_fielder(b, z, d)
+            arm = d.arm.get(of, 0)
+            fz = (['LF', 'LC', 'CF', 'RC', 'RF'] if b.bats != 'L' else ['RF', 'RC', 'CF', 'LC', 'LF'])[z]
+            if r3:
+                if deep:
+                    runs += 1
+                    self.st["SF"] += 1
+                    r3 = None
+                else:
+                    m = r3.running - arm
+                    f = rng.randint(1, 20)
+                    if f + m >= S3:
+                        runs += 1; self.st["SF"] += 1; r3 = None
+                    elif f + m >= S3 - 4 and p_close(m) >= BE3[before]:
+                        self.st["C3_send"] += 1
+                        g = rng.randint(1, 20)
+                        if g + m >= CLOSE2:
+                            runs += 1; self.st["SF"] += 1; r3 = None
+                        else:
+                            outs += 1; r3 = None; self.st["C3_out"] += 1
+            if r2 and not r3 and outs < 3:
+                self.st["T2_" + of] += 1
+                target = ZONEC[fz]
+                if target is not None:
+                    m = r2.running - arm
+                    f = rng.randint(1, 20)
+                    if f + m >= target:
+                        r3, r2 = r2, None; self.st["T2adv_" + of] += 1
+                    elif f + m >= target - 4 and p_close(m) >= BE2[before]:
+                        g = rng.randint(1, 20)
+                        if g + m >= CLOSE2:
+                            r3, r2 = r2, None; self.st["T2adv_" + of] += 1
+                        else:
+                            outs += 1; r2 = None
+        bases = [r1, r2, r3]
+'''
+
+
 def _patched(new_rules):
     src = textwrap.dedent(inspect.getsource(Sim.half_inning))
     hooks = (("    while outs < 3:\n", "    while outs < 3:\n        self._check(bases, outs, runs)\n"),
@@ -101,12 +160,13 @@ def _patched(new_rules):
         assert a in src, a
         src = src.replace(a, b, 1)
     if new_rules:
-        body = {"simple": SIMPLE_FLY, "zones": ZONE_FLY}.get(new_rules, NEW_FLY)
+        body = {"simple": SIMPLE_FLY, "zones": ZONE_FLY, "close": CLOSE_FLY}.get(new_rules, NEW_FLY)
         start = src.index('        elif t == "FB out (deep)":')
         end = src.index('        elif t == "GB out":')
         src = src[:start] + textwrap.indent(textwrap.dedent(body).strip("\n"), "        ") + "\n" + src[end:]
     ns = {}
-    env = dict(vars(game), TAG3=TAG3, TAG2=TAG2, FIELD2=FIELD2, DEPTH2=DEPTH2, ZONE2=ZONE2)
+    env = dict(vars(game), TAG3=TAG3, TAG2=TAG2, FIELD2=FIELD2, DEPTH2=DEPTH2, ZONE2=ZONE2,
+               S3=S3, ZONEC=ZONEC, CLOSE2=CLOSE2, BE3=BE3, BE2=BE2, p_close=p_close)
     exec(src, env, ns)
     return ns["half_inning"]
 
@@ -177,5 +237,6 @@ def report(name, t, st, br):
 if __name__ == "__main__":
     report("CURRENT RULES (deep fly from 3rd scores; shallow: >= 4; from 2nd on deep flies only: >= 6)", *run(False))
     report(f"SIMPLE (3rd: shallow fly >= {TAG3}, else holds; 2nd: same roll, except he holds on flies to LF)", *run("simple"))
+    report("CLOSE PLAYS (3rd: shallow 13+; 2nd: RF 13+, RC 14+, CF 15+, LC 20+, LF holds; 1-4 short = close play, send = second roll 6+, no natural 1)", *run("close"))
     report("ZONES (3rd: shallow fly >= 10, else holds; 2nd by spray zone: RF 10+, RC 11+, CF 12+, LC 17+, LF holds)", *run("zones"))
     report(f"DETAILED (3rd: shallow fly >= {TAG3}, else holds; 2nd: >= {TAG2}, LF {FIELD2["LF"]:+d}, CF {FIELD2["CF"]:+d}, RF {FIELD2["RF"]:+d}, deep +{DEPTH2} / shallow -{DEPTH2}, else holds)", *run(True))
