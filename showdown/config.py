@@ -187,39 +187,10 @@ GREEN_LIGHT_ATTEMPT_RATIO = 2.0    # attempts per time on first vs league, to ea
 RUNNING_MIN, RUNNING_MAX = -3, 3
 RUNNING_XBT_PER_POINT = 0.06       # XBT% above league per RUNNING point
 RUNNING_SPRINT_PER_POINT = 0.75    # ft/sec per RUNNING point
-TWO_OUT_BONUS = 3                  # runners go on contact
 # Simulator's third-base coach: minimum odds to send a runner, by outs.
-SEND_BY_OUTS = {0: 0.75, 1: 0.65, 2: 0.50}
 # Targets per play (calibrated by scripts/calibrate_baserunning.py).
-TARGETS = {
-    "1st_to_3rd_on_1B": 8,
-    "2nd_to_home_on_1B": 6,
-    "1st_to_home_on_2B": 10,
-    "double_play": 14,
-}
-# Tag-ups on caught outfield flies (no natural 1 or 20; the manager decides before rolling).
-#   Runner on 3rd: shallow holds, medium = send or hold (d20 + RUN - OF ARM >= TAG_MEDIUM_HOME), deep scores.
-#   Runner on 2nd, 3rd open: only on deep flies, by spray zone ("auto" = takes 3rd, "hold", or a target).
-TAG_MEDIUM_HOME = 3
-TAG_DEEP_THIRD = {"LF": "hold", "LC": 7, "CF": "auto", "RC": "auto", "RF": "auto"}
-# Simulator's manager: send when the chance of making it beats these break-even rates
-# (from run expectancy): ("home" or "third", outs before the play).
-SEND_BREAK_EVEN = {("home", 0): 0.73, ("home", 1): 0.40, ("third", 0): 0.68, ("third", 1): 0.84}
 # Where the ball went changes the odds (outfielder zone: LF / CF / RF).
-ZONE_MOD = {
-    "1st_to_3rd_on_1B": {"LF": -4, "CF": -1, "RF": 2},
-    "2nd_to_home_on_1B": {"LF": -3, "CF": 0, "RF": -1},
-    "1st_to_home_on_2B": {"LF": -2, "CF": 2, "RF": 0},
-}
-# Optional "ball gets away": a natural 20 on the pitcher's advantage roll with
-# runners on -> d20 + catcher RUN GAME; at or below the target, every runner
-# moves up a base (wild pitches, passed balls, balks rolled into one).
-BALL_GETS_AWAY = False
-BALL_GETS_AWAY_TARGET = 10
 
-# Productive outs (no throw; the chance a runner moves up on a ground-ball out)
-GB_OUT_SCORES_FROM_3RD = 0.50
-GB_OUT_2ND_TO_3RD = 0.50
 # Ratings scales
 HOLD_MIN, HOLD_MAX = -2, 2
 RUN_GAME_MIN, RUN_GAME_MAX = -3, 3
@@ -231,6 +202,10 @@ BLOCK_RUNS_PER_RUN_GAME = 4.0
 TURN_MIN, TURN_MAX = -2, 2
 DP_RUNS_PER_TURN = 1.2
 
+
+# Table-play rules (running targets, tag-ups, productive outs) live in rules.py,
+# which doesn't affect cards. Re-exported here so C.TARGETS etc. keep working.
+from .rules import *  # noqa: E402,F401,F403
 
 # ------------------------------------------------------- data sources ---
 # Per-player Baseball Reference page fetches are OFF by default: the uploaded

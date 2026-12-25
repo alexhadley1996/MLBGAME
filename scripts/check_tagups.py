@@ -1,9 +1,10 @@
 """Check the tag-up rule against real baseball, using the game simulator.
 
-Rule (config.py): caught outfield flies come in three depths on the chart.
-  Runner on 3rd: FB (shallow) holds; FBm (medium) the manager decides, and if he
-  sends him, d20 + RUN - OF ARM >= TAG_MEDIUM_HOME is safe; FBd (deep) scores.
-  Runner on 2nd, 3rd open: only on deep flies, by spray zone (TAG_DEEP_THIRD).
+Rule (showdown/rules.py): caught outfield flies come in three depths on the chart.
+  The manager decides whether to send the runner; the outfielder throws
+  d20 + OF ARM - runner's RUNNING, and a total at or above the target gets him out.
+  Runner on 3rd: FB holds, FBm throw (out on 19+), FBd scores.
+  Runner on 2nd, 3rd open: by depth and spray zone (TAG_THIRD).
 The simulated manager sends when the odds beat real break-even rates.
 
 Real benchmarks
@@ -76,7 +77,7 @@ def report(st, br, title):
 
 
 if __name__ == "__main__":
-    print(f"Medium fly, runner on 3rd: {C.TAG_MEDIUM_HOME}+  |  deep fly, runner on 2nd: {C.TAG_DEEP_THIRD}")
+    print(f"Throw home (out on): {C.TAG_HOME}\nThrow to third (out on): {C.TAG_THIRD}")
     print(f"Fly outs: {C.FB_DEPTH_SHARE}\n")
     report(*run(), "MIXED RUNNERS AND ARMS")
     report(*run(average_only=True), "\nALL-AVERAGE PLAYERS")

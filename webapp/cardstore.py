@@ -13,7 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Files whose changes alter card numbers. Search, fixtures and data-source
 # plumbing are left out so tweaking them doesn't throw away every saved card.
-_SKIP = {"players.py", "fixtures.py", "__init__.py"}
+# game.py (simulator) and rules.py (table-play rules) don't change cards.
+_SKIP = {"players.py", "fixtures.py", "__init__.py", "game.py", "rules.py"}
 
 
 def card_version():

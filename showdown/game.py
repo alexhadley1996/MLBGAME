@@ -76,9 +76,9 @@ def _field(b, z):
     return FIELD_BY_ZONE["L" if b.bats == "L" else "R"][z]
 
 
-def _odds(mod, target):
-    """P(d20 + mod >= target) with no natural 1 or 20 (tag-ups)."""
-    return sum(1 for f in range(1, 21) if f + mod >= target) / 20
+def _throw_safe(running_minus_arm, out_on):
+    """Chance the runner beats a tag-up throw: d20 + ARM - RUNNING < out_on (no natural 1 or 20)."""
+    return sum(1 for g in range(1, 21) if g - running_minus_arm < out_on) / 20
 
 
 def _air_fielder(b, z, d):
@@ -168,6 +168,19 @@ class Sim:
         return bases, outs
 
     # -------------------------------------------------------- extra base ---
+    def _tag(self, runner, rule, arm, key, rng):
+        """'safe', 'out' or 'hold' for a tag-up; the manager sends when the odds beat break-even."""
+        if rule == "hold":
+            return "hold"
+        if rule == "auto":
+            return "safe"
+        m = runner.running - arm
+        if _throw_safe(m, rule) < C.SEND_BREAK_EVEN[key]:
+            return "hold"
+        if key[0] == "home":
+            self.st["TAG_HOME_SENT"] += 1
+        return "out" if rng.randint(1, 20) - m >= rule else "safe"
+
     def send(self, runner, play, zone_name, outs, arm):
         mod = runner.running + C.ZONE_MOD.get(play, {}).get(zone_name, 0) - arm
         if outs == 2:
@@ -279,42 +292,37 @@ class Sim:
                     z = _zone(b, rng)
                     of = _air_fielder(b, z, d)
                     arm = d.arm.get(of, 0)
+                    fz = _field(b, z)
+                    self._r3_went = False
                     if r3:
                         self.st["FLY3"] += 1
+                        res = self._tag(r3, C.TAG_HOME[depth], arm, ("home", before), rng)
+                        self._r3_went = res != "hold"
+                        if res == "safe":
+                            runs += 1
+                            self.st["SF"] += 1
+                            r3 = None
+                        elif res == "out":
+                            outs += 1
+                            self.st["TAG_HOME_OUT"] += 1
+                            r3 = None
                     elif r2:
                         self.st[f"FLY2_{before}_{of}"] += 1
-                    r2_was = r2 if not r3 else None
-                    if r3 and depth == "deep":
-                        runs += 1
-                        self.st["SF"] += 1
-                        r3 = None
-                    elif r3 and depth == "medium":
-                        m = r3.running - arm
-                        if _odds(m, C.TAG_MEDIUM_HOME) >= C.SEND_BREAK_EVEN[("home", before)]:
-                            self.st["TAG_HOME_SENT"] += 1
-                            if rng.randint(1, 20) + m >= C.TAG_MEDIUM_HOME:
-                                runs += 1
-                                self.st["SF"] += 1
-                            else:
-                                outs += 1
-                                self.st["TAG_HOME_OUT"] += 1
-                            r3 = None
-                    if r2 and not r3 and outs < 3 and depth == "deep":
-                        rule = C.TAG_DEEP_THIRD[_field(b, z)]
-                        if rule == "auto":
+                        res = self._tag(r2, C.TAG_THIRD[depth][fz], arm, ("third", before), rng)
+                        if res == "safe":
                             r3, r2 = r2, None
-                        elif rule != "hold":
-                            m = r2.running - arm
-                            if _odds(m, rule) >= C.SEND_BREAK_EVEN[("third", before)]:
-                                if rng.randint(1, 20) + m >= rule:
-                                    r3, r2 = r2, None
-                                else:
-                                    outs += 1
-                                    r2 = None
-                                    if r2_was:
-                                        self.st[f"FLY2OUT_{before}_{of}"] += 1
-                    if r2_was and r3 is r2_was:
-                        self.st[f"FLY2ADV_{before}_{of}"] += 1
+                            self.st[f"FLY2ADV_{before}_{of}"] += 1
+                        elif res == "out":
+                            outs += 1
+                            r2 = None
+                            self.st[f"FLY2OUT_{before}_{of}"] += 1
+                    if r2 and not r3 and outs < 3 and self._r3_went:
+                        res = self._tag(r2, C.TAG_THIRD[depth][fz], arm, ("third", before), rng)
+                        if res == "safe":
+                            r3, r2 = r2, None
+                        elif res == "out":
+                            outs += 1
+                            r2 = None
                 bases = [r1, r2, r3]
             elif t == "GB out":
                 if r1 and outs < 2:
