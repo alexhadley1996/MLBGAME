@@ -107,7 +107,12 @@ STAR_ERROR_SHARE = 0.05
 STAR_SHARE = {"GB": ("1B", 0.40), "LD": ("1B", 0.30), "FB": ("2B", 0.40)}
 STAR_HIT_TYPE = {"GB*": "1B", "LD*": "1B", "FB*": "2B"}
 
-FB_DEEP_SHARE = 0.50         # share of fly-ball outs deep enough to tag on
+# Caught outfield flies by depth. Shallow: runners hold. Medium: the manager decides
+# whether to send the runner from 3rd. Deep: the runner from 3rd scores.
+# Fitted to Statcast: runners rarely try under ~230 ft, almost always go past
+# ~280 ft (Kato & Yanai 2025), a caught fly is a 50/50 sacrifice at ~257 ft
+# (2021), and overall 75% of runners on 3rd go and 2.1% are thrown out (2023-24).
+FB_DEPTH_SHARE = {"shallow": 0.25, "medium": 0.20, "deep": 0.55}
 
 # League-typical split of each hit type across batted-ball types.
 HIT_SPLIT = {
@@ -190,10 +195,16 @@ TARGETS = {
     "1st_to_3rd_on_1B": 8,
     "2nd_to_home_on_1B": 6,
     "1st_to_home_on_2B": 10,
-    "3rd_tag_shallow": 4,
-    "2nd_tag_deep": 6,
     "double_play": 14,
 }
+# Tag-ups on caught outfield flies (no natural 1 or 20; the manager decides before rolling).
+#   Runner on 3rd: shallow holds, medium = send or hold (d20 + RUN - OF ARM >= TAG_MEDIUM_HOME), deep scores.
+#   Runner on 2nd, 3rd open: only on deep flies, by spray zone ("auto" = takes 3rd, "hold", or a target).
+TAG_MEDIUM_HOME = 3
+TAG_DEEP_THIRD = {"LF": "hold", "LC": 7, "CF": "auto", "RC": "auto", "RF": "auto"}
+# Simulator's manager: send when the chance of making it beats these break-even rates
+# (from run expectancy): ("home" or "third", outs before the play).
+SEND_BREAK_EVEN = {("home", 0): 0.73, ("home", 1): 0.40, ("third", 0): 0.68, ("third", 1): 0.84}
 # Where the ball went changes the odds (outfielder zone: LF / CF / RF).
 ZONE_MOD = {
     "1st_to_3rd_on_1B": {"LF": -4, "CF": -1, "RF": 2},

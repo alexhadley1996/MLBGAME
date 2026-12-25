@@ -64,11 +64,11 @@ FALLBACK_TEAM = {
 
 LABELS = {
     "SO": "K", "PU out": "PU", "LD out": "LD", "FB out (shallow)": "FB",
-    "GB out": "GB", "FB out (deep)": "FBd", "GB*": "GB*", "LD*": "LD*",
+    "GB out": "GB", "FB out (medium)": "FBm", "FB out (deep)": "FBd", "GB*": "GB*", "LD*": "LD*",
     "FB*": "FB*", "3-2": "3-2", "E": "E", "BB": "BB", "HBP": "HBP",
     "1B": "1B", "2B": "2B", "3B": "3B", "HR": "HR",
 }
-OUTS = {"SO", "PU out", "LD out", "FB out (shallow)", "GB out"}
+OUTS = {"SO", "PU out", "LD out", "FB out (shallow)", "FB out (medium)", "GB out"}
 TOSS = {"GB*", "LD*", "FB*", "3-2", "FB out (deep)"}   # a deep fly can still leave the park
 
 TRAIT_FULL = {
@@ -228,12 +228,16 @@ def chart_cells(card):
 
 
 def chart_rows(card):
-    """Strict 01–00 order. Hitters stay ≤6 columns; pitchers use 2 compact rows."""
+    """Strict 01–00 order. Hitters stay ≤6 columns; pitchers use 2 compact rows
+    (3 rows like hitters once the chart has 15+ results: pitcher cards have no spray row)."""
     cells = chart_cells(card)
     n = len(cells)
-    if card["kind"] == "pitcher":
+    if card["kind"] == "pitcher" and n <= 14:
         first = min(7, (n + 1) // 2)
         sizes = [first, n - first]
+    elif card["kind"] == "pitcher":
+        third = n // 3
+        sizes = [n - 2 * third - (n - 3 * third) // 2, third + (n - 3 * third) // 2, third]
     elif n >= 16:
         sizes = [6, 5, n - 11]
     elif n == 15:

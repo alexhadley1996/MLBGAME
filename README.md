@@ -23,7 +23,8 @@ then open http://localhost:8000 (the setup code is `test`).
 
 1. **Advantage (d20):** roll d20 + pitcher's **Control**. Higher than the
    batter's **On-Base** → use the pitcher's chart; otherwise the hitter's.
-2. **Outcome (d100):** read the result off that chart.
+2. **Outcome (d100):** read the result off that chart. Fly outs come in three
+   depths: FB (shallow), FBm (medium) and FBd (deep), 25% / 20% / 55%.
    * Hitter charts start with **BB**; pitcher charts start with **SO**.
    * Each player has two **traits**, each blank (normal) or one of two tags:
      * Hitters, strikeouts: **CON** (Contact) shrinks the pitcher's SO range
@@ -61,7 +62,7 @@ out, a natural 20 means the throw gets away (safe, everyone moves up).
 | 1st to 3rd on a single | d20 + RUNNING + field − OF ARM ≥ 8 (LF −4, CF −1, RF +2) | |
 | 2nd to home on a single | d20 + RUNNING + field − OF ARM ≥ 6 (LF −3, RF −1) | |
 | 1st to home on a double | d20 + RUNNING + field − OF ARM ≥ 10 (LF −2, CF +2) | |
-| Tag from 3rd, medium fly | ≥ 4; deep flies score automatically | |
+| Tag-ups (3 fly depths) | shallow FB: hold; medium FBm, runner on 3rd: manager decides, d20 + RUNNING − OF ARM ≥ 3; deep FBd: runner on 3rd scores, runner on 2nd takes 3rd to CF/RC/RF, decides to LC (≥ 7), holds to LF | 75% tried / 72.5% scored / 2.1% out (2023-24) |
 | Double play (grounder, runner on 1st) | d20 + middle-infield TURN − batter RUNNING ≥ 14 | |
 
 Two outs: +3 for the runner (running on contact). The spray roll tells you

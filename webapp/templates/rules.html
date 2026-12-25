@@ -36,13 +36,13 @@
 
 <section class="rule">
   <div class="rule-head"><h3>Outcome roll (d100)</h3><span class="rule-status st-official">Official</span></div>
-  <p>Roll d100 (00 = 100) and read the result off the chart the advantage roll picked. Hitter charts start with BB, pitcher charts start with SO, and both end with the deep fly ball (FBd) and then HR.</p>
+  <p>Roll d100 (00 = 100) and read the result off the chart the advantage roll picked. Hitter charts start with BB, pitcher charts start with SO, and both end with the medium and deep fly balls (FBm, FBd) and then HR.</p>
   <ul>
-    <li><b>PU, LD, FB, GB</b>: outs (popup, line drive, shallow fly, grounder). <b>FBd</b>: a deep fly out that runners can tag up on.</li>
+    <li><b>PU, LD, FB, GB</b>: outs (popup, line drive, shallow fly, grounder). <b>FBm</b>: a medium fly out. <b>FBd</b>: a deep fly out. How deep the fly went decides tag-ups (section 4).</li>
     <li><b>GB*, LD*, FB*</b>: contested balls; see section 3.</li>
     <li><b>E</b> (hitter charts): reached on error. <b>3&#8209;2</b> (pitcher charts): full count; see section 3.</li>
   </ul>
-  <p class="based"><b>Based on:</b> each chart is built from the player's real season: strikeouts, walks, hit-by-pitches, singles, doubles, triples and homers, his ground-ball/line-drive/fly-ball/popup mix, and how often he reached on errors. The engine solves the chart so that, against an average opponent, the card reproduces his real average, on-base, slugging, strikeout and walk rates and wOBA. Every card is checked by simulating 10,000 plate appearances. Matchups between real cards are compared with log5, the standard formula for how a hitter's and a pitcher's real rates combine.</p>
+  <p class="based"><b>Based on:</b> each chart is built from the player's real season: strikeouts, walks, hit-by-pitches, singles, doubles, triples and homers, his ground-ball/line-drive/fly-ball/popup mix, and how often he reached on errors. The engine solves the chart so that, against an average opponent, the card reproduces his real average, on-base, slugging, strikeout and walk rates and wOBA. Fly-ball outs are split 25% shallow, 20% medium and 55% deep, fitted to Statcast data on how far caught fly balls travel and when runners tag up. Every card is checked by simulating 10,000 plate appearances. Matchups between real cards are compared with log5, the standard formula for how a hitter's and a pitcher's real rates combine.</p>
 </section>
 
 <!-- ============================================================ 2 -->
@@ -76,7 +76,7 @@
   <ol>
     <li>Roll the hitter's <b>spray</b> (d20, the zones printed along the bottom of his card) to see where the ball went.</li>
     <li>Find the fielder. Fly balls and liners go to that outfielder; in the gaps (LC, RC) the better Range of the two makes the play. Ground balls, by zone: LF → 3B, LC → SS, CF → SS (righty) or 2B (lefty), RC → 2B, RF → 1B.</li>
-    <li>Roll d20 + that fielder's <b>Range</b> (RNG): <b>11 or more = out</b>. Otherwise it's a hit: GB* and LD* are singles, FB* is a double.</li>
+    <li>Roll d20 + that fielder's <b>Range</b> (RNG): <b>11 or more = out</b> (a caught FB* is a deep fly, FBd, for tag-ups). Otherwise it's a hit: GB* and LD* are singles, FB* is a double.</li>
     <li><b>Natural 1</b> = the hit plus an error: the batter and every runner take an extra base.</li>
   </ol>
   <p class="based"><b>Based on:</b> about 40% of ground-ball singles, 30% of line-drive singles and 40% of fly-ball doubles are treated as plays a fielder could make. Against average defense (Range 0) they're 50% hits, so average fielders reproduce real hit rates on balls in play, and the natural 1 adds errors at a realistic rate. Range comes from Statcast Outs Above Average (or DRS / Total Zone before Statcast) per full season, scaled to how many asterisk chances that position gets, from −3 to +3. The spray zones come from the hitter's real pull/center/opposite split, with 35% of his pulled balls and 30% of his opposite-field balls placed down the line.</p>
@@ -116,15 +116,19 @@
 
 <section class="rule">
   <div class="rule-head"><h3>Tag-ups on caught fly balls</h3><span class="rule-status st-official">Official</span></div>
-  <p>With fewer than two outs, after a caught fly ball to the outfield (FB or FBd). The spray roll tells you which outfielder caught it.</p>
-  <ul>
-    <li><b>Runner on 3rd, deep fly (FBd):</b> he scores.</li>
-    <li><b>Runner on 3rd, shallow fly (FB):</b> roll d20 + RUN − OF ARM. <b>10 or more</b>: he scores. <b>Natural 1</b>: thrown out at home. Anything else: he holds.</li>
-    <li><b>Runner on 2nd, third base open:</b> roll d20 + RUN − OF ARM, <b>+3 on a deep fly or −3 on a shallow one</b>, and by field: <b>LF −8, CF −1, RF 0</b>. <b>11 or more</b>: he takes third. <b>Natural 1</b>: thrown out. Anything else: he holds.</li>
-    <li>On tag-ups, a natural 20 has no special effect. Runners don't tag on popups or line drives.</li>
-  </ul>
-  <p class="based"><b>Based on:</b> caught fly balls from 2000 to 2005 (Baseball Prospectus). A runner on third tagged and scored about 78% of the time and was thrown out under 3%. A runner on second with nobody out took third 12% of the time on flies to left, 47% to center and 55% to right, and was thrown out about 2%. With all-average players, the game produces: from third, 80% scored and 2% out; from second, 15% to left, 48% to center and 55% to right. Runners from second are thrown out 5% of the time (the natural 1) against a real 2%. One roll covers both the coach's decision and the play, so a runner holds when the ball is too shallow or the throw is too short. The check can be rerun with <code>scripts/check_tagups.py</code>.</p>
-  <p class="prov-note"><b>Known gap:</b> the game produces about 0.33 sacrifice flies per 100 plate appearances against a real 0.71. When a runner is on third with fewer than two outs, the game scores him about as often as real baseball does (49% against 51%). It just puts runners on third less often, partly because it leaves out wild pitches, passed balls, balks and errors.</p>
+  <p>With fewer than two outs, after a caught fly ball to the outfield. The chart says how deep it went (FB, FBm, FBd), and the spray roll says where.</p>
+  <table class="rules-table">
+    <thead><tr><th>Fly ball</th><th>Runner on 3rd</th><th>Runner on 2nd (third base open)</th></tr></thead>
+    <tbody>
+      <tr><td><b>FB</b> shallow</td><td>Holds</td><td>Holds</td></tr>
+      <tr><td><b>FBm</b> medium</td><td><b>You decide.</b> If you send him, roll d20 + RUN − OF ARM: <b>3 or more</b> he scores, otherwise he's out.</td><td>Holds</td></tr>
+      <tr><td><b>FBd</b> deep</td><td>Scores</td><td>To <b>CF, RC or RF</b>: takes third. To <b>LC</b>: you decide, and if you send him, <b>7 or more</b> is safe, otherwise out. To <b>LF</b>: holds.</td></tr>
+    </tbody>
+  </table>
+  <p>No natural 1 or natural 20 on tag-ups: just compare the total. Runners don't tag on popups or line drives.</p>
+  <p><b>Manager's tip</b> (from real run values): on a medium fly with one out, always send the runner from third. With nobody out, send him if he makes it at least three times in four, which is everyone except a slow runner against a strong arm. On a deep fly to left-center, send the runner from second with nobody out if he's average or faster; with one out, only a fast runner.</p>
+  <p class="based"><b>Based on:</b> in 2023–24 (Kato &amp; Yanai, Statcast), runners on third rarely tried to score on flies under 70 meters (about 230 feet), almost always went on flies of 85 meters or more (about 280 feet) and were safe over 98% of the time, and overall 75% tried, 72.5% scored and 2.1% were thrown out. Coaches sent fast runners more and held slow ones more. From 2000 to 2005 (Baseball Prospectus), a runner on second with nobody out took third 12% of the time on flies to left, 47% to center and 55% to right, and was thrown out about 2% of the time. In simulated games with a realistic mix of fast and slow runners and strong and weak arms, and a manager who sends when the odds are worth it, the game produces: from third, 76% tried, 73% scored and 2.4% thrown out; from second with nobody out, 13% to left, 57% to center and 50% to right, with 1.4% thrown out. On a medium fly, an average runner sent home is safe 90% of the time against an average arm, a fast one (RUN +3) every time, a slow one (RUN −3) 75% of the time; each point of arm moves that by 5%. The check can be rerun with <code>scripts/check_tagups.py</code>.</p>
+  <p class="prov-note"><b>Known gap:</b> the game produces about 0.38 sacrifice flies per 100 plate appearances against a real 0.71, and about 4.1 runs per game against 4.5. When a runner is on third, the game scores him on fly balls at the real rate; it just puts runners on third less often, mostly because it leaves out wild pitches, passed balls, balks and errors.</p>
 </section>
 
 <!-- ============================================================ 5 -->

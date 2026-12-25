@@ -49,12 +49,13 @@ def test_hitter_face_layout():
     assert fmt_rating(0) == "+0"
 
 
-def test_pitcher_face_has_two_chart_rows_and_no_spray():
+def test_pitcher_face_has_compact_chart_rows_and_no_spray():
     face = card_face(_cards()["p"], 645261)
     assert not face["hitter"]
     assert face["spray"] == []
-    assert len(face["rows"]) == 2
+    assert len(face["rows"]) in (2, 3)
     assert all(len(row) <= 7 for row in face["rows"])
+    assert sum(len(r) for r in face["rows"]) == len([v for v in _cards()["p"]["chart"].values() if v])
     assert any(t["name"] == "COMMAND" for t in face["traits"])
     left = [a["text"] for a in face["attrs"]]
     assert left[0] in ("SP", "RP", "P")

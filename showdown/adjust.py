@@ -97,8 +97,8 @@ def card_targets(rates, mix, roe_rate=None, ifh=None, league_ifh_share=None):
                 v -= moved
             c[h] += v
         if bt == "FB":
-            c["FB out (shallow)"] += o * (1 - C.FB_DEEP_SHARE)
-            c["FB out (deep)"] += o * C.FB_DEEP_SHARE
+            for depth, share in C.FB_DEPTH_SHARE.items():
+                c[f"FB out ({depth})"] += o * share
         else:
             c[f"{bt} out"] += o
 

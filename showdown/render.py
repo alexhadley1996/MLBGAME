@@ -94,7 +94,7 @@ def validation_text(card):
 GROUP = {"BB": "tto", "SO": "tto", "HR": "tto", "HBP": "tto", "3-2": "tto",
          "1B": "hit", "2B": "hit", "3B": "hit", "E": "safe",
          "GB*": "star", "LD*": "star", "FB*": "star"}
-NAMES = {"FB out (shallow)": "FB out, shallow",
+NAMES = {"FB out (shallow)": "FB out, shallow", "FB out (medium)": "FB out, medium",
          "FB out (deep)": "FB out, deep", "3-2": "3-2 count", "E": "Reached on error"}
 
 

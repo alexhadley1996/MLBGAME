@@ -7,7 +7,7 @@ import random
 from dataclasses import dataclass, field
 from collections import Counter
 from . import config as C
-from .chart import STARS, apply_mods
+from .chart import STARS, FLY_OUTS, apply_mods
 
 AIR = {"R": C.FIELDER_RHB["AIR"], "L": C.FIELDER_LHB["AIR"]}
 GB = {"R": C.FIELDER_RHB["GB"], "L": C.FIELDER_LHB["GB"]}
@@ -66,6 +66,19 @@ def _zone(b, rng):
         if lo <= roll <= hi:
             return i
     return 2
+
+
+FIELD_BY_ZONE = {"R": ["LF", "LC", "CF", "RC", "RF"], "L": ["RF", "RC", "CF", "LC", "LF"]}
+
+
+def _field(b, z):
+    """The printed spray zone (LF, LC, CF, RC, RF) for zone index z."""
+    return FIELD_BY_ZONE["L" if b.bats == "L" else "R"][z]
+
+
+def _odds(mod, target):
+    """P(d20 + mod >= target) with no natural 1 or 20 (tag-ups)."""
+    return sum(1 for f in range(1, 21) if f + mod >= target) / 20
 
 
 def _air_fielder(b, z, d):
@@ -258,39 +271,50 @@ class Sim:
                     else:
                         new2 = r1
                 bases = [b, new2, new3]
-            elif t == "FB out (deep)":
+            elif t in FLY_OUTS:
+                depth = FLY_OUTS[t]
+                before = outs
                 outs += 1
-                if outs < 3:
+                if outs < 3 and (r3 or r2):
+                    z = _zone(b, rng)
+                    of = _air_fielder(b, z, d)
+                    arm = d.arm.get(of, 0)
                     if r3:
+                        self.st["FLY3"] += 1
+                    elif r2:
+                        self.st[f"FLY2_{before}_{of}"] += 1
+                    r2_was = r2 if not r3 else None
+                    if r3 and depth == "deep":
                         runs += 1
                         self.st["SF"] += 1
                         r3 = None
-                    if r2 and not r3:
-                        z = _zone(b, rng)
-                        of = _air_fielder(b, z, d)
-                        go, mod = self.send(r2, "2nd_tag_deep", of, outs - 1, d.arm.get(of, 0))
-                        if go:
-                            res = _check(rng, mod, C.TARGETS["2nd_tag_deep"])
-                            if res == "out":
-                                outs += 1
-                                r2 = None
+                    elif r3 and depth == "medium":
+                        m = r3.running - arm
+                        if _odds(m, C.TAG_MEDIUM_HOME) >= C.SEND_BREAK_EVEN[("home", before)]:
+                            self.st["TAG_HOME_SENT"] += 1
+                            if rng.randint(1, 20) + m >= C.TAG_MEDIUM_HOME:
+                                runs += 1
+                                self.st["SF"] += 1
                             else:
-                                r3, r2 = r2, None
-                bases = [r1, r2, r3]
-            elif t == "FB out (shallow)":
-                outs += 1
-                if outs < 3 and r3:
-                    z = _zone(b, rng)
-                    of = _air_fielder(b, z, d)
-                    go, mod = self.send(r3, "3rd_tag_shallow", of, outs - 1, d.arm.get(of, 0))
-                    if go:
-                        res = _check(rng, mod, C.TARGETS["3rd_tag_shallow"])
-                        if res == "out":
-                            outs += 1
-                        else:
-                            runs += 1
-                            self.st["SF"] += 1
-                        r3 = None
+                                outs += 1
+                                self.st["TAG_HOME_OUT"] += 1
+                            r3 = None
+                    if r2 and not r3 and outs < 3 and depth == "deep":
+                        rule = C.TAG_DEEP_THIRD[_field(b, z)]
+                        if rule == "auto":
+                            r3, r2 = r2, None
+                        elif rule != "hold":
+                            m = r2.running - arm
+                            if _odds(m, rule) >= C.SEND_BREAK_EVEN[("third", before)]:
+                                if rng.randint(1, 20) + m >= rule:
+                                    r3, r2 = r2, None
+                                else:
+                                    outs += 1
+                                    r2 = None
+                                    if r2_was:
+                                        self.st[f"FLY2OUT_{before}_{of}"] += 1
+                    if r2_was and r3 is r2_was:
+                        self.st[f"FLY2ADV_{before}_{of}"] += 1
                 bases = [r1, r2, r3]
             elif t == "GB out":
                 if r1 and outs < 2:

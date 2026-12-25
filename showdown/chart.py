@@ -2,7 +2,8 @@
 import math
 from collections import OrderedDict
 
-OUTS = ["GB out", "FB out (shallow)", "FB out (deep)", "LD out", "PU out"]
+OUTS = ["GB out", "FB out (shallow)", "FB out (medium)", "FB out (deep)", "LD out", "PU out"]
+FLY_OUTS = {"FB out (shallow)": "shallow", "FB out (medium)": "medium", "FB out (deep)": "deep"}
 # Outs that follow BB / SO, in order. Popouts come first: like a strikeout, a
 # popout moves no runner and needs no real play, so a stretched SO or BB range
 # eats popouts before anything that affects defense or baserunning.
@@ -11,12 +12,12 @@ STARS = ["GB*", "LD*", "FB*"]
 HITS = ["1B", "2B", "3B", "HR"]
 
 # Each card leads with the range its opponent's walk/strikeout tier changes,
-# followed by outs (so a stretch eats outs), and ends with deep fly balls and
-# then HR (so a home-run stretch turns deep flies into homers).
+# followed by outs (so a stretch eats outs), and ends with medium and deep fly
+# balls and then HR (so a home-run stretch turns deep flies into homers).
 HITTER_LAYOUT = (["BB"] + FRONT_OUTS + ["E", "SO", "HBP"] + STARS
-                 + ["1B", "2B", "3B", "FB out (deep)", "HR"])
+                 + ["1B", "2B", "3B", "FB out (medium)", "FB out (deep)", "HR"])
 PITCHER_LAYOUT = (["SO"] + FRONT_OUTS + ["BB", "3-2", "HBP"] + STARS
-                  + ["1B", "2B", "3B", "FB out (deep)", "HR"])
+                  + ["1B", "2B", "3B", "FB out (medium)", "FB out (deep)", "HR"])
 
 FULL_COUNT = "3-2"   # pitcher charts: d20 + catcher FRAMING, 11+ = SO, else BB
 
