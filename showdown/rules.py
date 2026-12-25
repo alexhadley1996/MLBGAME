@@ -6,8 +6,10 @@ version). The rules page (webapp/templates/rules.html) says the same in words.
 """
 
 # ------------------------------------------------------- running plays ---
-# Runner's roll: d20 + RUNNING (or STEAL) - the fielder's ARM (+ field) >= target.
-# A natural 1 is out; a natural 20 means the throw gets away.
+# Stored from the runner's side: d20 + RUNNING (or STEAL) - ARM (+ field) >= target
+# is safe, a natural 1 is out, a natural 20 is the throw getting away. At the
+# table the fielder throws instead (rules page): out on 22 - target or more, field
+# adjustments flipped, natural 20 out, natural 1 the throw gets away. Same odds.
 TWO_OUT_BONUS = 3                  # runners go on contact
 # The simulator's coach sends a runner when his chance is at least this (by outs).
 SEND_BY_OUTS = {0: 0.75, 1: 0.65, 2: 0.50}
