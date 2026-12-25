@@ -260,3 +260,21 @@ def test_savant_park_page_parsing(monkeypatch):
     savant._MEMO.clear()
     t = savant.park_factors(2025)
     assert t["115"]["HR"] == 112 and t["rockies"]["1B"] == 110 and t["coors field"]["SO"] == 90
+
+
+def test_running_throws_safe_held_out():
+    from showdown.game import throw_odds
+    # Average runner, average arm, single to CF, runner on 2nd: safe 12 or less, out 21+.
+    safe, held, out = throw_odds(0, C.HIT_THROWS["2nd_to_home_on_1B"]["safe"]["CF"], 21)
+    assert (safe, out) == (0.60, 0.0) and abs(held - 0.40) < 1e-9
+    # A strong arm against a slow runner (ARM - RUN = +3) can get him: 3 numbers out.
+    assert throw_odds(3, 12, 21)[2] == 0.15
+    # Every play has a number for every spray zone, and first to third is easiest to right.
+    for rule in C.HIT_THROWS.values():
+        assert set(rule["safe"]) == {"LF", "LC", "CF", "RC", "RF"}
+    s = C.HIT_THROWS["1st_to_3rd_on_1B"]["safe"]
+    assert s["LF"] < s["CF"] < s["RF"]
+    # Tag-ups use the same (safe, out) cells.
+    assert C.TAG_HOME["medium"] == (17, 19)
+    safe, held, out = throw_odds(0, *C.TAG_HOME["medium"])
+    assert (safe, out) == (0.85, 0.10) and abs(held - 0.05) < 1e-9

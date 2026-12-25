@@ -1,7 +1,10 @@
 """Play an all-average lineup vs an average pitcher and compare to real 2026 rates.
 
     python scripts/calibrate_baserunning.py            # report with current targets
-    python scripts/calibrate_baserunning.py --search   # grid-search the targets
+    python scripts/calibrate_baserunning.py --search   # grid-search the double-play target
+
+Extra bases on hits are fitted with scripts/check_running.py (by field and outs),
+tag-ups with scripts/check_tagups.py.
 """
 import sys, itertools
 from pathlib import Path
@@ -49,8 +52,7 @@ def show(r):
 if __name__ == "__main__":
     if "--search" in sys.argv:
         best = {}
-        plays = {"1st_to_3rd_on_1B": "1st->3rd on 1B", "2nd_to_home_on_1B": "2nd->home on 1B",
-                 "1st_to_home_on_2B": "1st->home on 2B", "double_play": "GDP/PA"}
+        plays = {"double_play": "GDP/PA"}
         for play_key, metric in plays.items():
             rows = []
             for t in range(4, 19):

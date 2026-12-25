@@ -2,8 +2,9 @@
 
 Rule (showdown/rules.py): caught outfield flies come in three depths on the chart.
   The manager decides whether to send the runner; the outfielder throws
-  d20 + OF ARM - runner's RUNNING, and a total at or above the target gets him out.
-  Runner on 3rd: FB holds, FBm throw (out on 19+), FBd scores.
+  d20 + OF ARM - runner's RUNNING: safe at or under the first number, out at
+  or over the second, held up in between.
+  Runner on 3rd: FB no tag, FBm safe 17 or less / out 19+, FBd scores.
   Runner on 2nd, 3rd open: by depth and spray zone (TAG_THIRD).
 The simulated manager sends when the odds beat real break-even rates.
 
@@ -77,7 +78,7 @@ def report(st, br, title):
 
 
 if __name__ == "__main__":
-    print(f"Throw home (out on): {C.TAG_HOME}\nThrow to third (out on): {C.TAG_THIRD}")
+    print(f"Throw home (safe, out): {C.TAG_HOME}\nThrow to third (safe, out): {C.TAG_THIRD}")
     print(f"Fly outs: {C.FB_DEPTH_SHARE}\n")
     report(*run(), "MIXED RUNNERS AND ARMS")
     report(*run(average_only=True), "\nALL-AVERAGE PLAYERS")

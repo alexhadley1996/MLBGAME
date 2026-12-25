@@ -52,26 +52,32 @@ then open http://localhost:8000 (the setup code is `test`).
 
 ## On the bases
 
-Every play is one d20 plus ratings; a natural 1 on the runner's roll is an
-out, a natural 20 means the throw gets away (safe, everyone moves up).
+Steals and double plays are one d20 plus ratings. Extra bases on hits and
+tag-ups use one throw with three results: the manager decides whether his
+runner tries, then the outfielder throws d20 + ARM − RUNNING: at or under the
+safe number he makes it, at or over the out number he's out, in between the
+coach holds him up (no out). No natural 1 or 20 on those throws.
 
-| Play | Roll | Average odds |
+| Play | Roll | Real |
 |---|---|---|
-| Steal 2nd | d20 + STEAL − catcher ARM − pitcher HOLD ≥ 6 | 75% |
-| Steal 3rd | same, GREEN LIGHT runners only | 75% |
-| 1st to 3rd on a single | d20 + RUNNING + field − OF ARM ≥ 8 (LF −4, CF −1, RF +2) | |
-| 2nd to home on a single | d20 + RUNNING + field − OF ARM ≥ 6 (LF −3, RF −1) | |
-| 1st to home on a double | d20 + RUNNING + field − OF ARM ≥ 10 (LF −2, CF +2) | |
-| Tag-ups (3 fly depths) | shallow FB: hold; medium FBm, runner on 3rd: manager decides, d20 + RUNNING − OF ARM ≥ 3; deep FBd: runner on 3rd scores, runner on 2nd takes 3rd to CF/RC/RF, decides to LC (≥ 7), holds to LF | 75% tried / 72.5% scored / 2.1% out (2023-24) |
+| Steal 2nd | d20 + STEAL − catcher ARM − pitcher HOLD ≥ 6 (natural 1 fails) | 77% safe |
+| Steal 3rd | same, GREEN LIGHT runners only | |
+| 1st to 3rd on a single | throw: safe ≤ LF 3 / LC 5 / CF 8 / RC 9 / RF 10, out 21+ | 30.3% made, 1.3% out |
+| 2nd to home on a single | throw: safe ≤ LF 9 / LC 11 / CF 12 / RC 11 / RF 10, out 21+ | 60.3% made, 4.0% out |
+| 1st to home on a double | throw: safe ≤ LF 4 / LC 7 / CF 10 / RC 7 / RF 4, out 21+ | 41.7% made, 2.4% out |
+| Tag from 3rd | FB no tag; FBm safe ≤ 17, out 19+; FBd scores | 72.5% scored, 2.1% out |
+| Tag from 2nd | FBm: RF safe ≤ 12, out 15+; FBd: LC ≤ 13 / 16+, CF ≤ 16 / 20+, RC and RF safe; otherwise no tag | LF 12% / CF 47% / RF 55% |
 | Double play (grounder, runner on 1st) | d20 + middle-infield TURN − batter RUNNING ≥ 14 | |
 
-Two outs: +3 for the runner (running on contact). The spray roll tells you
-which outfielder's ARM the runner is testing.
+Two outs, runner going home: safe on 4 higher, out on 20+ (running on contact,
+the coach gambles). Fitted with `scripts/check_running.py` and
+`scripts/check_tagups.py`, using a realistic mix of runners and arms and a
+manager who tries when the 2021-24 run-expectancy table says it's worth it.
 
-**Calibration (2026, all-average teams):** steal success 76% (real 77%),
-first-to-third on singles 32% (32%), second-to-home on singles 60% (61%),
-first-to-home on doubles 40% (38%), double plays 1.6% of PA (1.7%).
-Runs come out about 4.1 per game vs 4.48 real: the game leaves out wild
+**Calibration:** steal success 75% (real 77%); with a realistic mix of runners
+and arms, first-to-third on singles 29.8% (30.3%), second-to-home on singles
+59.0% (60.3%), first-to-home on doubles 41.7% (41.7%); double plays 1.5% of PA (1.7%).
+Runs come out about 4.2-4.4 per game vs 4.48 real: the game leaves out wild
 pitches, passed balls, balks and errors that let runners take extra bases, and
 real lineups are stacked with their best hitters at the top. An optional
 "ball gets away" rule (natural 20 on the pitcher's advantage roll, checked

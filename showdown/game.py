@@ -76,9 +76,12 @@ def _field(b, z):
     return FIELD_BY_ZONE["L" if b.bats == "L" else "R"][z]
 
 
-def _throw_safe(running_minus_arm, out_on):
-    """Chance the runner beats a tag-up throw: d20 + ARM - RUNNING < out_on (no natural 1 or 20)."""
-    return sum(1 for g in range(1, 21) if g - running_minus_arm < out_on) / 20
+def throw_odds(arm_minus_running, safe_on, out_on):
+    """(safe, held, out) chances for a throw: d20 + ARM - RUNNING; safe at or under
+    safe_on, out at or over out_on, held up in between. No natural 1 or 20."""
+    safe = sum(1 for g in range(1, 21) if g + arm_minus_running <= safe_on) / 20
+    out = sum(1 for g in range(1, 21) if g + arm_minus_running >= out_on) / 20
+    return safe, 1 - safe - out, out
 
 
 def _air_fielder(b, z, d):
@@ -89,17 +92,8 @@ def _air_fielder(b, z, d):
 
 
 def _success(mod, target):
-    """P(d20 + mod >= target), natural 1 always fails."""
+    """P(d20 + mod >= target), natural 1 always fails (steals)."""
     return sum(1 for f in range(2, 21) if f + mod >= target) / 20
-
-
-def _check(rng, mod, target):
-    f = rng.randint(1, 20)
-    if f == 1:
-        return "out"
-    if f == 20:
-        return "error"            # the throw gets away
-    return "safe" if f + mod >= target else "out"
 
 
 class Sim:
@@ -168,26 +162,40 @@ class Sim:
         return bases, outs
 
     # -------------------------------------------------------- extra base ---
+    def _throw(self, runner, arm, safe_on, out_on, break_even, rng):
+        """The manager decides whether his runner tries; then the fielder throws.
+        Returns 'stay' (didn't try), 'safe', 'held' or 'out'."""
+        m = arm - runner.running
+        safe, _, out = throw_odds(m, safe_on, out_on)
+        if safe == 0 or (out > 0 and safe / (safe + out) < break_even):
+            return "stay"
+        t = rng.randint(1, 20) + m
+        return "safe" if t <= safe_on else "out" if t >= out_on else "held"
+
     def _tag(self, runner, rule, arm, key, rng):
-        """'safe', 'out' or 'hold' for a tag-up; the manager sends when the odds beat break-even."""
+        """'safe', 'out' or 'hold' for a tag-up (held up counts as 'hold')."""
         if rule == "hold":
             return "hold"
-        if rule == "auto":
+        if rule == "safe":
             return "safe"
-        m = runner.running - arm
-        if _throw_safe(m, rule) < C.SEND_BREAK_EVEN[key]:
-            return "hold"
-        if key[0] == "home":
+        res = self._throw(runner, arm, rule[0], rule[1], C.SEND_BREAK_EVEN[key], rng)
+        if res != "stay" and key[0] == "home":
             self.st["TAG_HOME_SENT"] += 1
-        return "out" if rng.randint(1, 20) - m >= rule else "safe"
+        return {"stay": "hold", "held": "hold"}.get(res, res)
 
-    def send(self, runner, play, zone_name, outs, arm):
-        mod = runner.running + C.ZONE_MOD.get(play, {}).get(zone_name, 0) - arm
-        if outs == 2:
-            mod += C.TWO_OUT_BONUS
-        p = _success(mod, C.TARGETS[play])
-        go = p >= C.SEND_BY_OUTS[outs]
-        return go, mod
+    def extra_base(self, runner, play, fz, outs, arm, rng):
+        """An extra-base try on a hit: 'stay', 'safe', 'held' or 'out'."""
+        rule = C.HIT_THROWS[play]
+        safe_on, out_on = rule["safe"][fz], rule["out"]
+        if outs == 2 and play != "1st_to_3rd_on_1B":
+            safe_on += C.TWO_OUTS_HOME["safe"]
+            out_on += C.TWO_OUTS_HOME["out"]
+        res = self._throw(runner, arm, safe_on, out_on, C.SEND_BY_PLAY[play][outs], rng)
+        key = {"1st_to_3rd_on_1B": "1stS", "2nd_to_home_on_1B": "2ndS", "1st_to_home_on_2B": "1stD"}[play]
+        for tag in ("", f"_o{outs}", f"_z{fz}"):
+            self.st[key + tag] += 1
+            self.st[f"{key}_{res}{tag}"] += 1
+        return res
 
     def half_inning(self):
         rng, d = self.rng, self.d
@@ -235,50 +243,38 @@ class Sim:
                 runs += (1 if r2 else 0) + (1 if r3 else 0)
                 new3 = None
                 if r1:
-                    self.st["1stD"] += 1
                     z = ev.get("zone", _zone(b, rng))
                     of = _air_fielder(b, z, d)
-                    go, mod = self.send(r1, "1st_to_home_on_2B", of, outs, d.arm.get(of, 0))
-                    if go:
-                        res = _check(rng, mod, C.TARGETS["1st_to_home_on_2B"])
-                        if res == "out":
-                            outs += 1
-                        else:
-                            runs += 1
-                            self.st["1stDH"] += 1
+                    res = self.extra_base(r1, "1st_to_home_on_2B", _field(b, z), outs, d.arm.get(of, 0), rng)
+                    if res == "safe":
+                        runs += 1
+                    elif res == "out":
+                        outs += 1
                     else:
                         new3 = r1
                 bases = [None, b, new3]
             elif t == "1B":
                 z = ev.get("zone", _zone(b, rng))
                 of = _air_fielder(b, z, d)
-                arm = d.arm.get(of, 0)
+                arm, fz = d.arm.get(of, 0), _field(b, z)
                 runs += 1 if r3 else 0
                 new3 = None
                 if r2:
-                    self.st["2ndS"] += 1
-                    go, mod = self.send(r2, "2nd_to_home_on_1B", of, outs, arm)
-                    if go:
-                        res = _check(rng, mod, C.TARGETS["2nd_to_home_on_1B"])
-                        if res == "out":
-                            outs += 1
-                        else:
-                            runs += 1
-                            self.st["2ndSH"] += 1
+                    res = self.extra_base(r2, "2nd_to_home_on_1B", fz, outs, arm, rng)
+                    if res == "safe":
+                        runs += 1
+                    elif res == "out":
+                        outs += 1
                     else:
                         new3 = r2
                 new2 = None
                 if r1:
-                    self.st["1stS"] += 1
                     if new3 is None and outs < 3:
-                        go, mod = self.send(r1, "1st_to_3rd_on_1B", of, outs, arm)
-                        if go:
-                            res = _check(rng, mod, C.TARGETS["1st_to_3rd_on_1B"])
-                            if res == "out":
-                                outs += 1
-                            else:
-                                new3 = r1
-                                self.st["1stS3"] += 1
+                        res = self.extra_base(r1, "1st_to_3rd_on_1B", fz, outs, arm, rng)
+                        if res == "safe":
+                            new3 = r1
+                        elif res == "out":
+                            outs += 1
                         else:
                             new2 = r1
                     else:
@@ -373,9 +369,9 @@ def report(st, team_pa=None):
         "R/G": st["R"] / g,
         "SB%2": st["SB2"] / max(1, st["SB2"] + st["CS2"]),
         "SB%3": st["SB3"] / max(1, st["SB3"] + st["CS3"]),
-        "1st->3rd on 1B": st["1stS3"] / max(1, st["1stS"]),
-        "2nd->home on 1B": st["2ndSH"] / max(1, st["2ndS"]),
-        "1st->home on 2B": st["1stDH"] / max(1, st["1stD"]),
+        "1st->3rd on 1B": st["1stS_safe"] / max(1, st["1stS"]),
+        "2nd->home on 1B": st["2ndS_safe"] / max(1, st["2ndS"]),
+        "1st->home on 2B": st["1stD_safe"] / max(1, st["1stD"]),
         "GDP/PA": st["GDP"] / pa,
         "ROE/PA": st["ROE"] / pa,
         "SF/PA": st["SF"] / pa,

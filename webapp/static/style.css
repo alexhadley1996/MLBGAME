@@ -978,4 +978,14 @@ input[type="file"] { max-width: 100%; box-sizing: border-box; }
   .rules-table tr { padding: 0.45rem 0; border-bottom: 1px solid rgba(30, 77, 54, 0.15); }
   .rules-table td { border: 0; padding: 0.1rem 0; }
 }
+/* Zone grids (LF..RF numbers) stay a grid on phones, with tighter cells. */
+.rules-grid td:not(:first-child), .rules-grid th:not(:first-child) { text-align: center; }
+@media (max-width: 640px) {
+  .rules-table.rules-grid { display: table; font-size: 0.85rem; }
+  .rules-table.rules-grid thead { display: table-header-group; }
+  .rules-table.rules-grid tbody { display: table-row-group; }
+  .rules-table.rules-grid tr { display: table-row; padding: 0; }
+  .rules-table.rules-grid th, .rules-table.rules-grid td { display: table-cell; padding: 0.35rem 0.25rem;
+                                                           border-bottom: 1px solid rgba(30, 77, 54, 0.15); }
+}
 .st-bal { background: #EDE4F7; color: #4C2A7A; border: 1px solid #B9A1DA; }

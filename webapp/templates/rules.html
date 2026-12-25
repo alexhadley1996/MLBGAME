@@ -98,40 +98,63 @@
 <h2 id="bases">4. On the bases</h2>
 
 <section class="rule">
-  <div class="rule-head"><h3>Steals and extra bases: the fielder throws</h3><span class="rule-status st-official">Official</span></div>
-  <p>You decide whether to run; then the defense rolls the throw (d20 + the ratings below) and <b>gets the runner out on the number or more</b>. A <b>natural 20 is always out</b>. On extra-base plays, a <b>natural 1 means the throw gets away</b>: he's safe and everyone moves up (on a steal, a natural 1 is simply safe). With <b>two outs</b>, the throw is −3 because runners go on contact. On hits, the spray roll tells you which outfielder is throwing.</p>
-  <table class="rules-table">
-    <thead><tr><th>Play</th><th>Roll</th><th>Real 2026 / game</th></tr></thead>
+  <div class="rule-head"><h3>Running on hits and fly balls: safe, held or out</h3><span class="rule-status st-official">Official</span></div>
+  <p>Every extra-base try works the same way. You decide whether your runner tries. Then the outfielder throws: <b>d20 + OF ARM − runner's RUN</b>. The spray roll says where the ball went and which outfielder throws.</p>
+  <ul>
+    <li>Total at or under the <b>safe</b> number: he makes it.</li>
+    <li>Total at or over the <b>out</b> number: thrown out.</li>
+    <li>Anything in between: <b>held up</b>. The coach stops him at the base he'd reach anyway, and nobody is out.</li>
+  </ul>
+  <p>No natural 1 or natural 20: just compare the total.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Extra bases on hits</h3><span class="rule-status st-official">Official</span></div>
+  <table class="rules-table rules-grid">
+    <thead><tr><th>Safe on this or less</th><th>LF</th><th>LC</th><th>CF</th><th>RC</th><th>RF</th><th>Out on</th></tr></thead>
     <tbody>
-      <tr><td>Steal 2nd</td><td>d20 + catcher ARM + pitcher HLD − runner's STL: out on <b>16+</b></td><td>77% / 76% safe</td></tr>
-      <tr><td>Steal 3rd</td><td>Same throw; only runners with GREEN LIGHT may try</td><td></td></tr>
-      <tr><td>1st to 3rd on a single</td><td>d20 + OF ARM − runner's RUN: out on <b>14+</b>, with LF +4, CF +1, RF −2</td><td>32% / 32% make it</td></tr>
-      <tr><td>2nd to home on a single</td><td>d20 + OF ARM − runner's RUN: out on <b>16+</b>, with LF +3, RF +1</td><td>61% / 60%</td></tr>
-      <tr><td>1st to home on a double</td><td>d20 + OF ARM − runner's RUN: out on <b>12+</b>, with LF +2, CF −2</td><td>38% / 40%</td></tr>
-      <tr><td>Double play (grounder, runner on 1st, under 2 outs)</td><td>The fielders roll d20 + average of 2B and SS TRN − batter's RUN: double play on <b>14+</b></td><td>1.7% / 1.6% of PA</td></tr>
+      <tr><td>1st to 3rd on a single</td><td>3</td><td>5</td><td>8</td><td>9</td><td>10</td><td>21+</td></tr>
+      <tr><td>2nd to home on a single</td><td>9</td><td>11</td><td>12</td><td>11</td><td>10</td><td>21+</td></tr>
+      <tr><td>1st to home on a double</td><td>4</td><td>7</td><td>10</td><td>7</td><td>4</td><td>21+</td></tr>
     </tbody>
   </table>
-  <p class="based"><b>Based on:</b> every target was set by simulating thousands of innings with all-average players until the game matched real 2026 rates (right-hand column). The field adjustments follow where the throw comes from: a single to left leaves the shortest throw to third, so the left fielder's throw gets +4 there. Ratings: <b>STL</b> from steal success, pulled toward what his sprint speed predicts (the more he ran, the more his own record counts). <b>GREEN LIGHT</b> for runners who tried to steal at twice the league rate. <b>RUN</b> from extra bases taken and sprint speed. <b>HLD</b> from stolen-base success against him. Catcher <b>ARM</b> from caught-stealing rate plus blocking. <b>TRN</b> from double-play runs. Outfield <b>ARM</b> from arm runs or arm strength.</p>
+  <p><b>Two outs, runner going home:</b> safe on 4 higher, and out on 20+. He's running on contact, and the coach gambles.</p>
+  <p><b>Manager's tip</b> (from real run values): with nobody out or one out, a runner can only be thrown out when the arm is better than his RUN, a 5% chance for each point of difference. If it isn't, always try. With two outs, don't try for third unless he's nearly sure (a runner on second scores on most singles anyway), but do send runners home. With nobody out, only send a runner home when there's no risk: a runner on third with nobody out usually scores anyway.</p>
+  <p class="based"><b>Based on:</b> real 2023 plays (PudnerSports tally, 15,653 chances): first to third on a single 30.3% made and 1.3% thrown out; second to home on a single 60.3% and 4.0%; first to home on a double 41.7% and 2.4%. Everyone else stopped at the next base. Direction: from 2000 to 2004 (The Hardball Times), with one out, runners went first to third 13.5% of the time on singles fielded by the left fielder, 28.1% by the center fielder and 41.9% by the right fielder; on a double, runners from first scored 29% on balls to left, 58.5% to center and 28.8% to right. 1980–83 Retrosheet data (Levitt) shows the same pattern. Outs: in 2012 (Beyond the Box Score), runners scored from second on a single 51% of the time with one out and 76% with two, and with nobody out under 1% were thrown out. In simulated games with a realistic mix of runners and arms, and a manager who tries when it's worth it by the 2021–24 run-expectancy table (FanGraphs), the game produces 29.8% (0.6% out), 59.0% (4.9% out) and 41.7% (3.1% out). By zone, first to third is 13% to LF and 47% to RF; scoring from first on a double is 26% to LF, 55% to CF and 27% to RF; scoring from second on a single is 37% with nobody out, 53% with one and 72% with two. The check can be rerun with <code>scripts/check_running.py</code>.</p>
 </section>
 
 <section class="rule">
   <div class="rule-head"><h3>Tag-ups on caught fly balls</h3><span class="rule-status st-official">Official</span></div>
-  <p>With fewer than two outs, after a caught fly ball to the outfield. The chart says how deep it went (FB, FBm, FBd) and the spray roll says where. You decide whether to send the runner; then the outfielder throws: <b>d20 + OF ARM − runner's RUN</b>. Reaching the number gets him out.</p>
-  <table class="rules-table">
-    <thead><tr><th>Fly ball</th><th>Runner on 3rd</th><th>Runner on 2nd (third base open)</th></tr></thead>
+  <p>With fewer than two outs, after a caught fly ball to the outfield. The chart says how deep it went (FB, FBm, FBd). Same throw: <b>d20 + OF ARM − runner's RUN</b>. In the table, "12/15+" means safe on 12 or less, out on 15 or more, held up in between.</p>
+  <p>The runner on 3rd column works anywhere; for a runner on 2nd (third base open), use the zone columns.</p>
+  <table class="rules-table rules-grid">
+    <thead><tr><th>Fly ball</th><th>Runner on 3rd</th><th>LF</th><th>LC</th><th>CF</th><th>RC</th><th>RF</th></tr></thead>
     <tbody>
-      <tr><td><b>FB</b> shallow</td><td>Holds</td><td>Holds</td></tr>
-      <tr><td><b>FBm</b> medium</td><td>Throw home: <b>out on 19+</b></td><td>To RF: throw, <b>out on 15+</b>. Anywhere else: holds.</td></tr>
-      <tr><td><b>FBd</b> deep</td><td>Scores</td><td>To CF, RC or RF: takes third. To LC: throw, <b>out on 15+</b>. To LF: holds.</td></tr>
+      <tr><td><b>FB</b> shallow</td><td>No tag</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+      <tr><td><b>FBm</b> medium</td><td><b>17/19+</b></td><td>No</td><td>No</td><td>No</td><td>No</td><td><b>12/15+</b></td></tr>
+      <tr><td><b>FBd</b> deep</td><td>Scores</td><td>No</td><td><b>13/16+</b></td><td><b>16/20+</b></td><td>Safe</td><td>Safe</td></tr>
     </tbody>
   </table>
-  <p>No natural 1 or natural 20 on tag-ups: just compare the total. Runners don't tag on popups or line drives.</p>
+  <p>Runners don't tag on popups or line drives.</p>
   <p><b>Manager's tip</b> (from real run values): on a medium fly with one out, always send the runner from third; with nobody out, send him unless he's slow and the arm is strong. Tagging to third: with nobody out, send an average or faster runner; with one out, only a fast one.</p>
-  <p class="based"><b>Based on:</b> in 2023–24 (Kato &amp; Yanai, Statcast), runners on third rarely tried to score on flies under 70 meters (about 230 feet), almost always went on flies of 85 meters or more (about 280 feet) and were safe over 98% of the time, and overall 75% tried, 72.5% scored and 2.1% were thrown out. Coaches sent fast runners more and held slow ones more. From 2000 to 2005 (Baseball Prospectus), a runner on second with nobody out took third 12% of the time on flies to left, 47% to center and 55% to right, and was thrown out about 2% of the time. In simulated games with a realistic mix of fast and slow runners and strong and weak arms, and a manager who sends when the odds are worth it, the game produces: from third, 76% tried, 74% scored and 2.0% thrown out; from second with nobody out, 15% to left, 58% to center and 54% to right, with about 1% thrown out. On a medium fly, the throw home gets an average runner 10% of the time against an average arm, never gets a fast one (RUN +3), and gets a slow one (RUN −3) 25% of the time; each point of arm adds 5%. The check can be rerun with <code>scripts/check_tagups.py</code>.</p>
-  <p class="prov-note"><b>Known gap:</b> the game produces about 0.38 sacrifice flies per 100 plate appearances against a real 0.71, and about 4.1 runs per game against 4.5. When a runner is on third, the game scores him on fly balls at the real rate; it just puts runners on third less often, mostly because it leaves out wild pitches, passed balls, balks and errors.</p>
+  <p class="based"><b>Based on:</b> in 2023–24 (Kato &amp; Yanai, Statcast), runners on third rarely tried to score on flies under 70 meters (about 230 feet), almost always went on flies of 85 meters or more (about 280 feet) and were safe over 98% of the time, and overall 75% tried, 72.5% scored and 2.1% were thrown out. From 2000 to 2005 (Baseball Prospectus), a runner on second with nobody out took third 12% of the time on flies to left, 47% to center and 55% to right, and was thrown out about 2% of the time. In simulated games with a realistic mix of runners and arms, the game produces: from third, 74% tried, 71% scored and 2.4% thrown out; from second with nobody out, 13% to left, 52% to center and 60% to right, with about 2% thrown out. On a medium fly, an average runner against an average arm scores 85% of the time, is held up 5% and is thrown out 10%; each point of arm or RUN moves 5%. The check can be rerun with <code>scripts/check_tagups.py</code>.</p>
+  <p class="prov-note"><b>Known gap:</b> the game produces about 0.36 sacrifice flies per 100 plate appearances against a real 0.71, and about 4.2–4.4 runs per game against 4.5. When a runner is on third, the game scores him on fly balls at the real rate; it just puts runners on third less often, mostly because it leaves out wild pitches, passed balls, balks and errors.</p>
 </section>
 
-<!-- ============================================================ 5 -->
+<section class="rule">
+  <div class="rule-head"><h3>Steals and double plays</h3><span class="rule-status st-official">Official</span></div>
+  <p>A stealing runner is committed once he goes, so there's no held-up result here. You decide whether to run; the defense rolls the throw and <b>gets him out on the number or more</b>. A <b>natural 20 is always out</b> and a <b>natural 1 is always safe</b>.</p>
+  <table class="rules-table">
+    <thead><tr><th>Play</th><th>Roll</th><th>Real 2026 / game</th></tr></thead>
+    <tbody>
+      <tr><td>Steal 2nd</td><td>d20 + catcher ARM + pitcher HLD − runner's STL: out on <b>16+</b></td><td>77% / 75% safe</td></tr>
+      <tr><td>Steal 3rd</td><td>Same throw; only runners with GREEN LIGHT may try</td><td></td></tr>
+      <tr><td>Double play (grounder, runner on 1st, under 2 outs)</td><td>The fielders roll d20 + average of 2B and SS TRN − batter's RUN: double play on <b>14+</b></td><td>1.7% / 1.5% of PA</td></tr>
+    </tbody>
+  </table>
+  <p class="based"><b>Based on:</b> targets set by simulating thousands of innings with all-average players until the game matched real 2026 rates (right-hand column). Ratings: <b>STL</b> from steal success, pulled toward what his sprint speed predicts (the more he ran, the more his own record counts). <b>GREEN LIGHT</b> for runners who tried to steal at twice the league rate. <b>RUN</b> from extra bases taken (60%) and sprint speed (40%), so smart baserunners rate higher. <b>HLD</b> from stolen-base success against him. Catcher <b>ARM</b> from caught-stealing rate plus blocking. <b>TRN</b> from double-play runs. Outfield <b>ARM</b> from arm runs or arm strength.</p>
+</section>
+
 <h2 id="fatigue">5. Pitcher fatigue</h2>
 
 <section class="rule">
