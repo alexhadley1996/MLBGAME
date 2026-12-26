@@ -68,10 +68,14 @@ coach holds him up (no out). No natural 1 or 20 on those throws.
 | Tag from 3rd | FB no tag; FBm safe ≤ 17, out 19+; FBd scores | 72.5% scored, 2.1% out |
 | Tag from 2nd | FBm: RF safe ≤ 12, out 15+; FBd: LC ≤ 13 / 16+, CF ≤ 16 / 20+, RC and RF safe; otherwise no tag | LF 12% / CF 47% / RF 55% |
 | Double play (grounder, runner on 1st) | d20 + middle-infield TURN − batter RUNNING ≥ 14 | |
+| Grounder, runner on 1st, no DP | d20: 1-11 lead runner out at 2nd, else batter out at 1st and runners move up | 53% lead runner (2021-24) |
+| Grounder, runner on 2nd not forced | infielder throws d20 + RNG − RUNNING: 1B/2B moves up; SS ≤ 11 / 19+; 3B ≤ 3 / 21+ | SS 49% up / 8% out; 3B 16% / 2% |
+| Grounder, runner on 3rd not forced | 1B ≤ 9 / 20+, 2B ≤ 11 / 21+, SS ≤ 9 / 20+, 3B ≤ 7 / 19+; manager may go on contact (safe +2, out on 3 lower) | 0 out 43% scores / 5% out; 1 out 51% / 20% |
 
 Two outs, runner going home: safe on 4 higher, out on 20+ (running on contact,
-the coach gambles). Fitted with `scripts/check_running.py` and
-`scripts/check_tagups.py`, using a realistic mix of runners and arms and a
+the coach gambles). Fitted with `scripts/check_running.py`,
+`scripts/check_tagups.py` and `scripts/check_grounders.py` (real grounder numbers
+counted from Retrosheet 2021-24 play-by-play), using a realistic mix of runners and arms and a
 manager who tries when the 2021-24 run-expectancy table says it's worth it.
 
 **Calibration:** steal success 75% (real 77%); with a realistic mix of runners

@@ -53,7 +53,8 @@ def run(games=1500, innings=18, average_only=False):
         rng = random.Random(g)
         lineup = [Batter(f"a{i}", B.hitter_chart, C.BASE_ONBASE, bats="R" if i % 5 < 3 else "L",
                          running=0 if average_only else pick(rng, RUN_MIX)) for i in range(9)]
-        d = Defense(arm={} if average_only else {of: pick(rng, ARM_MIX) for of in ("LF", "CF", "RF")})
+        d = Defense(arm={} if average_only else {of: pick(rng, ARM_MIX) for of in ("LF", "CF", "RF")},
+                    range={} if average_only else {pos: pick(rng, ARM_MIX) for pos in ("1B", "2B", "3B", "SS")})
         st.update(Sim(lineup, p, d, seed=g, policy={"attempt_rate": attempt}).run(innings))
     return st, br
 

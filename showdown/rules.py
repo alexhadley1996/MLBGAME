@@ -52,10 +52,41 @@ TAG_THIRD = {
 # ("home" or "third", outs before the play).
 SEND_BREAK_EVEN = {("home", 0): 0.75, ("home", 1): 0.35, ("third", 0): 0.69, ("third", 1): 0.87}
 
-# ---------------------------------------------------- productive outs ---
-# (Provisional) chance a runner moves up on a ground-ball out without a double play.
-GB_OUT_SCORES_FROM_3RD = 0.50
-GB_OUT_2ND_TO_3RD = 0.50
+# ------------------------------------------- grounders (productive outs) ---
+# A ground-ball out with fewer than two outs and the runner NOT forced. The spray
+# roll says which infielder has it; he throws d20 + his Range - runner's RUNNING.
+# (safe, out) cells as for tag-ups: safe at or under the first number, out at or
+# over the second, held in between. "safe" = he just moves up. A runner thrown
+# out is a fielder's choice: the batter is safe at first instead (still one out).
+# Real 2021-24 (Retrosheet play-by-play, ground-ball outs, no force on the runner):
+#   runner on 2nd: moves up 97.5% to 1B, 96.1% to 2B; to SS 49% up / 43% stays /
+#     8% out; to 3B 16% / 82% / 2%  (nobody out and one out about the same)
+#   runner on 3rd: nobody out 43% scores / 52% holds / 5% out;
+#     one out 51% / 29% / 20% (runners go on contact with one out)
+GB_SECOND = {"1B": "safe", "2B": "safe", "SS": (11, 19), "3B": (3, 21)}
+GB_THIRD = {"1B": (9, 20), "2B": (11, 21), "SS": (9, 20), "3B": (7, 19)}
+# Manager's choice for a runner on 3rd: read the grounder (the table), or go on
+# contact: safe on 2 higher, out on 3 lower.
+CONTACT_PLAY = {"safe": 2, "out": -3}
+# Runner on 1st, grounder, no double play: d20 at or under this, the defense gets
+# the lead runner at second; otherwise the batter is out at first and runners move
+# up (real 2021-24: 53% lead runner).
+GB_FORCE_AT_SECOND = 11      # d20: 1-11 the defense gets the lead runner
+
+# ------------------------------------------------- run expectancy table ---
+# Average runs scored from here to the end of the inning, 2021-24 (FanGraphs).
+# Keys: bases as "123" with "_" for empty, then outs. The simulator's manager
+# picks whichever choice is worth the most runs.
+RE24 = {
+    "___": (0.50, 0.27, 0.10), "1__": (0.90, 0.54, 0.23), "_2_": (1.14, 0.71, 0.33),
+    "__3": (1.37, 0.98, 0.38), "12_": (1.51, 0.94, 0.46), "1_3": (1.82, 1.19, 0.51),
+    "_23": (2.04, 1.41, 0.57), "123": (2.38, 1.63, 0.82),
+}
+
+
+def re24(bases, outs):
+    return 0.0 if outs >= 3 else RE24[bases][outs]
+
 
 # ------------------------------------------------------ optional rules ---
 # "Ball gets away": a natural 20 on the pitcher's advantage roll with runners on

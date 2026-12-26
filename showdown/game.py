@@ -132,7 +132,7 @@ class Sim:
                 ev = {"type": C.STAR_HIT_TYPE[k], "zone": z, "error": True}
                 self.st["STAR_E"] += 1
             elif f + d.r(pos) >= C.STAR_OUT_TARGET:
-                ev = {"type": {"GB*": "GB out", "LD*": "LD out", "FB*": "FB out (deep)"}[k]}
+                ev = {"type": {"GB*": "GB out", "LD*": "LD out", "FB*": "FB out (deep)"}[k], "zone": z}
             else:
                 ev = {"type": C.STAR_HIT_TYPE[k], "zone": z}
         return ev
@@ -193,6 +193,42 @@ class Sim:
         res = self._throw(runner, arm, safe_on, out_on, C.SEND_BY_PLAY[play][outs], rng)
         key = {"1st_to_3rd_on_1B": "1stS", "2nd_to_home_on_1B": "2ndS", "1st_to_home_on_2B": "1stD"}[play]
         for tag in ("", f"_o{outs}", f"_z{fz}"):
+            self.st[key + tag] += 1
+            self.st[f"{key}_{res}{tag}"] += 1
+        return res
+
+    def grounder(self, runner, base, pos, outs, rng):
+        """A runner who isn't forced, on a ground-ball out: 'stay', 'safe', 'held' or 'out'.
+        base 'second' = going to third, 'third' = going home. The manager takes whichever
+        choice is worth the most runs (2021-24 run expectancy); a runner on third may
+        read the grounder or go on contact."""
+        rule = (C.GB_SECOND if base == "second" else C.GB_THIRD)[pos]
+        key = "GB2" if base == "second" else "GB3"
+        if rule == "safe":
+            res = "safe"
+        else:
+            after = outs + 1
+            if base == "third":
+                v_hold, v_safe, v_out = C.re24("__3", after), 1 + C.re24("___", after), C.re24("1__", after)
+                cp = C.CONTACT_PLAY
+                choices = [("read", rule[0], rule[1]), ("contact", rule[0] + cp["safe"], rule[1] + cp["out"])]
+            else:
+                v_hold, v_safe, v_out = C.re24("_2_", after), C.re24("__3", after), C.re24("1__", after)
+                choices = [("read", rule[0], rule[1])]
+            m = self.d.r(pos) - runner.running
+            best, best_v = None, v_hold
+            for name, safe_on, out_on in choices:
+                ps, ph, po = throw_odds(m, safe_on, out_on)
+                v = ps * v_safe + ph * v_hold + po * v_out
+                if v > best_v + 1e-9:
+                    best, best_v = (name, safe_on, out_on), v
+            if best is None:
+                res = "stay"
+            else:
+                self.st[f"{key}_{best[0]}_o{outs}"] += 1
+                t = rng.randint(1, 20) + m
+                res = "safe" if t <= best[1] else "out" if t >= best[2] else "held"
+        for tag in ("", f"_o{outs}", f"_{pos}", f"_{pos}_o{outs}"):
             self.st[key + tag] += 1
             self.st[f"{key}_{res}{tag}"] += 1
         return res
@@ -285,7 +321,7 @@ class Sim:
                 before = outs
                 outs += 1
                 if outs < 3 and (r3 or r2):
-                    z = _zone(b, rng)
+                    z = ev.get("zone", _zone(b, rng))
                     of = _air_fielder(b, z, d)
                     arm = d.arm.get(of, 0)
                     fz = _field(b, z)
@@ -337,19 +373,34 @@ class Sim:
                         outs += 1
                         if outs < 3 and r3:
                             runs += 1
-                        if rng.random() < 0.5:           # forceout at second
+                        if rng.randint(1, 20) <= C.GB_FORCE_AT_SECOND:   # forceout at second
                             bases = [b, None, r2]
                         else:                            # out at first, runners move up
                             bases = [None, r1, r2]
                 else:
                     outs += 1
-                    if outs < 3:
-                        if r3 and rng.random() < C.GB_OUT_SCORES_FROM_3RD:
-                            runs += 1
-                            r3 = None
-                        if r2 and not r3 and rng.random() < C.GB_OUT_2ND_TO_3RD:
-                            r3, r2 = r2, None
-                    bases = [r1, r2, r3]
+                    if outs < 3 and (r2 or r3):
+                        z = ev.get("zone", _zone(b, rng))
+                        pos = GB["L" if b.bats == "L" else "R"][z]
+                        before, batter_on = outs - 1, False
+                        if r3:
+                            res = self.grounder(r3, "third", pos, before, rng)
+                            if res == "safe":
+                                runs += 1
+                                r3 = None
+                            elif res == "out":           # fielder's choice at home
+                                r3, batter_on = None, True
+                                if r2:                   # the throw went home
+                                    r3, r2 = r2, None
+                        if r2 and not r3 and not batter_on:
+                            res = self.grounder(r2, "second", pos, before, rng)
+                            if res == "safe":
+                                r3, r2 = r2, None
+                            elif res == "out":           # fielder's choice at third
+                                r2, batter_on = None, True
+                        bases = [b if batter_on else None, r2, r3]
+                    else:
+                        bases = [r1, r2, r3]
             else:                                         # LD out, PU out
                 outs += 1
         self.st["R"] += runs

@@ -142,6 +142,23 @@
 </section>
 
 <section class="rule">
+  <div class="rule-head"><h3>Grounders: moving up on a ground-ball out</h3><span class="rule-status st-official">Official</span></div>
+  <p><b>Runner on 1st</b> (fewer than two outs): roll for the double play first (next section). No double play: roll d20. On <b>1–11</b> the defense gets the lead runner at second and the batter is safe at first; on <b>12–20</b> the batter is out at first and the runners move up. Forced runners always move up, and a runner on 3rd scores.</p>
+  <p><b>A runner who isn't forced</b> (first base empty, fewer than two outs): the spray roll says which infielder has the ball. You decide whether the runner goes; then the infielder throws <b>d20 + his RNG − runner's RUN</b>. "11/19+" means safe on 11 or less, out on 19 or more, held in between.</p>
+  <table class="rules-table rules-grid">
+    <thead><tr><th>Grounder to</th><th>1B</th><th>2B</th><th>SS</th><th>3B</th></tr></thead>
+    <tbody>
+      <tr><td>Runner on 2nd (third open)</td><td>Moves up</td><td>Moves up</td><td><b>11/19+</b></td><td><b>3/21+</b></td></tr>
+      <tr><td>Runner on 3rd</td><td><b>9/20+</b></td><td><b>11/21+</b></td><td><b>9/20+</b></td><td><b>7/19+</b></td></tr>
+    </tbody>
+  </table>
+  <p><b>Go on contact</b> (your choice, runner on 3rd): he breaks with the swing. Safe on 2 higher, and out on 3 lower.</p>
+  <p>If the runner is thrown out, it's a fielder's choice: the batter is safe at first instead (still one out). If the runner from 3rd is thrown out at home, a runner on 2nd takes third on the throw. Otherwise a runner on 2nd can only try if third base is open.</p>
+  <p><b>Manager's tip</b> (from real run values): with one out, send your runner from third on contact. A run then is worth far more than a runner stranded on third with two outs. With nobody out, read the grounder: he'll probably score later anyway, so don't give the defense an easy out at home. Grounders to the right side move a runner from second to third for free; on a grounder to short it's a real decision, and on one to third he should usually stay.</p>
+  <p class="based"><b>Based on:</b> every ground-ball out (not bunts) with fewer than two outs in the 2021–24 regular seasons, counted from Retrosheet play-by-play by the fielder who handled it. A runner on second (first and third empty) moved up on 97.5% of grounders to first and 96.1% to second; on grounders to short he moved up 49%, stayed 43% and was thrown out 8%; to third, 16%, 82% and 2%. A runner on third (first empty) scored 43%, held 52% and was thrown out 5% with nobody out, but 51%, 29% and 20% with one out, because teams send runners on contact with one out. Best for scoring: grounders to second (57% with nobody out, 62% with one), worst: grounders to third (31% and 41%). With a runner on first and no double play, the defense got the lead runner 53% of the time. In simulated games with a realistic mix of runners and infielders, and a manager who picks whatever the 2021–24 run-expectancy table says is worth the most, every fielder comes out within about five points of these numbers, and the manager goes on contact every time with one out and only about 10% of the time with nobody out. The check can be rerun with <code>scripts/check_grounders.py</code>. The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at www.retrosheet.org.</p>
+</section>
+
+<section class="rule">
   <div class="rule-head"><h3>Steals and double plays</h3><span class="rule-status st-official">Official</span></div>
   <p>A stealing runner is committed once he goes, so there's no held-up result here. You decide whether to run; the defense rolls the throw and <b>gets him out on the number or more</b>. A <b>natural 20 is always out</b> and a <b>natural 1 is always safe</b>.</p>
   <table class="rules-table">
@@ -210,12 +227,6 @@
 
 <!-- ============================================================ 7 -->
 <h2 id="provisional">7. Provisional, optional and planned</h2>
-
-<section class="rule">
-  <div class="rule-head"><h3>Grounders without a double play</h3><span class="rule-status st-prov">Provisional</span></div>
-  <p>Runner on 1st with fewer than two outs and no double play: roll d20. On 1–10 it's a force out at second and the batter is safe at first. On 11–20 the out is at first and the runner moves to second. Either way, a runner on 2nd moves to 3rd and a runner on 3rd scores. With no runner on 1st, a runner on 3rd scores on 11+, and a runner on 2nd moves to 3rd on 11+ if third is open.</p>
-  <p class="prov-note"><b>Why provisional:</b> the 50/50 splits are placeholders that haven't been checked against real productive-out rates.</p>
-</section>
 
 <section class="rule">
   <div class="rule-head"><h3>Ball gets away</h3><span class="rule-status st-opt">Optional</span></div>

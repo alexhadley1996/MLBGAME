@@ -278,3 +278,20 @@ def test_running_throws_safe_held_out():
     assert C.TAG_HOME["medium"] == (17, 19)
     safe, held, out = throw_odds(0, *C.TAG_HOME["medium"])
     assert (safe, out) == (0.85, 0.10) and abs(held - 0.05) < 1e-9
+
+
+def test_grounder_rules():
+    from showdown.game import throw_odds
+    for table in (C.GB_SECOND, C.GB_THIRD):
+        assert set(table) == {"1B", "2B", "SS", "3B"}
+    assert C.GB_SECOND["2B"] == "safe" and C.GB_SECOND["1B"] == "safe"
+    # Reading a grounder to second with nobody out: average runner scores 55%, never out.
+    safe, held, out = throw_odds(0, *C.GB_THIRD["2B"])
+    assert (safe, out) == (0.55, 0.0) and abs(held - 0.45) < 1e-9
+    # Going on contact scores more runners and loses more of them.
+    s_on, o_on = C.GB_THIRD["SS"]
+    read = throw_odds(0, s_on, o_on)
+    contact = throw_odds(0, s_on + C.CONTACT_PLAY["safe"], o_on + C.CONTACT_PLAY["out"])
+    assert contact[0] > read[0] and contact[2] > read[2]
+    # Run expectancy: one out on the play costs runs.
+    assert C.re24("__3", 1) > C.re24("__3", 2) > 0 and C.re24("123", 3) == 0
