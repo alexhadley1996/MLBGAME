@@ -70,6 +70,7 @@ coach holds him up (no out). No natural 1 or 20 on those throws.
 | Double play (grounder, runner on 1st) | d20 + middle-infield TURN − batter RUNNING ≥ 14 | |
 | Grounder, runner on 1st, no DP | d20: 1-11 lead runner out at 2nd, else batter out at 1st and runners move up | 53% lead runner (2021-24) |
 | Grounder, runner on 2nd not forced | infielder throws d20 + RNG − RUNNING: 1B/2B moves up; SS ≤ 11 / 19+; 3B ≤ 3 / 21+ | SS 49% up / 8% out; 3B 16% / 2% |
+| Infield in (defense, provisional) | runner on 3rd, 1st empty, < 2 outs: grounder or liner outs are singles on d20 1-3; runner on 3rd safe on 6 lower, out on 2 lower | BA .366 vs .296 on grounders/short liners; scored 49% vs 63% (SIS) |
 | Grounder, runner on 3rd not forced | 1B ≤ 9 / 20+, 2B ≤ 11 / 21+, SS ≤ 9 / 20+, 3B ≤ 7 / 19+; manager may go on contact (safe +2, out on 3 lower) | 0 out 43% scores / 5% out; 1 out 51% / 20% |
 
 Two outs, runner going home: safe on 4 higher, out on 20+ (running on contact,

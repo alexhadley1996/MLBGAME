@@ -295,3 +295,12 @@ def test_grounder_rules():
     assert contact[0] > read[0] and contact[2] > read[2]
     # Run expectancy: one out on the play costs runs.
     assert C.re24("__3", 1) > C.re24("__3", 2) > 0 and C.re24("123", 3) == 0
+
+
+def test_infield_in_rule():
+    from showdown.game import Sim
+    assert set(C.INFIELD_IN) == {"single_on", "safe", "out"}
+    assert C.INFIELD_IN["safe"] < 0 and C.INFIELD_IN["out"] < 0 and 1 <= C.INFIELD_IN["single_on"] <= 5
+    # The simulator keeps the infield back unless told otherwise (league numbers).
+    assert Sim([], None, None).infield_in == "never"
+    assert Sim([], None, None, policy={"infield_in": "always"}).infield_in == "always"

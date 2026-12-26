@@ -73,6 +73,21 @@ CONTACT_PLAY = {"safe": 2, "out": -3}
 # up (real 2021-24: 53% lead runner).
 GB_FORCE_AT_SECOND = 11      # d20: 1-11 the defense gets the lead runner
 
+# ------------------------------------------------------------ infield in ---
+# PROVISIONAL. The defense's choice before the pitch, with a runner on 3rd, first
+# base empty and fewer than two outs:
+#   - every grounder or line-drive out: roll d20; at or under single_on it gets
+#     through the drawn-in infield for a single instead
+#   - a runner on 3rd on a grounder: safe on 6 lower, out on 2 lower (reading or on
+#     contact)
+# Real: batting average on grounders and short liners .366 in vs .296 back, and the
+# batting team scored on 49% of them in vs 63% back (SIS, 2015-18); .348 vs .265
+# (John Walsh). Statcast 2015-25 (Paraball Notes): infield back lowers expected runs,
+# infield in lowers the batting team's chance to win. single_on 3 (15% of outs) is a
+# bit above the measured +70-83 points so that infield in costs runs on average, as
+# Statcast shows; at 2 (10%) it came out free. Checked with scripts/check_infield_in.py.
+INFIELD_IN = {"single_on": 3, "safe": -6, "out": -2}
+
 # ------------------------------------------------- run expectancy table ---
 # Average runs scored from here to the end of the inning, 2021-24 (FanGraphs).
 # Keys: bases as "123" with "_" for empty, then outs. The simulator's manager

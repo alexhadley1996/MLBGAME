@@ -103,6 +103,9 @@ class Sim:
         self.st = Counter()
         self.lg_attempt = (policy or {}).get("attempt_rate", 0.06)
         self.steal3_rate = (policy or {}).get("steal3_rate", 0.10)
+        # When the simulated defense plays the infield in: "never" (league runs) or
+        # "always" when allowed (to measure what it does).
+        self.infield_in = (policy or {}).get("infield_in", "never")
         self.ix = 0
 
     # ---------------------------------------------------------------- PA ---
@@ -197,13 +200,16 @@ class Sim:
             self.st[f"{key}_{res}{tag}"] += 1
         return res
 
-    def grounder(self, runner, base, pos, outs, rng):
+    def grounder(self, runner, base, pos, outs, rng, infield_in=False):
         """A runner who isn't forced, on a ground-ball out: 'stay', 'safe', 'held' or 'out'.
         base 'second' = going to third, 'third' = going home. The manager takes whichever
         choice is worth the most runs (2021-24 run expectancy); a runner on third may
         read the grounder or go on contact."""
         rule = (C.GB_SECOND if base == "second" else C.GB_THIRD)[pos]
         key = "GB2" if base == "second" else "GB3"
+        if infield_in and base == "third":
+            rule = (rule[0] + C.INFIELD_IN["safe"], rule[1] + C.INFIELD_IN["out"])
+            key = "GB3IN"
         if rule == "safe":
             res = "safe"
         else:
@@ -236,12 +242,17 @@ class Sim:
     def half_inning(self):
         rng, d = self.rng, self.d
         bases, outs, runs = [None, None, None], 0, 0
+        mark = None                  # runs when a runner first stood on 3rd, 1st empty, < 2 outs
         while outs < 3:
             bases, outs = self.try_steals(bases, outs)
             if outs >= 3:
                 break
             b = self.lineup[self.ix % len(self.lineup)]
             self.ix += 1
+            can_play_in = bool(bases[2]) and not bases[0] and outs < 2
+            if can_play_in and mark is None:
+                mark = runs
+            ifin = can_play_in and self.infield_in == "always"
             ev = self.pa(b, bases)
             if self.got_away:
                 self.st["GOT_AWAY"] += 1
@@ -249,6 +260,11 @@ class Sim:
                 bases = [None, bases[0], bases[1]]
             t = ev["type"]
             self.st["PA"] += 1
+            if ifin and t in ("GB out", "LD out"):
+                self.st["IFIN_GBO"] += 1
+                if rng.randint(1, 20) <= C.INFIELD_IN["single_on"]:
+                    self.st["IFIN_THROUGH"] += 1
+                    t = "1B"                      # through the drawn-in infield
             r1, r2, r3 = bases
             if t in ("BB", "HBP", "E"):
                 if t == "E":
@@ -384,7 +400,7 @@ class Sim:
                         pos = GB["L" if b.bats == "L" else "R"][z]
                         before, batter_on = outs - 1, False
                         if r3:
-                            res = self.grounder(r3, "third", pos, before, rng)
+                            res = self.grounder(r3, "third", pos, before, rng, ifin)
                             if res == "safe":
                                 runs += 1
                                 r3 = None
@@ -404,6 +420,10 @@ class Sim:
             else:                                         # LD out, PU out
                 outs += 1
         self.st["R"] += runs
+        if mark is not None:         # from runner on 3rd, 1st empty, < 2 outs: rest of the inning
+            self.st["R3_INN"] += 1
+            self.st["R3_RUNS"] += runs - mark
+            self.st["R3_SCORED"] += runs > mark
         self.st["innings"] += 1
         return runs
 
