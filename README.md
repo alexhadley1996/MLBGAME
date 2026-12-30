@@ -79,6 +79,13 @@ the coach gambles). Fitted with `scripts/check_running.py`,
 counted from Retrosheet 2021-24 play-by-play), using a realistic mix of runners and arms and a
 manager who tries when the 2021-24 run-expectancy table says it's worth it.
 
+**Showing the work.** `/ratings` explains every rating in plain words: the
+real stat it comes from, the formula and an example. Each card page also has
+"How this card was built", the same math with that player's numbers, made by
+`showdown/workings.py` when the card is built. It's left out of the card
+version (webapp/cardstore._SKIP) because it explains numbers without changing
+them; cards built before it show the breakdown once rebuilt.
+
 **Two versions of the rules.** The Manager version leaves every call to the
 players (sending runners, tag-ups, steals, the contact play, infield in,
 pitching changes). The Dice version makes those calls with dice, the way an

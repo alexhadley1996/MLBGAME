@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% set active = 'rules' %}
+{% block title %}How the ratings are built · Diamond Dice{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker">Showing our work</p>
+  <h1>How the ratings are built</h1>
+  <p class="lede">Every card is built from the player's real season, and every rating comes from a real stat with a simple formula. Here's each one. A card's own page shows the same math with his numbers, under "How this card was built".</p>
+</div>
+
+<nav class="rules-toc sheet" aria-label="Contents">
+  <a href="#steps">The steps</a>
+  <a href="#onbase">On-Base and Control</a>
+  <a href="#chart">The chart</a>
+  <a href="#traits">Trait tags</a>
+  <a href="#running">Baserunning</a>
+  <a href="#defense">Defense</a>
+  <a href="#pitchers">IP and HLD</a>
+  <a href="#sources">Where the numbers come from</a>
+</nav>
+
+<h2 id="steps">The steps</h2>
+<section class="rule">
+  <ol>
+    <li><b>Start from his real season:</b> every plate appearance's result, his ground-ball, line-drive, fly-ball and popup mix, and where he hit the ball.</li>
+    <li><b>Take out his ballpark</b>, using that park's real factors, so a Coors Field hitter and a Petco Park hitter are judged the same way.</li>
+    <li><b>Apply the stat version you picked.</b> Small sample (the default) blends partial seasons toward replacement level; As it happened leaves his line alone; True talent pulls each stat toward average by how quickly it becomes reliable (FanGraphs' stabilization points).</li>
+    <li><b>Set On-Base or Control</b> from his overall quality (next section).</li>
+    <li><b>Solve the chart</b> so that, against an average opponent, the card reproduces his real season.</li>
+    <li><b>Check it</b> by rolling 10,000 plate appearances. The card page shows his real line next to the card's under "How this card plays".</li>
+  </ol>
+</section>
+
+<h2 id="onbase">On-Base and Control</h2>
+<section class="rule">
+  <div class="rule-head"><h3>On-Base (hitters): from wRC+</h3></div>
+  <p class="formula">On-Base = 10 + (wRC+ − 100) ÷ 13, rounded. Range 5 to 20.</p>
+  <p>wRC+ measures how many runs a hitter created compared with the league, adjusted for his park; 100 is average. A 140 wRC+ hitter: 10 + 40 ÷ 13 = 13.1, so On-Base 13. A 75: 10 − 25 ÷ 13 = 8.1, so 8.</p>
+  <p>Each point moves one d20 face (5% of plate appearances) from the pitcher's chart to the hitter's. On-Base only has to capture his overall quality, because the chart carries the details of how he hits. Seasons without wRC+ use OPS+ the same way.</p>
+</section>
+<section class="rule">
+  <div class="rule-head"><h3>Control (pitchers): from FIP-</h3></div>
+  <p class="formula">Control = 3 + (100 − FIP-) ÷ 13, rounded. Range 0 to 8.</p>
+  <p>FIP- measures the runs a pitcher allows from the things he controls most (strikeouts, walks, hit batters and homers) compared with the league, adjusted for his park; 100 is average and lower is better. A 74 FIP- pitcher: 3 + 26 ÷ 13 = 5. Seasons without FIP- use ERA-.</p>
+  <p>Rarely, a chart can't be built at that exact number. The engine then moves On-Base or Control by one, and the card says so in its notes.</p>
+</section>
+
+<h2 id="chart">The chart</h2>
+<section class="rule">
+  <p>The d100 chart is solved, not hand-built. The engine finds the chart that, blended with an average opponent's chart the way the advantage roll blends them, reproduces his real average, on-base, slugging, strikeout and walk rates and wOBA.</p>
+  <ul>
+    <li><b>Hits</b> follow his real singles, doubles, triples and homers.</li>
+    <li><b>Outs</b> follow his real batted-ball mix: grounders, liners, fly balls and popups. Caught fly balls are split 25% shallow (FB), 20% medium (FBm) and 55% deep (FBd), from Statcast data on how far caught flies travel.</li>
+    <li><b>Asterisk plays:</b> about 40% of ground-ball singles, 30% of line-drive singles and 40% of fly-ball doubles become GB*, LD* and FB*, plays an average fielder converts half the time. Good and bad defenders then change his results realistically.</li>
+    <li><b>E slots</b> (hitters) come from how often he really reached on errors.</li>
+    <li><b>3-2 slots</b> (pitchers) are taken equally from his strikeout and walk ranges, so with an average catcher his numbers don't change.</li>
+    <li><b>Close calls:</b> when two charts fit his real stats almost equally well, Statcast expected stats (xBA, xSLG, xwOBA) pick between them. They never override what really happened.</li>
+  </ul>
+</section>
+
+<h2 id="traits">Trait tags</h2>
+<section class="rule">
+  <p>Each trait compares one of his rates with that season's league rate, so a tag means the same thing in any era.</p>
+  <table class="rules-table">
+    <thead><tr><th>Tag</th><th>Compares</th><th>Earned at</th></tr></thead>
+    <tbody>
+      <tr><td><b>CON</b> / <b>WHF</b></td><td><span class="m-label">Compares: </span>Hitter's K% with the league's</td><td><span class="m-label">Earned at: </span>82.5% of average or less / 107.5% or more</td></tr>
+      <tr><td><b>SLG</b> / <b>SLAP</b></td><td><span class="m-label">Compares: </span>Hitter's home runs per plate appearance</td><td><span class="m-label">Earned at: </span>150% of average or more / 50% or less</td></tr>
+      <tr><td><b>CMD</b> / <b>WILD</b></td><td><span class="m-label">Compares: </span>Pitcher's BB%</td><td><span class="m-label">Earned at: </span>82.5% or less / 110% or more</td></tr>
+      <tr><td><b>GB</b> / <b>FB</b></td><td><span class="m-label">Compares: </span>Home runs allowed per batter (True talent: fly-ball share)</td><td><span class="m-label">Earned at: </span>80% or less / 125% or more (True talent: 85% / 115%)</td></tr>
+    </tbody>
+  </table>
+  <p>The rules page explains what each tag does at the table.</p>
+</section>
+
+<h2 id="running">Baserunning</h2>
+<section class="rule">
+  <div class="rule-head"><h3>RUN: extra bases, tag-ups, beating out double plays</h3></div>
+  <p class="formula">RUN = 60% × (his extra-bases-taken rate − league) ÷ 6 points + 40% × (sprint speed − 27 ft/sec) ÷ 0.75, rounded. Range −3 to +3.</p>
+  <p>Extra bases taken is how often he went first to third on a single, or scored from second on a single or from first on a double. It counts for more than raw speed because it captures smart baserunning. A runner who took 54% against a league 42% (+2.0) with 28.5 ft/sec speed (+2.0) gets RUN +2. Without extra-bases data, sprint speed alone decides.</p>
+</section>
+<section class="rule">
+  <div class="rule-head"><h3>STL and GREEN LIGHT: stealing</h3></div>
+  <p class="formula">STL = (his success rate, pulled toward what his speed predicts − league success rate) ÷ 5%, rounded. Range −3 to +5.</p>
+  <p>His success rate is blended with 15 attempts at the rate his sprint speed predicts, so the more he ran, the more his own record counts. 30 steals in 34 tries for a fast runner works out to about +2. Each point is one d20 face on the steal throw.</p>
+  <p><b>GREEN LIGHT:</b> he tried to steal at least twice as often as the league per time on first, with at least 10 tries.</p>
+</section>
+
+<h2 id="defense">Defense</h2>
+<section class="rule">
+  <p>Every defensive total is first turned into a full season and pulled toward average for small samples: total × 1,300 ÷ (innings + 500). A full-time player keeps most of his number; a part-timer's is shrunk. He's listed at a position with 200+ innings there or 20% of his defensive innings.</p>
+  <table class="rules-table">
+    <thead><tr><th>Rating</th><th>From</th><th>One point is</th></tr></thead>
+    <tbody>
+      <tr><td><b>RNG</b> (−3 to +3)</td><td><span class="m-label">From: </span>Outs Above Average (Statcast), or defensive runs ÷ 0.8 before Statcast</td><td><span class="m-label">One point is: </span>5% of the asterisk plays his position gets in a season (2026: CF 9.2 outs, SS 6.4, 2B 5.4, LF 3.7, RF 3.4, 3B 1.7, 1B 1.5)</td></tr>
+      <tr><td><b>ARM</b>, outfield (−2 to +2)</td><td><span class="m-label">From: </span>Arm runs, or arm strength against his position's average</td><td><span class="m-label">One point is: </span>2 arm runs, or 2.5 mph</td></tr>
+      <tr><td><b>TRN</b>, 2B / SS (−2 to +2)</td><td><span class="m-label">From: </span>Double-play runs</td><td><span class="m-label">One point is: </span>1.2 runs</td></tr>
+      <tr><td><b>FRAMING</b>, catcher (−4 to +4)</td><td><span class="m-label">From: </span>Framing runs (Statcast)</td><td><span class="m-label">One point is: </span>About 3.5 runs: 5% of full counts turned from walks into strikeouts</td></tr>
+      <tr><td><b>ARM</b>, catcher (−3 to +3)</td><td><span class="m-label">From: </span>Throwing runs and blocking runs (Statcast), or caught-stealing rate</td><td><span class="m-label">One point is: </span>3 throwing runs or 4 blocking runs</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<h2 id="pitchers">IP and HLD</h2>
+<section class="rule">
+  <p><b>IP:</b> his real innings per start, rounded (relievers: innings per appearance). A starter with 186 innings in 31 starts: 6.0, so IP 6.</p>
+  <p><b>HLD</b> (−2 to +2): how well he stops the running game. Runners' success rate against him, pulled toward the league rate with 15 attempts, compared with the league: each 5% better is one point, plus half a point for 5 or more pickoffs.</p>
+  <p><b>Salary:</b> his real salary that season (1995 on), rounded to $0.1 million, not adjusted for inflation.</p>
+</section>
+
+<h2 id="sources">Where the numbers come from</h2>
+<section class="rule">
+  <ul>
+    <li><b>MLB Stats API:</b> season stat lines, games, starts and innings.</li>
+    <li><b>FanGraphs:</b> wRC+, FIP-, the season's wOBA and FIP constants, park factors, double-play and arm runs.</li>
+    <li><b>Baseball Savant (Statcast):</b> batted-ball mix and spray direction, sprint speed, Outs Above Average, arm strength, catcher framing, throwing and blocking, expected stats, and park factors from 2015.</li>
+    <li><b>Baseball Reference</b> season tables uploaded to the site: reached on error and extra bases taken.</li>
+    <li><b>Lahman database:</b> park factors before 2015 and salaries from 1995 to 2016; later salaries are uploaded.</li>
+  </ul>
+  <p>The game rules themselves are checked against real play-by-play; the rules page lists those sources under each rule.</p>
+</section>
+{% endblock %}

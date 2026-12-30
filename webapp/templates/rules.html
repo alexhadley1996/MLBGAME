@@ -267,33 +267,7 @@
 <h2 id="cards">6. How cards are built</h2>
 
 <section class="rule">
-  <div class="rule-head"><h3>On-Base and Control</h3><span class="rule-status st-official">Official</span></div>
-  <ul>
-    <li><b>On-Base</b> comes from wRC+ (OPS+ if missing): 100 wRC+ = On-Base 10, and every 13 points is one step. Range 5 to 20.</li>
-    <li><b>Control</b> comes from FIP- (ERA- if missing): 100 FIP- = Control 3, and every 13 points is one step. Range 0 to 8.</li>
-    <li>Both reflect the player's overall quality. The engine moves one a single step (the <b>±1 rule</b>) only when the chart can't be built otherwise, and the card says so.</li>
-  </ul>
-  <p class="based"><b>Based on:</b> wRC+ and FIP- are each player's real production compared with his league and park (100 = average). The chart carries the details, such as how he gets on and what kind of power he has.</p>
-</section>
-
-<section class="rule">
-  <div class="rule-head"><h3>Stat versions (regression)</h3><span class="rule-status st-official">Official</span></div>
-  <ul>
-    <li><b>Small sample</b> (default): partial seasons are blended toward replacement level by plate appearances ÷ 600 (relievers: about 60 innings of batters faced). Full seasons are untouched.</li>
-    <li><b>As it happened:</b> the real line, with no regression.</li>
-    <li><b>True talent:</b> each stat is pulled toward league average by how quickly it becomes reliable, so strikeout and walk rates barely move, while a pitcher's homers and hits on balls in play move a lot.</li>
-  </ul>
-  <p class="based"><b>Based on:</b> True talent uses FanGraphs' stabilization points (how many plate appearances each stat needs before it's mostly skill). On-Base and Control are recalculated from the regressed stats.</p>
-</section>
-
-<section class="rule">
-  <div class="rule-head"><h3>Parks, eras, defense ratings and salary</h3><span class="rule-status st-official">Official</span></div>
-  <ul>
-    <li>Cards are <b>park-neutral</b>, judged against the player's own season ("as played").</li>
-    <li>A position is listed with 200+ innings there or 20%+ of his defensive innings. Defensive ratings are pulled toward average for small samples (value × 1300 ÷ (innings + 500)).</li>
-    <li><b>Close calls:</b> when two charts fit his real stats almost equally well, Statcast expected stats (xBA, xSLG, xwOBA) pick between them. They never override real results.</li>
-    <li><b>Salary</b> in the corner is his real salary that season, 1995 on, rounded to the nearest $0.1M. It isn't adjusted for inflation.</li>
-  </ul>
+  <p>Every rating comes from a real stat with a simple formula: On-Base from wRC+, Control from FIP-, RUN from extra bases taken and sprint speed, Range from Outs Above Average, and so on. <a href="/ratings"><b>How the ratings are built</b></a> walks through each one, and every card's page shows the same math with that player's numbers.</p>
 </section>
 
 <!-- ============================================================ 7 -->

@@ -1039,3 +1039,14 @@ body:has(#ver-m:checked) .v-dice, body:has(#ver-d:checked) .v-manager { display:
   .cheat-head h1 { font-size: 15pt; }
   @page { size: letter; margin: 0.4in; }
 }
+
+/* ------------------------------------------- card page: how it was built */
+.workings h2 { margin-top: 0; }
+.work-item { border-top: 1px solid rgba(30, 77, 54, 0.15); padding: 0.5rem 0 0.2rem; }
+.work-item h3 { font-size: 1.05rem; margin: 0 0 0.15rem; }
+.work-item ul { margin: 0; padding-left: 1.15rem; }
+.work-item li { margin: 0.15rem 0; font-size: 0.93rem; max-width: 70ch; }
+.m-label { display: none; }
+@media (max-width: 640px) { .m-label { display: inline; font-weight: 700; color: var(--quiet); } }
+.formula { font-family: var(--display); font-weight: 700; font-size: 1.15rem; color: var(--green-ink);
+           border-left: 4px solid var(--green); padding: 0.2rem 0.7rem; background: rgba(30, 77, 54, 0.06); }

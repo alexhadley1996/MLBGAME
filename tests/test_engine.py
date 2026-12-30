@@ -318,3 +318,22 @@ def test_dice_version_runners_always_try():
     rng = random.Random(1)
     assert man._throw(slow, 2, 8, 21, 0.76, rng) == "stay"
     assert dice._throw(slow, 2, 8, 21, 0.76, rng) in ("safe", "held", "out")
+
+
+def test_workings_match_the_card():
+    from showdown import fixtures, workings
+    from showdown.baseline import build_baseline
+    from showdown.engine import build_hitter_card, build_pitcher_card
+    league, hs, ps = fixtures.load(2026)
+    B = build_baseline(league)
+    h = build_hitter_card(hs[0], B)
+    w = {x["rating"].split(" ")[0]: x for x in workings.explain(h, hs[0], B)}
+    assert f"rounds to {h['natural_onbase']}" in " ".join(w["On-Base"]["steps"])
+    assert any(x["rating"] == f"RUN {'+' if h['running'] > 0 else ''}{h['running']}".replace("-", "−")
+               for x in workings.explain(h, hs[0], B))
+    p = build_pitcher_card(ps[0], B)
+    steps = " ".join(s for x in workings.explain(p, ps[0], B) for s in x["steps"])
+    assert f"rounds to {p['natural_control']}" in steps and f"rounds to {p['ip']}." in steps
+    # Workings never change the card version.
+    from webapp import cardstore
+    assert "workings.py" in cardstore._SKIP

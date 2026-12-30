@@ -505,6 +505,20 @@ def test_rules_page():
     assert 'id="ver-d" value="dice" checked' in c.get("/rules?v=dice").text
 
 
+def test_ratings_page_and_card_breakdown():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    r = c.get("/ratings")
+    assert r.status_code == 200
+    for text in ("How the ratings are built", "On-Base = 10 + (wRC+ − 100) ÷ 13", "Control = 3 + (100 − FIP-) ÷ 13",
+                 "Outs Above Average", "Where the numbers come from"):
+        assert text in r.text
+    assert 'href="/ratings"' in c.get("/rules").text
+    h = c.get("/card?mlbam=683002&year=2026&kind=hitter").text
+    assert "How this card was built" in h and "10 + (" in h and "RUN " in h and "Defense at" in h
+    p = c.get("/card?mlbam=645261&year=2026&kind=pitcher").text
+    assert "3 + (100 − " in p and "per start" in p and "HLD" in p
+
+
 def test_cheat_sheets():
     c.post("/login", data={"username": "alex", "password": "password123"})
     man = c.get("/rules/cheatsheet?v=manager")

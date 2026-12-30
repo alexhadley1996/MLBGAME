@@ -73,6 +73,21 @@
       {% endif %}
     </div>
 
+    <div class="analysis-card workings">
+      <h2>How this card was built</h2>
+      {% if card.workings %}
+      <p class="quiet">Every rating, from his real {{ card.year }} numbers. <a href="/ratings">How the ratings are built</a> explains each formula.</p>
+      {% for w in card.workings %}
+      <div class="work-item">
+        <h3>{{ w.rating }}</h3>
+        <ul>{% for step in w.steps %}<li>{{ step }}</li>{% endfor %}</ul>
+      </div>
+      {% endfor %}
+      {% else %}
+      <p class="quiet">This card was built before the step-by-step breakdown was added. {% if not saved %}Rebuild it to see how each rating was worked out.{% else %}Build it again from Build a card to see how each rating was worked out.{% endif %} <a href="/ratings">How the ratings are built</a> explains every formula.</p>
+      {% endif %}
+    </div>
+
     <div class="panel action-bar no-print">
       {% if not saved %}
       <form method="post" action="/collection">

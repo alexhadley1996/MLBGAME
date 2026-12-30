@@ -15,6 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from showdown import players, assemble, config as C
 from showdown.engine import build_hitter_card, build_pitcher_card
+from showdown import workings
 from showdown.render import card_rows
 from showdown.sources.fangraphs_csv import read as read_fg
 from . import photoimport, salaryimport, db, auth, cardstore, timing
@@ -461,6 +462,7 @@ def _build_inner(kind, mlbam, year, regression, fast=False):
             if fast and not had_league:
                 assemble._LEAGUES.pop(int(year), None)   # don't leave a fast league for full builds
     card["league_notes"] = lg_notes
+    card["workings"] = workings.explain(card, s, B, regression)
     if not card.get("salary") and year > 2016:      # say why, now that later salaries can be uploaded
         why = ("no salary listed for him this season" if db.salary_year(year)
                else f"no {year} salaries uploaded yet (Admin \u2192 Salaries)")
@@ -642,6 +644,12 @@ def season(request: Request, year: int = 0, show: str = "all", team: str = "", p
 def rules(request: Request, v: str = ""):
     need_login(request)
     return page(request, "rules.html", version="dice" if v == "dice" else "manager")
+
+
+@app.get("/ratings", response_class=HTMLResponse)
+def ratings_page(request: Request):
+    need_login(request)
+    return page(request, "ratings.html")
 
 
 @app.get("/rules/cheatsheet", response_class=HTMLResponse)
