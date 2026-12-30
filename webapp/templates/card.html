@@ -99,12 +99,14 @@
         <button class="btn" name="speed" value="full" title="Build this card again from every stats source">{{ icon('rebuild') }} Rebuild card</button>
         <button class="btn" name="speed" value="fast" title="Build it again quickly, skipping Baseball Reference">{{ icon('rebuild') }} Rebuild fast</button>
       </form>
+      <a class="btn" href="/compare?a={{ opts.mlbam }}-{{ opts.year }}-{{ opts.kind }}&amp;regression={{ opts.regression }}">{{ icon('compare') }} Compare with another card</a>
       {% if request.query_params.get('rebuilt') %}<p class="ok">Rebuilt from the latest data.</p>{% endif %}
       {% else %}
       <p>Saved by {{ saved.by }}.</p>
       <div class="row">
         <a class="btn btn-primary" href="/print?ids={{ saved.id }}">{{ icon('print') }} Print sheet</a>
         <button class="btn" onclick="window.print()">{{ icon('print') }} Quick print</button>
+        <a class="btn" href="/compare?a={{ opts.mlbam }}-{{ card.year }}-{{ card.kind }}&amp;regression={{ card.regression or opts.regression }}">{{ icon('compare') }} Compare with another card</a>
         {% if saved.mine or user.is_admin %}
         <form method="post" action="/collection/{{ saved.id }}/delete" onsubmit="return confirm('Remove this card from the collection?')">
           <button class="btn btn-danger">Remove from collection</button></form>

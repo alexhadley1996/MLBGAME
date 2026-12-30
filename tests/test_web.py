@@ -591,6 +591,44 @@ def test_browse_all_seasons(monkeypatch):
     assert "showing the first 1" in r.text and "Show 1 more" in r.text
 
 
+def test_compare_two_cards():
+    from showdown.matchup import p_hitter
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    empty = c.get("/compare")
+    assert empty.status_code == 200 and "Pick the first card" in empty.text
+    # one card picked: the other slot asks for a player
+    one = c.get("/compare?a=683002-2026-hitter")
+    assert "Gunnar Henderson" in one.text and "Pick a card" in one.text and 'name="side" value="b"' in one.text
+    # a search that finds one player fills the empty slot
+    several = c.get("/compare?a=683002-2026-hitter&q=Alcantara")
+    assert "Kevin Alcántara" in several.text and "b=645261-" in several.text
+    r = c.get("/compare?a=683002-2026-hitter&q=Sandy+Alcantara+2026", follow_redirects=False)
+    assert r.status_code == 303 and "b=645261-" in r.headers["location"] and "a=683002-2026-hitter" in r.headers["location"]
+    # two hitters: ratings, real season and chart lined up, better number marked
+    two = c.get("/compare?a=683002-2026-hitter&b=680757-2026-hitter")
+    assert "Gunnar Henderson" in two.text and "Steven Kwan" in two.text
+    for label in ("Card ratings", "Real season, park-adjusted", "Chart: slots out of 100", "On-Base", "wOBA", "Asterisk plays"):
+        assert label in two.text
+    assert "cmp-lead" in two.text and "When " not in two.text
+    assert 'href="/compare?a=680757-2026-hitter&amp;b=683002-2026-hitter"' in two.text   # swap sides
+    # hitter against pitcher: how the matchup plays out
+    vs = c.get("/compare?a=683002-2026-hitter&b=645261-2026-pitcher")
+    assert "When Gunnar Henderson faces Sandy Alcantara" in vs.text and "advantage rolls" in vs.text
+    from webapp import db, cardstore
+    import json as _json
+    h = _json.loads(db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION))
+    p = _json.loads(db.get_built("pitcher", 645261, 2026, "small_sample", cardstore.VERSION))
+    wins = round(p_hitter(h["onbase"], p["control"]) * 20)
+    assert f"on {wins} of 20 advantage rolls" in vs.text
+    # checked rows in the card browser open the comparison
+    r = c.get("/compare?pick=683002-2026-hitter&pick=680757-2026-hitter", follow_redirects=False)
+    assert r.headers["location"] == "/compare?a=683002-2026-hitter&b=680757-2026-hitter"
+    assert 'name="pick" value="683002-2026-hitter"' in c.get("/season?year=2026").text
+    # entry points and bad links
+    assert "/compare?a=683002-2026-hitter" in c.get("/card?mlbam=683002&year=2026&kind=hitter").text
+    assert "name a card. Pick a player" in c.get("/compare?a=nonsense").text
+
+
 def test_rules_cards():
     c.post("/login", data={"username": "alex", "password": "password123"})
     man = c.get("/rules/cards?v=manager&sets=2")

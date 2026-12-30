@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set active = 'season' %}
+{% block title %}{% if sides.a and sides.b %}{{ sides.a.card.name }} vs {{ sides.b.card.name }}{% else %}Compare cards{% endif %} · Diamond Dice{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker">Side by side</p>
+  <h1>Compare two cards</h1>
+</div>
+{% if message %}<p class="error">{{ message }}</p>{% endif %}
+
+<div class="cmp-stage">
+  {% for key in ['a', 'b'] %}
+  {% set s = sides.get(key) %}
+  <section class="cmp-slot{% if not s %} cmp-slot-empty{% endif %}" aria-label="{{ 'First' if key == 'a' else 'Second' }} card">
+    {% if s %}
+      <a class="cmp-face" href="{{ s.href }}" title="Open {{ s.card.name }}'s card">
+        <div class="cmp-scale">
+          {% set card = s.card %}{% set face = s.face %}{% set compact = false %}
+          {% include "card_face.html" %}
+        </div>
+      </a>
+      <form method="get" action="/compare" class="cmp-controls">
+        <input type="hidden" name="{{ 'b' if key == 'a' else 'a' }}" value="{{ s.other }}">
+        {% if regression != 'small_sample' %}<input type="hidden" name="regression" value="{{ regression }}">{% endif %}
+        <label for="cmp-year-{{ key }}">Season</label>
+        <select id="cmp-year-{{ key }}" name="{{ key }}" onchange="this.form.submit()">
+          {% for y in s.seasons %}<option value="{{ s.mlbam }}-{{ y }}-{{ s.kind }}" {% if y == s.year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn">Show</button></noscript>
+        <a class="cmp-change" href="{{ s.clear }}">Pick someone else</a>
+      </form>
+    {% else %}
+      <form method="get" action="/compare" class="cmp-pick" role="search">
+        {% if key == 'a' %}{% if b %}<input type="hidden" name="b" value="{{ b }}">{% endif %}
+        {% else %}{% if a %}<input type="hidden" name="a" value="{{ a }}">{% endif %}{% endif %}
+        <input type="hidden" name="side" value="{{ key }}">
+        {% if regression != 'small_sample' %}<input type="hidden" name="regression" value="{{ regression }}">{% endif %}
+        <p class="cmp-pick-title">{{ 'Pick a card' if (sides.a or sides.b) else ('Pick the first card' if key == 'a' else 'Then a second') }}</p>
+        <label for="cmp-q-{{ key }}">Player, or player and year</label>
+        <div class="search-field-wrap">
+          <span class="search-field">{{ icon('search') }}
+            <input id="cmp-q-{{ key }}" name="q" type="search" value="{{ q if side == key else '' }}" placeholder="Griffey 1997"
+                   autocomplete="off" aria-autocomplete="list" aria-controls="cmp-suggest-{{ key }}" data-side="{{ key }}"
+                   {% if side == key or (key == 'a' and not sides) %}autofocus{% endif %}>
+          </span>
+          <ul id="cmp-suggest-{{ key }}" class="suggest" role="listbox" hidden></ul>
+        </div>
+        <button class="btn btn-primary">Find</button>
+        {% if matches and side == key %}
+        <ul class="cmp-matches">
+          {% for m in matches %}<li><a href="{{ m.href }}">{{ m.name }} <span class="years">{{ m.years }}</span></a></li>{% endfor %}
+        </ul>
+        {% endif %}
+        <p class="quiet cmp-hint">Or check two cards in the <a href="/season">card browser</a>.</p>
+      </form>
+    {% endif %}
+  </section>
+  {% if key == 'a' %}<div class="cmp-vs" aria-hidden="true">{% if swap %}<a href="{{ swap }}" title="Swap sides">vs</a>{% else %}vs{% endif %}</div>{% endif %}
+  {% endfor %}
+</div>
+
+{% if matchup %}
+<section class="panel cmp-matchup">
+  <h2>When {{ matchup.hitter }} faces {{ matchup.pitcher }}</h2>
+  <p class="cmp-roll"><span class="plate-sm">{{ matchup.onbase }}</span> On-Base against <span class="plate-sm">{{ matchup.control }}</span> Control.
+    {% if matchup.wins >= matchup.die %}The hitter's chart is used on every roll.
+    {% elif matchup.wins <= 0 %}The pitcher's chart is used on every roll.
+    {% else %}The hitter's chart is used on {{ matchup.wins }} of {{ matchup.die }} advantage rolls (d20 of 1–{{ matchup.wins }}), the pitcher's on the other {{ matchup.die - matchup.wins }}.{% endif %}</p>
+  <p class="quiet">His expected line over many plate appearances, worked out exactly from both charts and their traits (asterisk plays against an average fielder):</p>
+  <dl class="cmp-line">
+    {% for k, v in matchup.line %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
+  </dl>
+</section>
+{% endif %}
+
+{% if sections %}
+<div class="table-wrap cmp-table-wrap">
+<table class="ledger cmp-table">
+  <thead><tr><th scope="col"><span class="sr-only">Stat</span></th>
+    <th scope="col">{{ sides.a.card.name }} <span class="cmp-sub">{{ sides.a.year }} {{ sides.a.card.team }}</span></th>
+    <th scope="col">{{ sides.b.card.name }} <span class="cmp-sub">{{ sides.b.year }} {{ sides.b.card.team }}</span></th></tr></thead>
+  {% for sec in sections %}
+  <tbody>
+    <tr class="cmp-section"><th colspan="3" scope="rowgroup">{{ sec.title }}</th></tr>
+    {% for r in sec.rows %}
+    <tr><th scope="row">{{ r.label }}</th>
+      <td{% if r.lead == 'a' %} class="cmp-lead"{% endif %}>{{ r.a }}</td>
+      <td{% if r.lead == 'b' %} class="cmp-lead"{% endif %}>{{ r.b }}</td></tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+</div>
+<p class="quiet cmp-foot">{% if sides.a.kind == sides.b.kind %}Bold marks the better number. {% endif %}Cards use the {{ dict(regressions)[regression]|lower }} stat version.
+  <a href="{{ swap }}">Swap sides</a></p>
+{% endif %}
+
+<script>
+(function () {
+  document.querySelectorAll(".cmp-pick input[name=q]").forEach(function (input) {
+    const box = document.getElementById("cmp-suggest-" + input.dataset.side);
+    const form = input.form;
+    const other = form.querySelector("input[name=a], input[name=b]");
+    const reg = form.querySelector("input[name=regression]");
+    let timer = null, last = "";
+    function hide() { box.hidden = true; box.innerHTML = ""; }
+    input.addEventListener("input", function () {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if (q.length < 3) { hide(); return; }
+      timer = setTimeout(function () {
+        if (q === last) return;
+        last = q;
+        fetch("/api/players?" + new URLSearchParams({q: q}).toString(), {credentials: "same-origin"})
+          .then((r) => r.ok ? r.json() : {players: []})
+          .then((data) => {
+            if (input.value.trim() !== q) return;
+            box.innerHTML = "";
+            (data.players || []).forEach(function (p) {
+              const params = new URLSearchParams();
+              const mine = p.mlbam + "-" + p.year;
+              if (input.dataset.side === "a") { params.set("a", mine); if (other) params.set("b", other.value); }
+              else { if (other) params.set("a", other.value); params.set("b", mine); }
+              if (reg) params.set("regression", reg.value);
+              const li = document.createElement("li");
+              li.setAttribute("role", "option");
+              const link = document.createElement("a");
+              link.href = "/compare?" + params.toString();
+              link.textContent = p.name + " ";
+              const yrs = document.createElement("span");
+              yrs.className = "years";
+              yrs.textContent = p.years;
+              link.appendChild(yrs);
+              li.appendChild(link);
+              box.appendChild(li);
+            });
+            box.hidden = !box.children.length;
+          })
+          .catch(hide);
+      }, 180);
+    });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" && !box.hidden) {
+        const first = box.querySelector("a");
+        if (first) { e.preventDefault(); first.focus(); }
+      } else if (e.key === "Escape") { hide(); }
+    });
+    box.addEventListener("keydown", function (e) {
+      const links = Array.from(box.querySelectorAll("a"));
+      const i = links.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" && i < links.length - 1) { e.preventDefault(); links[i + 1].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? links[i - 1] : input).focus(); }
+      else if (e.key === "Escape") { hide(); input.focus(); }
+    });
+  });
+})();
+</script>
+{% endblock %}

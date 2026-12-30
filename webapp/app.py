@@ -8,7 +8,7 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import FastAPI, Request, Form, UploadFile, File, HTTPException
+from fastapi import FastAPI, Request, Form, UploadFile, File, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -456,7 +456,8 @@ def player_suggestions(request: Request, q: str = ""):
     need_login(request)
     found, year, _ = _search(q)
     return JSONResponse({"players": [
-        {"name": r["full"], "years": f"{r['first_year']}–{r['last_year']}", "url": _card_url(r, year)}
+        {"name": r["full"], "years": f"{r['first_year']}–{r['last_year']}", "url": _card_url(r, year),
+         "mlbam": r["mlbam"], "year": year if year and _played(r, year) else int(r["last_year"] or 0)}
         for r in found[:8]]})
 
 
@@ -652,6 +653,7 @@ def _season_row(mlbam, kind, card, regression):
             "team": card.get("team", ""), "kind": kind, "pos": pos,
             "pos_order": order.index(pos[0]) if pos[0] in order else 99,
             "rating": rating, "label": label, "tags": tags, "salary": card.get("salary"),
+            "spec": f"{mlbam}-{card.get('year')}-{kind}",
             "href": f"/card?mlbam={mlbam}&year={card.get('year')}&kind={kind}&regression={regression}"}
 
 
@@ -751,6 +753,186 @@ def season(request: Request, year: str = "", show: str = "all", team: str = "", 
                 columns=columns, direction=direction,
                 positions=HITTER_POS + ["SP", "RP"], regression=regression,
                 regressions=REGRESSIONS, is_admin=user(request)["is_admin"])
+
+
+def _spec_side(spec, regression):
+    """'683002-2026-hitter' (card type optional) -> one side of the comparison page."""
+    parts = (spec or "").split("-")
+    mlbam, year = int(parts[0]), int(parts[1])
+    kind = parts[2] if len(parts) > 2 and parts[2] in ("hitter", "pitcher") else "auto"
+    if kind == "auto":
+        ready = db.built_kinds(mlbam, year, regression, cardstore.VERSION)
+        kind = ready[0] if len(ready) == 1 else assemble.guess_kind(mlbam, year)
+    card = build(kind, mlbam, year, regression)
+    return {"spec": f"{mlbam}-{year}-{kind}", "mlbam": mlbam, "year": year, "kind": kind,
+            "card": card, "face": card_face(card, mlbam), "seasons": _seasons(mlbam, year),
+            "href": f"/card?mlbam={mlbam}&year={year}&kind={kind}&regression={regression}"}
+
+
+def _compare_rows(a, b):
+    """[{"title", "rows": [{"label", "a", "b", "lead"}]}] lined up for the two cards.
+
+    "lead" marks the better number ("a" or "b") when both cards are the same kind.
+    """
+    from .cardface import _attr_tokens, fmt_rating
+
+    A, B = a["card"], b["card"]
+    same = A["kind"] if A["kind"] == B["kind"] else None
+    kinds = {A["kind"], B["kind"]}
+
+    def real(card, key):
+        return (card.get("validation") or {}).get("real", {}).get(key)
+
+    def show(v, kind):
+        if v is None:
+            return ""
+        if kind == "pct":
+            return f"{v * 100:.1f}%"
+        if kind == "num":
+            return f"{v:.1f}"
+        return f"{v:.3f}".lstrip("0") if v < 1 else f"{v:.3f}"
+
+    def lead(va, vb, higher):
+        if not same or va is None or vb is None or round(va, 4) == round(vb, 4):
+            return None
+        return "a" if (va > vb) == higher else "b"
+
+    def traits(card):
+        t = ((card.get("approach"), card.get("power")) if card["kind"] == "hitter"
+             else (card.get("command"), card.get("gbfb")))
+        return " ".join(C.TRAIT_TAGS[x] for x in t if x in C.TRAIT_TAGS) or "None"
+
+    def tokens(card, group):
+        return " ".join(it["text"] for it in _attr_tokens(card) if it["group"] == group)
+
+    def rating(card):
+        return card["onbase"] if card["kind"] == "hitter" else card["control"]
+
+    def label(card):
+        return "On-Base" if card["kind"] == "hitter" else "Control"
+
+    ratings = [{"label": "Rating", "a": f"{label(A)} {rating(A)}", "b": f"{label(B)} {rating(B)}",
+                "lead": lead(rating(A), rating(B), True)},
+               {"label": "Traits", "a": traits(A), "b": traits(B), "lead": None}]
+    if "hitter" in kinds:
+        def defense(card):              # one line per position, worded like the card face
+            if card["kind"] != "hitter":
+                return ""
+            lines, cur = [], []
+            for it in _attr_tokens(card):
+                if it["group"] != "def":
+                    continue
+                if it["pos"] and cur:
+                    lines.append(" ".join(cur))
+                    cur = []
+                cur.append(it["text"])
+            return "\n".join(lines + [" ".join(cur)] if cur else lines)
+
+        def run(card, key):
+            return fmt_rating(card.get(key)) if card["kind"] == "hitter" else ""
+
+        def steal(card):
+            if card["kind"] != "hitter":
+                return ""
+            return fmt_rating(card.get("steal")) + (" GREEN LIGHT" if card.get("green_light") else "")
+        both = same == "hitter"
+        ratings += [{"label": "Defense", "a": defense(A), "b": defense(B), "lead": None},
+                    {"label": "RUN", "a": run(A, "running"), "b": run(B, "running"),
+                     "lead": lead(A.get("running"), B.get("running"), True) if both else None},
+                    {"label": "STL", "a": steal(A), "b": steal(B),
+                     "lead": lead(A.get("steal"), B.get("steal"), True) if both else None}]
+    if "pitcher" in kinds:
+        ratings.append({"label": "Pitching", "a": tokens(A, "pit"), "b": tokens(B, "pit"), "lead": None})
+    if A.get("salary") or B.get("salary"):
+        ratings.append({"label": "Salary", "a": str(A.get("salary") or ""), "b": str(B.get("salary") or ""),
+                        "lead": None})
+    # hitters want these high; pitchers want them low (except strikeouts)
+    stats = [("AVG", "AVG", "rate"), ("OBP", "OBP", "rate"), ("SLG", "SLG", "rate"), ("wOBA", "wOBA", "rate"),
+             ("K%", "K%", "pct"), ("BB%", "BB%", "pct"), ("HR per 650 PA", "HR/650", "num")]
+    season = []
+    for lab, key, kind in stats:
+        va, vb = real(A, key), real(B, key)
+        higher = (key != "K%") if same == "hitter" else (key == "K%")
+        season.append({"label": lab, "a": show(va, kind), "b": show(vb, kind), "lead": lead(va, vb, higher)})
+    groups = [("SO", ["SO"]), ("BB and HBP", ["BB", "HBP"]), ("1B", ["1B"]), ("2B", ["2B"]),
+              ("3B", ["3B"]), ("HR", ["HR"]), ("Asterisk plays", ["GB*", "LD*", "FB*"]),
+              ("E and 3-2", ["E", "3-2"]),
+              ("Outs", ["PU out", "LD out", "GB out", "FB out (shallow)", "FB out (medium)", "FB out (deep)"])]
+    slots = [{"label": lab, "a": str(sum(A["chart"].get(k, 0) for k in keys)),
+              "b": str(sum(B["chart"].get(k, 0) for k in keys)), "lead": None} for lab, keys in groups]
+    season_title = ("Real season, park-adjusted" + (" (against him for pitchers)" if "pitcher" in kinds else ""))
+    return [{"title": "Card ratings", "rows": ratings}, {"title": season_title, "rows": season},
+            {"title": "Chart: slots out of 100", "rows": slots}]
+
+
+def _compare_url(a="", b="", regression=C.DEFAULT_REGRESSION, **extra):
+    params = {"a": a, "b": b, **extra}
+    if regression != C.DEFAULT_REGRESSION:
+        params["regression"] = regression
+    return "/compare?" + urlencode({k: v for k, v in params.items() if v})
+
+
+@app.get("/compare", response_class=HTMLResponse)
+def compare(request: Request, a: str = "", b: str = "", q: str = "", side: str = "b",
+            regression: str = C.DEFAULT_REGRESSION, pick: list[str] = Query([])):
+    """Two cards side by side; a hitter against a pitcher also shows how they'd match up."""
+    need_login(request)
+    if regression not in dict(REGRESSIONS):
+        regression = C.DEFAULT_REGRESSION
+    if pick and not (a or b):                      # checked rows from the card browser
+        return RedirectResponse(_compare_url(pick[0], pick[1] if len(pick) > 1 else "", regression), 303)
+    side = "a" if side == "a" else "b"
+    if side == "a" and a and not b:
+        side = "b"
+    matches, message = [], None
+    if q.strip():
+        found, year, target = _search(q)
+
+        def spec(r):
+            return f"{r['mlbam']}-{year if year and _played(r, year) else int(r['last_year'] or 0)}"
+        if target:
+            return RedirectResponse(_compare_url(spec(target) if side == "a" else a,
+                                                 spec(target) if side == "b" else b, regression), 303)
+        matches = [{"name": r["full"], "years": f"{r['first_year']}–{r['last_year']}",
+                    "href": _compare_url(spec(r) if side == "a" else a, spec(r) if side == "b" else b, regression)}
+                   for r in found[:12]]
+        if not matches:
+            message = f"No player matches “{q}”. Try just a last name."
+    sides = {}
+    for key, spec_text in (("a", a), ("b", b)):
+        if spec_text:
+            try:
+                sides[key] = _spec_side(spec_text, regression)
+            except (ValueError, IndexError):
+                message = "That link doesn't name a card. Pick a player below."
+            except assemble.NoData as e:
+                message = f"No card for that season: {e}."
+            except Exception as e:                  # a stats site down or changed its format
+                message = f"A stats source failed while building that card ({type(e).__name__}). Try again in a minute."
+    for key, other in (("a", "b"), ("b", "a")):
+        if key in sides:
+            s_ = sides[key]
+            o = sides[other]["spec"] if other in sides else ""
+            s_["clear"] = _compare_url(o if key == "b" else "", o if key == "a" else "", regression, side=key)
+            s_["other"] = o
+    sections = _compare_rows(sides["a"], sides["b"]) if len(sides) == 2 else []
+    swap = _compare_url(sides["b"]["spec"], sides["a"]["spec"], regression) if len(sides) == 2 else None
+    matchup = None
+    if len(sides) == 2 and {sides["a"]["kind"], sides["b"]["kind"]} == {"hitter", "pitcher"}:
+        from showdown.matchup import expected, stats, p_hitter
+        h = sides["a"] if sides["a"]["kind"] == "hitter" else sides["b"]
+        p = sides["b"] if h is sides["a"] else sides["a"]
+        hc, pc = h["card"], p["card"]
+        line = stats(expected(hc["chart"], pc["chart"], hc["onbase"], pc["control"], hc["mods"], pc["mods"]))
+        wins = round(p_hitter(hc["onbase"], pc["control"]) * C.ADVANTAGE_DIE)
+        matchup = {"hitter": hc["name"], "pitcher": pc["name"], "onbase": hc["onbase"], "control": pc["control"],
+                   "wins": wins, "die": C.ADVANTAGE_DIE,
+                   "line": [("AVG", f"{line['AVG']:.3f}".lstrip("0")), ("OBP", f"{line['OBP']:.3f}".lstrip("0")),
+                            ("SLG", f"{line['SLG']:.3f}".lstrip("0")), ("K%", f"{line['K%'] * 100:.1f}%"),
+                            ("BB%", f"{line['BB%'] * 100:.1f}%"), ("HR per 650 PA", f"{line['HR/650']:.1f}")]}
+    return page(request, "compare.html", sides=sides, sections=sections, matchup=matchup, matches=matches,
+                side=side, q=q, message=message, a=a, b=b, regression=regression, regressions=REGRESSIONS,
+                swap=swap)
 
 
 @app.get("/rules", response_class=HTMLResponse)

@@ -35,12 +35,15 @@
   <p>No ready-made cards {{ 'yet' if all_years else 'for ' ~ year ~ ' yet' }}.{% if is_admin %} Build them from <a href="/admin">Accounts → Ready-made cards</a>.{% else %} Any card someone opens is added here.{% endif %}</p>
 </div>
 {% else %}
-<p class="quiet">{{ matched }} of {{ total }} cards{% if matched > rows|length %}, showing the first {{ rows|length }}{% endif %}. Tap a name to open the card, or a column heading to sort by it (tap again to flip).</p>
+<p class="quiet">{{ matched }} of {{ total }} cards{% if matched > rows|length %}, showing the first {{ rows|length }}{% endif %}. Tap a name to open the card, or a column heading to sort by it (tap again to flip). Check two cards to compare them.</p>
+<form method="get" action="/compare" id="pick-form">
+{% if regression != 'small_sample' %}<input type="hidden" name="regression" value="{{ regression }}">{% endif %}
 <div class="table-wrap table-scroll">
 <table class="ledger season-list">
-  <thead><tr>{% for col in columns %}<th {% if col.aria %}aria-sort="{{ col.aria }}"{% endif %}><a class="sort-link{% if col.active %} is-active{% endif %}" href="{{ col.href }}">{{ col.label }}{% if col.arrow %} <span aria-hidden="true">{{ col.arrow }}</span>{% endif %}</a></th>{% endfor %}</tr></thead>
+  <thead><tr><th class="pick-col"><span class="sr-only">Compare</span></th>{% for col in columns %}<th {% if col.aria %}aria-sort="{{ col.aria }}"{% endif %}><a class="sort-link{% if col.active %} is-active{% endif %}" href="{{ col.href }}">{{ col.label }}{% if col.arrow %} <span aria-hidden="true">{{ col.arrow }}</span>{% endif %}</a></th>{% endfor %}</tr></thead>
   <tbody>{% for r in rows %}
-  <tr>{% if all_years %}<td>{{ r.year }}</td>{% endif %}<td class="name"><a href="{{ r.href }}">{{ r.name }}</a></td>
+  <tr><td class="pick-col"><input type="checkbox" name="pick" value="{{ r.spec }}" aria-label="Compare {{ r.name }}{% if all_years %} {{ r.year }}{% endif %}"></td>
+      {% if all_years %}<td>{{ r.year }}</td>{% endif %}<td class="name"><a href="{{ r.href }}">{{ r.name }}</a></td>
       <td>{{ r.team }}</td>
       <td>{{ r.pos|join(', ') }}</td>
       <td><span class="plate-sm">{{ r.rating }}</span> <span class="quiet rating-label">{{ r.label }}</span></td>
@@ -49,6 +52,38 @@
   {% endfor %}</tbody>
 </table>
 </div>
+<div class="pick-bar" id="pick-bar">
+  <span id="pick-count">Check two cards to compare them.</span>
+  <button class="btn btn-primary" id="pick-go">Compare</button>
+</div>
+</form>
+<script>
+(function () {
+  const form = document.getElementById("pick-form");
+  if (!form) return;
+  const bar = document.getElementById("pick-bar"), count = document.getElementById("pick-count");
+  const go = document.getElementById("pick-go");
+  let order = [];
+  function names() { return order.map((b) => b.closest("tr").querySelector(".name a").textContent); }
+  function update() {
+    bar.hidden = order.length === 0;
+    go.disabled = order.length < 1;
+    count.textContent = order.length === 2 ? names().join(" and ")
+      : order.length === 1 ? names()[0] + ": check one more, or compare to pick the second card"
+      : "Check two cards to compare them.";
+  }
+  form.addEventListener("change", function (e) {
+    const box = e.target;
+    if (box.name !== "pick") return;
+    order = order.filter((b) => b !== box);
+    if (box.checked) order.push(box);
+    while (order.length > 2) { order.shift().checked = false; }
+    update();
+  });
+  order = Array.from(form.querySelectorAll("input[name=pick]:checked"));
+  update();
+})();
+</script>
 {% if more %}<p class="show-more"><a class="btn" href="{{ more }}">Show {{ [matched - rows|length, step]|min }} more</a></p>{% endif %}
 {% if not rows %}<p class="quiet">No cards match. Try another name or clear a filter.</p>{% endif %}
 {% endif %}

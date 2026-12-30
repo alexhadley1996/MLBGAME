@@ -19,6 +19,20 @@ DATA_MODE=fixtures SETUP_CODE=test uvicorn webapp.app:app --reload
 
 then open http://localhost:8000 (the setup code is `test`).
 
+### On the site
+
+- **Build a card**: search any player and season.
+- **Seasons**: the card browser. Pick one season or *All seasons*, search by name
+  (accents don't matter), filter by team and position, sort by any column.
+  Check two rows to compare them.
+- **Compare** (`/compare?a=<mlbam>-<year>-<hitter|pitcher>&b=...`): two cards side
+  by side with their ratings, real season and chart slots lined up, the better
+  number marked when both are the same kind. A hitter against a pitcher also shows
+  how often each chart is used and his exact expected line in that matchup.
+  Open it from any card page or the card browser.
+- **Rules**: both versions, cheat sheets, and printable rules cards.
+- **How ratings work** (`/ratings`) and each card's "How this card was built".
+
 ## How a plate appearance works
 
 1. **Advantage (d20):** roll d20 + pitcher's **Control**. Higher than the
