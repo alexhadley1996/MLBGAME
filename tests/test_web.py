@@ -719,6 +719,17 @@ def test_sim_teams_from_mlb_tables():
     assert any("1 player with no card yet" in n for n in by["AAA"].notes)
 
 
+def test_carry_over_keeps_unchanged_cards(monkeypatch):
+    from webapp import db, cardstore
+    db.put_built("hitter", 777001, 2026, "small_sample", "oldversion12", "{}")
+    db.put_built("pitcher", 777002, 2026, "small_sample", "oldversion12", "{}")
+    monkeypatch.setattr(cardstore, "CARRY_OVER", {"oldversion12": ("hitter",)})
+    assert cardstore.carry_over() == 1
+    assert db.built_kinds(777001, 2026, "small_sample", cardstore.VERSION) == ["hitter"]
+    assert db.built_kinds(777002, 2026, "small_sample", cardstore.VERSION) == []   # pitchers rebuild
+    assert cardstore.carry_over() == 0
+
+
 def test_rules_cards():
     c.post("/login", data={"username": "alex", "password": "password123"})
     man = c.get("/rules/cards?v=manager&sets=2")

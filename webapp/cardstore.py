@@ -108,6 +108,24 @@ def _ip(v):
     return int(whole or 0) + int(outs or 0) / 3
 
 
+# Older card versions whose cards of these kinds come out identical under the
+# current code: they're retagged instead of rebuilt. Checked by building every
+# fixture card, in every stat version, under both versions of the code.
+CARRY_OVER = {
+    "86143f9c370f": ("hitter",),      # 2026-12-30: only pitchers' IP changed (swingmen)
+}
+
+
+def carry_over():
+    """At startup: move cards forward from versions listed in CARRY_OVER."""
+    from . import db
+    moved = 0
+    for old, kinds in CARRY_OVER.items():
+        if old != VERSION:
+            moved += db.carry_over(old, VERSION, kinds)
+    return moved
+
+
 def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45, everyone=False, pitchers_hitting=False):
     """[(kind, mlbam, name)]: hitters with min_pa+ PA, pitchers with min_ip+ IP,
     and relievers (fewer starts than half their games) with min_relief_ip+ IP.

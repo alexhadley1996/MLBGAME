@@ -456,3 +456,18 @@ def test_season_game_replays_exactly():
         box = sims.play_game(by[g["away"]], by[g["home"]], g["plan"][g["away"]], g["plan"][g["home"]], cards,
                              seed=9 * 100003 + g["n"])
         assert (box["away"]["runs"], box["home"]["runs"]) == (g["ar"], g["hr"])
+
+
+def test_swingman_innings_per_start():
+    from showdown import ratings as R
+    # Sean Manaea 2026: 33 games, 19 starts, 150.2 IP; 107.2 of them in his starts
+    assert R.innings_rating(33, 19, 150.667) == 6                       # estimated without game logs
+    assert R.innings_rating(33, 19, 150.667, start_ip=107.667, relief_ip=43.0) == 6
+    per, how = R.innings_per(33, 19, 150.667, 107.667, 43.0)
+    assert how == "starts_log" and abs(per - 5.67) < 0.01
+    assert R.innings_rating(32, 32, 190.0) == 6                         # pure starter: unchanged
+    assert R.innings_rating(60, 0, 62.0) == 1                           # pure reliever: unchanged
+    # mostly relief, a few starts as an opener: relief outings only
+    assert R.innings_per(50, 5, 60.0, start_ip=5.0, relief_ip=55.0) == (55.0 / 45, "relief_log")
+    assert R.innings_per(50, 5, 60.0)[1] == "games"
+

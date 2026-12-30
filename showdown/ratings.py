@@ -135,10 +135,33 @@ def arm_rating(fielding):
 
 
 # ----------------------------------------------------------- pitchers ---
-def innings_rating(G, GS, IP):
+RELIEF_OUTING_CAP = 3        # innings per relief outing assumed, at most, when game logs are missing
+
+
+def innings_per(G, GS, IP, start_ip=None, relief_ip=None):
+    """(innings per start or per relief outing, how it was worked out).
+
+    Mostly a starter: innings in his starts / starts. Relief innings stay out:
+    a swingman's long relief outings aren't innings he pitched in his starts.
+    The split comes from his game logs; without them, each relief outing is
+    taken as his average outing, at most 3 innings (right for 3 of 4
+    swingmen in 2025-26, against under half for innings / starts).
+    Mostly a reliever: innings in relief / relief outings, the same way."""
+    G = max(G or 0, GS or 0)
     if GS and GS / max(G, 1) >= 0.5:
-        return max(1, round(IP / GS))
-    return max(1, round(IP / max(G, 1)))
+        if GS >= G:
+            return IP / GS, "starts"
+        if start_ip is not None:
+            return start_ip / GS, "starts_log"
+        relief = (G - GS) * min(IP / G, RELIEF_OUTING_CAP)
+        return max(IP - relief, 0) / GS, "starts_est"
+    if GS and relief_ip is not None and G > GS:
+        return relief_ip / (G - GS), "relief_log"
+    return IP / max(G, 1), "games"
+
+
+def innings_rating(G, GS, IP, start_ip=None, relief_ip=None):
+    return max(1, round(innings_per(G, GS, IP, start_ip, relief_ip)[0]))
 
 
 # ------------------------------------------------------------- salary ---

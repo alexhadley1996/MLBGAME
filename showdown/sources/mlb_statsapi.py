@@ -186,6 +186,25 @@ def season_stats(person_id, year, group):
     return (total or splits)[0]["stat"]
 
 
+def start_relief_innings(person_id, year):
+    """(innings in starts, innings in relief) for one season, from his game logs."""
+    d = get(f"{API}/people/{person_id}/stats?stats=gameLog&group=pitching&season={year}&sportId=1",
+            max_age_days=season_age(year), as_json=True)
+    start = relief = 0.0
+    games = 0
+    for sp in (d.get("stats") or [{}])[0].get("splits", []):
+        st = sp.get("stat") or {}
+        ip = _innings(st.get("inningsPitched"))
+        games += 1
+        if int(st.get("gamesStarted") or 0):
+            start += ip
+        else:
+            relief += ip
+    if not games:
+        return None
+    return start, relief
+
+
 def batting_line(stat, pitching=False):
     return BattingLine(
         PA=stat["battersFaced"] if pitching else stat["plateAppearances"],

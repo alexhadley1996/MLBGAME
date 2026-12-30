@@ -119,6 +119,8 @@ class PitcherSeason:
     G: int = 0
     GS: int = 0
     IP: float = 0.0
+    start_IP: float = None       # innings in his starts / in relief, from game logs (swingmen only)
+    relief_IP: float = None
     sb_against: Optional[int] = None
     cs_against: Optional[int] = None
     pickoffs: Optional[int] = None

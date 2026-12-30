@@ -279,6 +279,17 @@ def warm_search():
 
 
 @app.on_event("startup")
+def carry_cards_forward():
+    """Cards a code change didn't touch keep working without a rebuild."""
+    try:
+        moved = cardstore.carry_over()
+        if moved:
+            print(f"[cards] carried {moved} saved cards forward to version {cardstore.VERSION}")
+    except Exception as e:
+        print(f"[cards] carry-over failed: {e}")
+
+
+@app.on_event("startup")
 def stop_old_sims():
     """A season that was mid-run when the site restarted can't finish."""
     try:
@@ -333,7 +344,10 @@ def resume_prebuild():
     threading.Thread(target=later, daemon=True).start()
 
 
-AUTO_EVERYONE = [(2026, "auto_everyone_2026"), (2001, "auto_everyone_2001")]
+AUTO_EVERYONE = [(2026, "auto_everyone_2026"), (2001, "auto_everyone_2001"),
+                 # Dec 30 2026: swingmen's IP fixed. Hitter cards carry forward
+                 # (cardstore.CARRY_OVER), so these runs only rebuild the pitchers.
+                 (2026, "auto_pitchers_ip_2026"), (2001, "auto_pitchers_ip_2001")]
 
 
 

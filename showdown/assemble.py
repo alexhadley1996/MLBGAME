@@ -370,11 +370,19 @@ def pitcher(mlbam, year, store=None):
     if era_minus is None and ex.get("era_plus"):
         era_minus = 10000 / ex["era_plus"]
     ip = float(str(total.get("inningsPitched", "0")).replace(".1", ".333").replace(".2", ".667"))
+    G, GS = total.get("gamesPlayed", 0), total.get("gamesStarted", 0)
+    start_ip = relief_ip = None
+    if 0 < GS < G:                               # a swingman: split his innings by starts and relief
+        split = _try(notes, "MLB game logs", mlb.start_relief_innings, mlbam, year)
+        if split:
+            start_ip, relief_ip = split
+        else:
+            notes.append("innings per start estimated (no game logs): each relief outing taken as at most 3 innings")
     return PitcherSeason(
         name=info["name"], year=year, team=abbr, throws=info["throws"], allowed=line,
         batted_ball=BattedBall(**mix), fip_minus=fg.get("fip_minus"), era_minus=era_minus,
-        park=_park(store, year, nick, notes, team_id, abbr, role="pitcher"), G=total.get("gamesPlayed", 0),
-        GS=total.get("gamesStarted", 0), IP=ip,
+        park=_park(store, year, nick, notes, team_id, abbr, role="pitcher"), G=G,
+        GS=GS, IP=ip, start_IP=start_ip, relief_IP=relief_ip,
         sb_against=total.get("stolenBases"), cs_against=total.get("caughtStealing"),
         pickoffs=total.get("pickoffs"),
         xstats={k: v for k, v in xstats.items() if v is not None},

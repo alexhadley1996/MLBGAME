@@ -236,11 +236,28 @@ def pitcher(card, s, B, regression):
         "Solved so that against an average hitter, the card reproduces the average, on-base, slugging, "
         "strikeout and walk rates and wOBA he really allowed, after adjusting for his park. Full-count "
         "(3-2) slots are then taken equally from his SO and BB ranges."]})
-    if s.GS and s.GS / max(s.G, 1) >= 0.5:
-        ip_line = f"{s.IP:.1f} innings in {s.GS} starts = {s.IP / s.GS:.2f} per start, which rounds to {card.get('ip')}."
+    per, how = R.innings_per(s.G, s.GS, s.IP, getattr(s, "start_IP", None), getattr(s, "relief_IP", None))
+    relief_g = max(s.G - s.GS, 0)
+    if how == "starts":
+        ip_steps = [f"{s.IP:.1f} innings in {s.GS} starts = {per:.2f} per start, which rounds to {card.get('ip')}."]
+    elif how == "starts_log":
+        ip_steps = [f"{s.start_IP:.1f} of his {s.IP:.1f} innings came in his {s.GS} starts = {per:.2f} per start, "
+                    f"which rounds to {card.get('ip')}.",
+                    f"His other {s.relief_IP:.1f} innings came in {relief_g} relief outings, so they don't count "
+                    "toward how long he lasts as a starter (split from his game logs)."]
+    elif how == "starts_est":
+        each = min(s.IP / max(s.G, 1), R.RELIEF_OUTING_CAP)
+        ip_steps = [f"{s.IP:.1f} innings in {s.G} games, {s.GS} of them starts. His game logs weren't available, so "
+                    f"each of his {relief_g} relief outings is taken as {each:.1f} innings (his average outing, "
+                    f"at most {R.RELIEF_OUTING_CAP}), leaving {per * s.GS:.1f} innings in his starts = {per:.2f} "
+                    f"per start, which rounds to {card.get('ip')}."]
+    elif how == "relief_log":
+        ip_steps = [f"{s.relief_IP:.1f} of his {s.IP:.1f} innings came in {relief_g} relief outings = {per:.2f} "
+                    f"per outing, which rounds to {card.get('ip')}. His {s.GS} starts don't count (split from his "
+                    "game logs)."]
     else:
-        ip_line = f"{s.IP:.1f} innings in {s.G} games = {s.IP / max(s.G, 1):.2f} per appearance, which rounds to {card.get('ip')}."
-    out.append({"rating": f"IP {card.get('ip')}", "steps": [ip_line]})
+        ip_steps = [f"{s.IP:.1f} innings in {s.G} games = {per:.2f} per appearance, which rounds to {card.get('ip')}."]
+    out.append({"rating": f"IP {card.get('ip')}", "steps": ip_steps})
     lg_sb = B.league.sb_pct if B.league.sb_pct is not None else 0.75
     if s.sb_against is not None and s.cs_against is not None:
         att = s.sb_against + s.cs_against

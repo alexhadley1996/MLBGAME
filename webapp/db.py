@@ -425,6 +425,16 @@ def put_built(kind, mlbam, year, regression, version, card_json):
                                          created=now()))
 
 
+def carry_over(old_version, new_version, kinds):
+    """Retag saved cards of these kinds from an older card version to the current
+    one (for changes known not to touch them). Returns how many moved."""
+    with engine.begin() as con:
+        r = con.execute(built.update().where(and_(built.c.version == old_version,
+                                                  built.c.kind.in_(list(kinds))))
+                        .values(version=new_version))
+        return r.rowcount or 0
+
+
 @_memoized
 def built_kinds(mlbam, year, regression, version):
     with engine.connect() as con:
