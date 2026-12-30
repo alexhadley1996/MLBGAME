@@ -105,15 +105,16 @@ def test_regulars_list():
         return d
     every = cardstore.regulars(2026, 300, 80, fetch=fake_all, everyone=True)
     assert [x[1] for x in every if x[0] == "hitter"] == [1, 3, 2]
-    # Before the universal DH, pitchers who batted get hitting cards too.
+    # Pitchers who batted get hitting cards only when asked for, in any season.
     def fake_2001(url):
         d = fake_all(url)
         if "group=hitting" in url:
             d["stats"][0]["splits"].append({"player": {"id": 9, "fullName": "Ace"}, "team": {"id": 1},
                                             "stat": {"plateAppearances": 70}, "position": {"abbreviation": "P"}})
         return d
-    assert ("hitter", 9, "Ace") in cardstore.regulars(2001, 300, 80, fetch=fake_2001, everyone=True)
-    assert ("hitter", 9, "Ace") not in cardstore.regulars(2026, 300, 80, fetch=fake_2001, everyone=True)
+    assert ("hitter", 9, "Ace") not in cardstore.regulars(2001, 300, 80, fetch=fake_2001, everyone=True)
+    assert ("hitter", 9, "Ace") in cardstore.regulars(2001, 300, 80, fetch=fake_2001, everyone=True,
+                                                     pitchers_hitting=True)
     assert [x[1] for x in every if x[0] == "pitcher"] == [9, 7, 6, 8, 5]
 
 

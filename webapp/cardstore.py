@@ -103,20 +103,17 @@ PHOTO_GAP_SECONDS = 0.5      # be gentle with MLB and Wikimedia between photo lo
 _lock = threading.Lock()
 
 
-UNIVERSAL_DH_YEAR = 2022
-
-
 def _ip(v):
     whole, _, outs = str(v or "0").partition(".")
     return int(whole or 0) + int(outs or 0) / 3
 
 
-def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45, everyone=False):
+def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45, everyone=False, pitchers_hitting=False):
     """[(kind, mlbam, name)]: hitters with min_pa+ PA, pitchers with min_ip+ IP,
     and relievers (fewer starts than half their games) with min_relief_ip+ IP.
     everyone=True: every hitter with a plate appearance and every pitcher who got
-    an out. Position players who pitched are left out; pitchers who batted are
-    included before 2022 (no universal DH then, so NL pitchers hit all season).
+    an out. Position players who pitched and pitchers who batted are left out;
+    pitchers' hitting cards only when asked for (pitchers_hitting=True).
     Biggest workloads first, so the stars are ready soonest."""
     from showdown.sources.http import get
     from showdown.sources.http import season_age
@@ -144,7 +141,7 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45, everyone=False)
             if everyone:
                 pos = rec["pos"]
                 if kind == "hitter":
-                    ok = amount >= 1 and (pos != "P" or int(year) < UNIVERSAL_DH_YEAR)
+                    ok = amount >= 1 and (pos != "P" or pitchers_hitting)
                 else:
                     ok = amount > 0 and (pos is None or pos in ("P", "TWP"))
             elif kind == "hitter":

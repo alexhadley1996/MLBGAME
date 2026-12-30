@@ -80,8 +80,8 @@ counted from Retrosheet 2021-24 play-by-play), using a realistic mix of runners 
 manager who tries when the 2021-24 run-expectancy table says it's worth it.
 
 **Ready-made cards.** The admin page builds every card of a season ahead of
-time, either regulars or everyone who played (before 2022 that includes
-pitchers' hitting cards, since NL pitchers batted). Seasons queue up and build
+time, either regulars or everyone who played (pitchers' hitting cards are
+left out unless asked for). Seasons queue up and build
 one after another; a restart resumes the current one. 2026 and 2001 were each
 queued once automatically (Dec 2026).
 
