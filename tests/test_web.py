@@ -571,6 +571,26 @@ def test_ratings_page_and_card_breakdown():
     assert "3 + (100 − " in p and "per start" in p and "HLD" in p
 
 
+def test_browse_all_seasons(monkeypatch):
+    import json as _json
+    from webapp import db, cardstore
+    from webapp import app as appmod
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    c.get("/card?mlbam=683002&year=2026&kind=hitter")          # makes sure a 2026 card is saved
+    card = _json.loads(db.get_built("hitter", 683002, 2026, "small_sample", cardstore.VERSION))
+    old = dict(card, year=2001, name="Ichirö Test", team="SEA")
+    db.put_built("hitter", 999001, 2001, "small_sample", cardstore.VERSION, _json.dumps(old))
+    r = c.get("/season?year=all")
+    assert "Cards from every season" in r.text and ">Season" in r.text
+    assert "Gunnar Henderson" in r.text and "Ichirö Test" in r.text and "<td>2001</td>" in r.text
+    r = c.get("/season?year=all&q=ichiro")                     # accents don't matter
+    assert "Ichirö Test" in r.text and "Gunnar Henderson" not in r.text
+    assert "Ichirö Test" not in c.get("/season?year=2026").text
+    monkeypatch.setattr(appmod, "SEASON_PAGE", 1)
+    r = c.get("/season?year=all&n=1")
+    assert "showing the first 1" in r.text and "Show 1 more" in r.text
+
+
 def test_rules_cards():
     c.post("/login", data={"username": "alex", "password": "password123"})
     man = c.get("/rules/cards?v=manager&sets=2")

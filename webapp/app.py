@@ -1,5 +1,6 @@
 """MLBGAME website: build cards, save them to the shared collection."""
 import os
+import time
 import json
 import re
 from urllib.parse import urlencode
@@ -558,6 +559,7 @@ def build(kind, mlbam, year, regression, fresh=False, fast=False):
             if changed:
                 try:
                     db.put_built(kind, mlbam, year, regression, cardstore.VERSION, json.dumps(card))
+                    _SEASON_ROWS.pop((int(year), regression, cardstore.VERSION), None)
                 except Exception:
                     pass
             return card
@@ -566,6 +568,7 @@ def build(kind, mlbam, year, regression, fresh=False, fast=False):
         j = _build.__wrapped__(kind, mlbam, year, regression, fast)
     try:
         db.put_built(kind, mlbam, year, regression, cardstore.VERSION, j)
+        _SEASON_ROWS.pop((int(year), regression, cardstore.VERSION), None)
     except Exception:
         pass                                    # saving is a bonus; the card still shows
     return json.loads(j)
@@ -652,16 +655,44 @@ def _season_row(mlbam, kind, card, regression):
             "href": f"/card?mlbam={mlbam}&year={card.get('year')}&kind={kind}&regression={regression}"}
 
 
+_SEASON_ROWS = {}            # (year, regression, version) -> (time, rows)
+SEASON_CACHE_SECONDS = 120
+SEASON_PAGE = 250           # rows shown at first; "Show more" adds this many
+
+
+def _season_rows(year, regression):
+    """Browser rows for one season, kept a couple of minutes so paging and
+    sorting don't re-read every saved card."""
+    key = (int(year), regression, cardstore.VERSION)
+    count = db.built_count(year, cardstore.VERSION)
+    hit = _SEASON_ROWS.get(key)
+    if hit and hit[1] == count and time.time() - hit[0] < SEASON_CACHE_SECONDS:
+        return hit[2]
+    rows = [_season_row(m, k, c, regression) for m, k, c in db.list_built(year, regression, cardstore.VERSION)]
+    _SEASON_ROWS[key] = (time.time(), count, rows)
+    return rows
+
+
+def _fold(text):
+    """Lower-case and drop accents, so 'acuna' finds Acuña."""
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(ch)).lower()
+
+
 @app.get("/season", response_class=HTMLResponse)
-def season(request: Request, year: int = 0, show: str = "all", team: str = "", pos: str = "",
-           sort: str = "best", dir: str = "", regression: str = C.DEFAULT_REGRESSION):
+def season(request: Request, year: str = "", show: str = "all", team: str = "", pos: str = "",
+           sort: str = "best", dir: str = "", regression: str = C.DEFAULT_REGRESSION, q: str = "",
+           n: int = SEASON_PAGE):
     need_login(request)
     if regression not in dict(REGRESSIONS):
         regression = C.DEFAULT_REGRESSION
     years = db.built_years(cardstore.VERSION)
-    year = year or (years[0] if years else 2026)
-    rows = [_season_row(m, k, c, regression)
-            for m, k, c in db.list_built(year, regression, cardstore.VERSION)]
+    all_years = year == "all"
+    if not all_years:
+        year = int(year) if str(year).isdigit() else (years[0] if years else 2026)
+    rows = []
+    for y in (years if all_years else [year]):
+        rows += [dict(r, year=y) for r in _season_rows(y, regression)]
     teams = sorted({r["team"] for r in rows if r["team"]})
     total = len(rows)
     if show in ("hitter", "pitcher"):
@@ -670,20 +701,26 @@ def season(request: Request, year: int = 0, show: str = "all", team: str = "", p
         rows = [r for r in rows if r["team"] == team]
     if pos:
         rows = [r for r in rows if pos in r["pos"]]
-    natural = {c: d for c, _l, d in SEASON_COLUMNS}
-    if sort not in dict(SEASON_SORTS):
+    if q.strip():
+        words = _fold(q).split()
+        rows = [r for r in rows if all(w in _fold(r["name"]) for w in words)]
+    cols = ([("year", "Season", "desc")] if all_years else []) + SEASON_COLUMNS
+    sorts = ([("year", "Season")] if all_years else []) + SEASON_SORTS
+    natural = {c: d for c, _l, d in cols}
+    if sort not in dict(sorts):
         sort = "best"
     direction = dir if dir in ("asc", "desc") else natural.get(sort, "asc")
     flip = direction != natural.get(sort, "asc")
     keys = {
         "best": lambda r: (r["kind"] != "hitter", -(r["rating"] or 0), r["last"]),
-        "name": lambda r: (r["last"], r["name"]),
+        "name": lambda r: (r["last"], r["name"], -r["year"]),
         "team": lambda r: (r["team"], r["kind"] != "hitter", r["pos_order"], r["last"]),
         "pos": lambda r: (r["pos_order"], -(r["rating"] or 0), r["last"]),
         # hitters' On-Base and pitchers' Control are different scales: hitters first, then pitchers
         "rating": lambda r: (r["kind"] != "hitter", -(r["rating"] or 0), r["last"]),
         "traits": lambda r: (not r["tags"], " ".join(r["tags"]), r["last"]),
         "salary": lambda r: (r["money"] is None, -(r["money"] or 0), r["last"]),
+        "year": lambda r: (-r["year"], r["kind"] != "hitter", -(r["rating"] or 0), r["last"]),
     }
     rows.sort(key=keys[sort])
     if flip:
@@ -695,17 +732,22 @@ def season(request: Request, year: int = 0, show: str = "all", team: str = "", p
             rows.sort(key=keys_flip[sort])
         else:
             rows.reverse()
-    base = {"year": year, "show": show, "team": team, "pos": pos, "regression": regression}
+    base = {"year": "all" if all_years else year, "show": show, "team": team, "pos": pos,
+            "regression": regression, "q": q}
     columns = []
-    for key, label, nat in SEASON_COLUMNS:
+    for key, label, nat in cols:
         active = sort == key
         nxt = ("asc" if direction == "desc" else "desc") if active else nat
         columns.append({"label": label, "active": active,
                         "aria": ("ascending" if direction == "asc" else "descending") if active else None,
                         "arrow": ("▲" if direction == "asc" else "▼") if active else "",
                         "href": "/season?" + urlencode({**base, "sort": key, "dir": nxt})})
-    return page(request, "season.html", rows=rows, total=total, years=years or [year], year=year,
-                show=show, team=team, pos=pos, sort=sort, teams=teams, sorts=SEASON_SORTS,
+    matched = len(rows)
+    n = max(SEASON_PAGE, min(int(n or SEASON_PAGE), 20000))
+    more = "/season?" + urlencode({**base, "sort": sort, "dir": direction, "n": n + SEASON_PAGE}) if matched > n else None
+    return page(request, "season.html", rows=rows[:n], matched=matched, total=total, more=more, step=SEASON_PAGE,
+                years=years or [year], year=year, all_years=all_years, q=q,
+                show=show, team=team, pos=pos, sort=sort, teams=teams, sorts=sorts,
                 columns=columns, direction=direction,
                 positions=HITTER_POS + ["SP", "RP"], regression=regression,
                 regressions=REGRESSIONS, is_admin=user(request)["is_admin"])

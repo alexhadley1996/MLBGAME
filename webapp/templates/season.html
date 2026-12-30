@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% set active = 'season' %}
-{% block title %}{{ year }} cards · Diamond Dice{% endblock %}
+{% block title %}{{ 'All seasons' if all_years else year }} cards · Diamond Dice{% endblock %}
 {% block main %}
 <div class="page-head">
   <p class="kicker">Season ledger</p>
-  <h1>{{ year }} cards</h1>
+  <h1>{{ 'Cards from every season' if all_years else year ~ ' cards' }}</h1>
 </div>
 <form method="get" action="/season" class="filter-bar season-filters">
+  <div><label for="s-q">Player</label>
+  <input id="s-q" name="q" type="search" value="{{ q }}" placeholder="Any name" autocomplete="off"></div>
   <div><label for="s-year">Season</label>
-  <select id="s-year" name="year" onchange="this.form.submit()">{% for y in years %}<option {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
+  <select id="s-year" name="year" onchange="this.form.submit()"><option value="all" {% if all_years %}selected{% endif %}>All seasons</option>{% for y in years %}<option {% if not all_years and y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
   <div><label for="s-show">Show</label>
   <select id="s-show" name="show" onchange="this.form.submit()">
     <option value="all" {% if show == 'all' %}selected{% endif %}>Everyone</option>
@@ -25,20 +27,20 @@
   <input type="hidden" name="dir" value="{{ direction }}"></div>
   <div><label for="s-reg">Stat version</label>
   <select id="s-reg" name="regression" onchange="this.form.submit()">{% for v, l in regressions %}<option value="{{ v }}" {% if v == regression %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-  <noscript><button class="btn">Show</button></noscript>
+  <button class="btn">Show</button>
 </form>
 
 {% if not total %}
 <div class="empty-state">
-  <p>No ready-made cards for {{ year }} yet.{% if is_admin %} Build them from <a href="/admin">Accounts → Ready-made cards</a>.{% else %} Any card someone opens is added here.{% endif %}</p>
+  <p>No ready-made cards {{ 'yet' if all_years else 'for ' ~ year ~ ' yet' }}.{% if is_admin %} Build them from <a href="/admin">Accounts → Ready-made cards</a>.{% else %} Any card someone opens is added here.{% endif %}</p>
 </div>
 {% else %}
-<p class="quiet">{{ rows|length }} of {{ total }} cards. Tap a name to open the card, or a column heading to sort by it (tap again to flip).</p>
+<p class="quiet">{{ matched }} of {{ total }} cards{% if matched > rows|length %}, showing the first {{ rows|length }}{% endif %}. Tap a name to open the card, or a column heading to sort by it (tap again to flip).</p>
 <div class="table-wrap table-scroll">
 <table class="ledger season-list">
   <thead><tr>{% for col in columns %}<th {% if col.aria %}aria-sort="{{ col.aria }}"{% endif %}><a class="sort-link{% if col.active %} is-active{% endif %}" href="{{ col.href }}">{{ col.label }}{% if col.arrow %} <span aria-hidden="true">{{ col.arrow }}</span>{% endif %}</a></th>{% endfor %}</tr></thead>
   <tbody>{% for r in rows %}
-  <tr><td class="name"><a href="{{ r.href }}">{{ r.name }}</a></td>
+  <tr>{% if all_years %}<td>{{ r.year }}</td>{% endif %}<td class="name"><a href="{{ r.href }}">{{ r.name }}</a></td>
       <td>{{ r.team }}</td>
       <td>{{ r.pos|join(', ') }}</td>
       <td><span class="plate-sm">{{ r.rating }}</span> <span class="quiet rating-label">{{ r.label }}</span></td>
@@ -47,5 +49,7 @@
   {% endfor %}</tbody>
 </table>
 </div>
+{% if more %}<p class="show-more"><a class="btn" href="{{ more }}">Show {{ [matched - rows|length, step]|min }} more</a></p>{% endif %}
+{% if not rows %}<p class="quiet">No cards match. Try another name or clear a filter.</p>{% endif %}
 {% endif %}
 {% endblock %}

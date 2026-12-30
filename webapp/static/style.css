@@ -1092,3 +1092,4 @@ body:has(#ver-m:checked) .v-dice, body:has(#ver-d:checked) .v-manager { display:
 .rc-body.rc-dense { font-size: 12.5px; line-height: 1.25; }
 .rc-dense .rc-list li { margin-bottom: 2px; }
 .rc-dense .rc-key { font-size: 12.5px; }
+.show-more { text-align: center; margin: 1rem 0; }
