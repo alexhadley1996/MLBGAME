@@ -1050,3 +1050,5 @@ body:has(#ver-m:checked) .v-dice, body:has(#ver-d:checked) .v-manager { display:
 @media (max-width: 640px) { .m-label { display: inline; font-weight: 700; color: var(--quiet); } }
 .formula { font-family: var(--display); font-weight: 700; font-size: 1.15rem; color: var(--green-ink);
            border-left: 4px solid var(--green); padding: 0.2rem 0.7rem; background: rgba(30, 77, 54, 0.06); }
+.band-table { max-width: 22rem; }
+.band-table td:last-child, .band-table th:last-child { text-align: center; font-family: var(--display); font-weight: 800; }

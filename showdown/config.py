@@ -8,13 +8,18 @@ CHART_SLOTS = 100           # d100 outcome chart
 # ------------------------------------------- On-Base / Control scales ---
 # On-Base reflects overall offense (wRC+, or OPS+ as a fallback).
 BASE_ONBASE = 10            # a 100 wRC+ hitter
-WRC_PER_ONBASE = 13         # wRC+ points per On-Base step
-ONBASE_MIN, ONBASE_MAX = 5, 20
+WRC_PER_ONBASE = 16         # wRC+ points per On-Base step
+ONBASE_MIN, ONBASE_MAX = 6, 18
+OBP_PER_ONBASE = 0.025      # last-resort fallback (no wRC+ or OPS+): OBP above league per step
 
 # Control reflects overall pitching (FIP-, or ERA- as a fallback; lower is better).
 BASE_CONTROL = 3            # a 100 FIP- pitcher
-FIPMINUS_PER_CONTROL = 13
-CONTROL_MIN, CONTROL_MAX = 0, 8
+FIPMINUS_PER_CONTROL = 15
+CONTROL_MIN, CONTROL_MAX = 0, 7
+OBP_PER_CONTROL = 0.023     # last-resort fallback: OBP against below league per step
+# Tested on every 2026 hitter against every 2026 pitcher (Retrosheet): slightly
+# closer to log5 than the old 13 / 13 scale with 5-20 and 0-8, most of all in
+# matchups between the best and worst players.
 
 # The "+/- 1" rule: the engine may move a player one step off his natural
 # level only if the chart can't be built (or built accurately) otherwise.

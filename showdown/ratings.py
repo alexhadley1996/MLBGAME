@@ -1,10 +1,16 @@
 """On-Base / Control levels, tiers, speed, defense, spray zones, salary."""
+import math
 from . import config as C
 from .chart import STARS
 
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
+
+
+def round_half_up(v):
+    """12.5 -> 13 and -0.5 -> 0, so every band on the scale has exact edges."""
+    return math.floor(v + 0.5)
 
 
 # ------------------------------------------------------------ levels ---
@@ -15,8 +21,8 @@ def natural_onbase(wrc_plus=None, ops_plus=None, obp=None, lg_obp=None):
     elif ops_plus is not None:
         v, src = C.BASE_ONBASE + (ops_plus - 100) / C.WRC_PER_ONBASE, "OPS+"
     else:
-        v, src = C.BASE_ONBASE + (obp - lg_obp) / 0.020, "OBP"
-    return clamp(round(v), C.ONBASE_MIN, C.ONBASE_MAX), src
+        v, src = C.BASE_ONBASE + (obp - lg_obp) / C.OBP_PER_ONBASE, "OBP"
+    return clamp(round_half_up(v), C.ONBASE_MIN, C.ONBASE_MAX), src
 
 
 def natural_control(fip_minus=None, era_minus=None, obp_against=None, lg_obp=None):
@@ -25,8 +31,8 @@ def natural_control(fip_minus=None, era_minus=None, obp_against=None, lg_obp=Non
     elif era_minus is not None:
         v, src = C.BASE_CONTROL + (100 - era_minus) / C.FIPMINUS_PER_CONTROL, "ERA-"
     else:
-        v, src = C.BASE_CONTROL + (lg_obp - obp_against) / 0.020, "OBP against"
-    return clamp(round(v), C.CONTROL_MIN, C.CONTROL_MAX), src
+        v, src = C.BASE_CONTROL + (lg_obp - obp_against) / C.OBP_PER_CONTROL, "OBP against"
+    return clamp(round_half_up(v), C.CONTROL_MIN, C.CONTROL_MAX), src
 
 
 def _mod(t):

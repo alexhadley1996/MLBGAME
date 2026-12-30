@@ -122,12 +122,17 @@ samples (value × 1300 / (innings + 500)). LF, CF and RF are rated separately.
 
 | Rating | From | Scale |
 |---|---|---|
-| On-Base | wRC+ (OPS+ if missing) | 100 wRC+ = 10; every 13 points = 1 step |
-| Control | FIP- (ERA- if missing) | 100 FIP- = 3; every 13 points = 1 step |
+| On-Base | wRC+ (OPS+ if missing) | 100 wRC+ = 10; every 16 points = 1 step; range 6-18 (halves round up) |
+| Control | FIP- (ERA- if missing) | 100 FIP- = 3; every 15 points = 1 step; range 0-7 |
 | Chart | the player's real component stats | calibrated so the card reproduces his real line vs an average opponent |
 | Range | OAA (or DRS / Total Zone runs) | per full season, scaled by asterisk chances at the position; −3 to +3 |
 | Steal / Running | SB success + sprint speed / XBT% + sprint speed | Steal −3 to +5; Running −3 to +3 |
 | Salary | that season's salary, 1995+ | `$6.5M` |
+
+The 16 / 15 scale replaced 13 / 13 (5-20, 0-8) after a full-league test: every
+2026 hitter against every 2026 pitcher (Retrosheet play-by-play, about 176,000
+matchups) landed slightly closer to log5, 9.6 against 10.0 points of wOBA on
+average, and 18 against 22 when the best and worst players meet.
 
 On-Base and Control follow overall quality. The engine only moves them one
 step (the **±1 rule**) when a chart can't otherwise be built, and flags it.

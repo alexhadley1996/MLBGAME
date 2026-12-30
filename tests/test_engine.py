@@ -337,3 +337,17 @@ def test_workings_match_the_card():
     # Workings never change the card version.
     from webapp import cardstore
     assert "workings.py" in cardstore._SKIP
+
+
+def test_onbase_and_control_scale():
+    from showdown import ratings as R
+    onbase = {43: 6, 44: 7, 59: 7, 60: 8, 75: 8, 76: 9, 91: 9, 92: 10, 107: 10, 108: 11, 123: 11, 124: 12,
+              139: 12, 140: 13, 155: 13, 156: 14, 171: 14, 172: 15, 187: 15, 188: 16, 203: 16, 204: 17,
+              219: 17, 220: 18, 260: 18, 10: 6}
+    for w, level in onbase.items():
+        assert R.natural_onbase(wrc_plus=w)[0] == level, w
+    control = {30: 7, 47: 7, 48: 6, 62: 6, 63: 5, 77: 5, 78: 4, 92: 4, 93: 3, 107: 3, 108: 2, 122: 2,
+               123: 1, 137: 1, 138: 0, 170: 0}
+    for f, level in control.items():
+        assert R.natural_control(fip_minus=f)[0] == level, f
+    assert (C.ONBASE_MIN, C.ONBASE_MAX, C.CONTROL_MIN, C.CONTROL_MAX) == (6, 18, 0, 7)

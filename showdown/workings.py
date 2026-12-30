@@ -122,7 +122,7 @@ def hitter(card, s, B, regression):
                          f"park (100 is average).")
         val = C.BASE_ONBASE + (used - 100) / C.WRC_PER_ONBASE
         steps.append(f"{C.BASE_ONBASE} + ({used:.0f} − 100) ÷ {C.WRC_PER_ONBASE} = {_f(val)}, "
-                     f"which rounds to {natural}.")
+                     f"which rounds to {natural} (range {C.ONBASE_MIN} to {C.ONBASE_MAX}).")
     elif src:
         steps.append(f"No wRC+ for this season, so On-Base comes from {src}: {natural}.")
     if ob is not None and natural is not None and ob != natural:
@@ -216,7 +216,7 @@ def pitcher(card, s, B, regression):
             fipm = new
         val = C.BASE_CONTROL + (100 - fipm) / C.FIPMINUS_PER_CONTROL
         steps.append(f"{C.BASE_CONTROL} + (100 − {fipm:.0f}) ÷ {C.FIPMINUS_PER_CONTROL} = {_f(val)}, "
-                     f"which rounds to {natural} (range 0 to 8).")
+                     f"which rounds to {natural} (range {C.CONTROL_MIN} to {C.CONTROL_MAX}).")
     elif src:
         steps.append(f"No FIP- for this season, so Control comes from {src}: {natural}.")
     if ctrl is not None and natural is not None and ctrl != natural:

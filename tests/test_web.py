@@ -509,7 +509,7 @@ def test_ratings_page_and_card_breakdown():
     c.post("/login", data={"username": "alex", "password": "password123"})
     r = c.get("/ratings")
     assert r.status_code == 200
-    for text in ("How the ratings are built", "On-Base = 10 + (wRC+ − 100) ÷ 13", "Control = 3 + (100 − FIP-) ÷ 13",
+    for text in ("How the ratings are built", "On-Base = 10 + (wRC+ − 100) ÷ 16", "Control = 3 + (100 − FIP-) ÷ 15", "220 or higher",
                  "Outs Above Average", "Where the numbers come from"):
         assert text in r.text
     assert 'href="/ratings"' in c.get("/rules").text

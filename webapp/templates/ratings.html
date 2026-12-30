@@ -34,14 +34,33 @@
 <h2 id="onbase">On-Base and Control</h2>
 <section class="rule">
   <div class="rule-head"><h3>On-Base (hitters): from wRC+</h3></div>
-  <p class="formula">On-Base = 10 + (wRC+ − 100) ÷ 13, rounded. Range 5 to 20.</p>
-  <p>wRC+ measures how many runs a hitter created compared with the league, adjusted for his park; 100 is average. A 140 wRC+ hitter: 10 + 40 ÷ 13 = 13.1, so On-Base 13. A 75: 10 − 25 ÷ 13 = 8.1, so 8.</p>
+  <p class="formula">On-Base = 10 + (wRC+ − 100) ÷ 16, rounded (halves round up). Range 6 to 18.</p>
+  <p>wRC+ measures how many runs a hitter created compared with the league, adjusted for his park; 100 is average. Every 16 points above or below average is one point of On-Base. A 140 wRC+ hitter: 10 + 40 ÷ 16 = 12.5, so On-Base 13. A 75: 10 − 25 ÷ 16 = 8.4, so 8.</p>
+  <table class="rules-table rules-grid band-table">
+    <thead><tr><th>wRC+</th><th>On-Base</th></tr></thead>
+    <tbody>
+      <tr><td>43 or lower</td><td>6</td></tr><tr><td>44–59</td><td>7</td></tr><tr><td>60–75</td><td>8</td></tr>
+      <tr><td>76–91</td><td>9</td></tr><tr><td>92–107 (average)</td><td>10</td></tr><tr><td>108–123</td><td>11</td></tr>
+      <tr><td>124–139</td><td>12</td></tr><tr><td>140–155</td><td>13</td></tr><tr><td>156–171</td><td>14</td></tr>
+      <tr><td>172–187</td><td>15</td></tr><tr><td>188–203</td><td>16</td></tr><tr><td>204–219</td><td>17</td></tr>
+      <tr><td>220 or higher</td><td>18</td></tr>
+    </tbody>
+  </table>
   <p>Each point moves one d20 face (5% of plate appearances) from the pitcher's chart to the hitter's. On-Base only has to capture his overall quality, because the chart carries the details of how he hits. Seasons without wRC+ use OPS+ the same way.</p>
 </section>
 <section class="rule">
   <div class="rule-head"><h3>Control (pitchers): from FIP-</h3></div>
-  <p class="formula">Control = 3 + (100 − FIP-) ÷ 13, rounded. Range 0 to 8.</p>
-  <p>FIP- measures the runs a pitcher allows from the things he controls most (strikeouts, walks, hit batters and homers) compared with the league, adjusted for his park; 100 is average and lower is better. A 74 FIP- pitcher: 3 + 26 ÷ 13 = 5. Seasons without FIP- use ERA-.</p>
+  <p class="formula">Control = 3 + (100 − FIP-) ÷ 15, rounded. Range 0 to 7.</p>
+  <p>FIP- measures the runs a pitcher allows from the things he controls most (strikeouts, walks, hit batters and homers) compared with the league, adjusted for his park; 100 is average and lower is better. Every 15 points better or worse than average is one point of Control. A 74 FIP- pitcher: 3 + 26 ÷ 15 = 4.7, so Control 5. Seasons without FIP- use ERA-.</p>
+  <table class="rules-table rules-grid band-table">
+    <thead><tr><th>FIP-</th><th>Control</th></tr></thead>
+    <tbody>
+      <tr><td>47 or better</td><td>7</td></tr><tr><td>48–62</td><td>6</td></tr><tr><td>63–77</td><td>5</td></tr>
+      <tr><td>78–92</td><td>4</td></tr><tr><td>93–107 (average)</td><td>3</td></tr><tr><td>108–122</td><td>2</td></tr>
+      <tr><td>123–137</td><td>1</td></tr><tr><td>138 or worse</td><td>0</td></tr>
+    </tbody>
+  </table>
+  <p class="based"><b>Based on:</b> every 2026 hitter with 150+ plate appearances faced every 2026 pitcher with 150+ batters faced (about 176,000 matchups, Retrosheet play-by-play), and each result was compared with log5, the standard formula for what happens when a given hitter meets a given pitcher. This scale came out slightly closer than the old one (13 points per step, 5 to 20 and 0 to 8): 9.6 points of wOBA off on average against 10.0, and 18 against 22 when the best and worst players meet. In 2026, hitters ranged from 6 to 15 and pitchers used all of 0 to 7.</p>
   <p>Rarely, a chart can't be built at that exact number. The engine then moves On-Base or Control by one, and the card says so in its notes.</p>
 </section>
 
