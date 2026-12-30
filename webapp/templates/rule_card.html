@@ -1,0 +1,160 @@
+{# Rules cards: same 320x448 geometry as .sd-card, so they print on the same sheets.
+   rules_face(rc, n, side): rc from webapp/rulecards.content(), n = 1..4, side = "front"/"back". #}
+{% macro head(rc, n, side, title) %}
+<header class="rc-head">
+  <span class="rc-plate" aria-label="Card {{ n }}">{{ n }}{{ 'A' if side == 'front' else 'B' }}</span>
+  <div class="rc-titles">
+    <h3 class="rc-title">{{ title }}</h3>
+    <p class="rc-ver">{{ 'Dice version' if rc.dice else 'Manager version' }}</p>
+  </div>
+</header>
+{% endmacro %}
+
+{% macro rules_face(rc, n, side) %}
+<article class="sd-card rc-card" aria-label="Rules card {{ n }}{{ 'A' if side == 'front' else 'B' }}">
+{% if n == 1 and side == 'front' %}
+  {{ head(rc, n, side, "At the plate") }}
+  <div class="rc-body">
+    <p class="rc-step"><b>1 Advantage</b> d20 + pitcher's Control. Higher than the batter's On-Base: <b>pitcher's chart</b>. Otherwise: <b>hitter's chart</b>.</p>
+    <p class="rc-step"><b>2 Outcome</b> d100 on that chart (00 = 100).</p>
+    <table class="rc-key">
+      <tr><th>SO BB HBP</th><td>Strikeout, walk, hit by pitch</td></tr>
+      <tr><th>1B 2B 3B HR</th><td>Hits</td></tr>
+      <tr><th>GB LD PU</th><td>Outs: grounder, liner, popup</td></tr>
+      <tr><th>FB FBm FBd</th><td>Fly outs: shallow, medium, deep (tag-ups: card 2)</td></tr>
+      <tr><th>E</th><td>Batter safe at 1st, runners up one</td></tr>
+      <tr><th>3-2</th><td>d20 + catcher's FRAMING: 11+ strikeout, otherwise walk</td></tr>
+      <tr><th>GB* LD* FB*</th><td>Contested: see the back</td></tr>
+    </table>
+    <p class="rc-note">Grounders with runners on: card 3. Steals: card 4.</p>
+  </div>
+{% elif n == 1 %}
+  {{ head(rc, n, side, "Asterisks and traits") }}
+  <div class="rc-body rc-dense">
+    <p class="rc-h">GB* LD* FB*</p>
+    <ol class="rc-list">
+      <li>Spray d20: zones on the bottom of the hitter's card.</li>
+      <li>Flies, liners: that outfielder (gaps: better RNG). Grounders: LF 3B, LC SS, CF SS (righty) or 2B (lefty), RC 2B, RF 1B.</li>
+      <li>d20 + his RNG: <b>11+ out</b> (a caught FB* is an FBd). Otherwise GB* and LD* are singles, FB* a double.</li>
+    </ol>
+    <p class="rc-line"><b>Natural 1:</b> hit plus error; everyone takes an extra base.</p>
+    <p class="rc-h">Traits: they change the other chart</p>
+    <table class="rc-key rc-traits">
+      <tr><th>CON / WHF</th><td>Pitcher's SO range to 55% / 115%</td></tr>
+      <tr><th>SLG / SLAP</th><td>One HR number more / less on the pitcher's chart</td></tr>
+      <tr><th>CMD / WILD</th><td>Hitter's BB range to 65% / 120%</td></tr>
+      <tr><th>GB / FB</th><td>Hitter's HR range to 60% / 120%</td></tr>
+    </table>
+    <p class="rc-note">Shrinks round down. A cut-off roll re-rolls on the other chart.</p>
+  </div>
+{% elif n == 2 and side == 'front' %}
+  {{ head(rc, n, side, "Extra bases on hits") }}
+  <div class="rc-body">
+    <p class="rc-line">{{ 'He always tries.' if rc.dice else 'You decide if he tries.' }} The fielder throws <b>d20 + ARM − runner's RUN</b>. At or under the safe number: <b>safe</b>. At or over Out: <b>out</b>. In between: <b>held up</b>, no out.</p>
+    <table class="rc-grid">
+      <thead><tr><th>Safe on</th>{% for z in rc.zones %}<th>{{ z }}</th>{% endfor %}<th>Out</th></tr></thead>
+      <tbody>{% for r in rc.hits %}<tr><td>{{ r.label }}</td>{% for v in r.safe %}<td>{{ v }}</td>{% endfor %}<td>{{ r.out }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="rc-line"><b>Two outs, going home:</b> safe on {{ rc.two_out_safe }} higher, out on {{ rc.two_out_out }}+.</p>
+    {% if rc.dice %}
+    <p class="rc-line"><b>Nobody out, going home:</b> safe on {{ rc.dice_home_nobody_out }} lower.</p>
+    <p class="rc-line"><b>Two outs, going to 3rd:</b> safe on {{ rc.dice_third_two_outs }} lower.</p>
+    {% else %}
+    <p class="rc-tip"><b>Tip:</b> with 0 or 1 out he can only be thrown out if the ARM beats his RUN. With 2 outs, don't risk third; do send him home.</p>
+    {% endif %}
+    <p class="rc-note">No natural 1 or 20 on these throws.</p>
+  </div>
+{% elif n == 2 %}
+  {{ head(rc, n, side, "Tag-ups") }}
+  <div class="rc-body">
+    <p class="rc-line">Caught outfield flies, fewer than 2 outs. {{ 'He tags whenever the table allows.' if rc.dice else 'You decide if he goes.' }} Same throw: <b>d20 + ARM − RUN</b>.</p>
+    <table class="rc-grid rc-tags">
+      <thead><tr><th>Fly</th><th>From 3rd</th>{% for z in rc.zones %}<th>{{ z }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in rc.tags %}<tr><td>{{ r.label }}</td><td>{{ r.home }}</td>{% for v in r.zones %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+    <p class="rc-line">"12/15+": safe on 12 or less, out on 15+, held between. Zone columns: runner on 2nd, 3rd open.</p>
+    {% if rc.dice %}
+    <p class="rc-line"><b>One out:</b> he tags to 3rd only where it says Safe.</p>
+    {% else %}
+    <p class="rc-tip"><b>Tip:</b> medium fly with 1 out: always send the runner from 3rd. Tagging to 3rd: average runners with 0 out, only fast ones with 1 out.</p>
+    {% endif %}
+    <p class="rc-note">No tags on popups or line drives.</p>
+  </div>
+{% elif n == 3 and side == 'front' %}
+  {{ head(rc, n, side, "Grounders") }}
+  <div class="rc-body">
+    <p class="rc-line"><b>Runner on 1st</b> (under 2 outs): double play on d20 + avg 2B/SS TRN − batter's RUN, <b>{{ rc.dp_on }}+</b>. No DP: d20, <b>1–{{ rc.force_on }}</b> lead runner out at 2nd (batter safe), <b>{{ rc.force_on + 1 }}–20</b> batter out, runners up.</p>
+    <p class="rc-line"><b>Not forced</b> (1st empty): {{ 'he goes when the table allows;' if rc.dice else 'you decide;' }} the infielder throws <b>d20 + RNG − RUN</b>.</p>
+    <table class="rc-grid">
+      <thead><tr><th>Grounder to</th>{% for p in rc.infield %}<th>{{ p }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        <tr><td>Runner on 2nd</td>{% for v in rc.gb2 %}<td>{{ v }}</td>{% endfor %}</tr>
+        <tr><td>Runner on 3rd</td>{% for v in rc.gb3 %}<td>{{ v }}</td>{% endfor %}</tr>
+      </tbody>
+    </table>
+    <p class="rc-line"><b>Go on contact</b> (runner on 3rd{{ '' if rc.dice else ', your call' }}): safe on {{ rc.contact_safe }} higher, out on {{ rc.contact_out }} lower.{% if rc.dice %} He <b>reads it with 0 out</b>, <b>goes on contact with 1 out</b>.{% endif %}</p>
+    <p class="rc-note">Runner thrown out: the batter is safe at 1st. A runner on 2nd only goes if 3rd is open.</p>
+  </div>
+{% elif n == 3 %}
+  {{ head(rc, n, side, "Infield in") }}
+  <div class="rc-body">
+    <p class="rc-line">Runner on 3rd, 1st empty, fewer than 2 outs.</p>
+    {% if rc.dice %}
+    <p class="rc-line"><b>When:</b> {{ rc.ifin_late }}th inning or later, with the tying or go-ahead run on 3rd. Earlier, in a game within {{ rc.ifin_margin }} runs: d20, in on <b>1–{{ rc.ifin_roll[0] }}</b> with 0 out, <b>1–{{ rc.ifin_roll[1] }}</b> with 1 out.</p>
+    {% else %}
+    <p class="rc-line">The defense decides before the pitch.</p>
+    {% endif %}
+    <ul class="rc-list">
+      <li><b>More balls get through:</b> every grounder or liner out, d20: <b>1–{{ rc.ifin_single }}</b> is a single instead.</li>
+      <li><b>Harder to score:</b> a runner on 3rd on a grounder is safe on {{ rc.ifin_safe }} lower, out on {{ rc.ifin_out }} lower.</li>
+    </ul>
+    {% if not rc.dice %}
+    <p class="rc-h">Manager's tips</p>
+    <ul class="rc-list">
+      <li>Infield in costs runs on average but stops that one run. Use it late in close games.</li>
+      <li>1 out: send the runner from 3rd on contact. 0 out: read the grounder.</li>
+      <li>Grounders to 1B or 2B move a runner from 2nd for free; to 3B he stays.</li>
+    </ul>
+    {% else %}
+    <p class="rc-note">Otherwise the infield stays back.</p>
+    {% endif %}
+  </div>
+{% elif n == 4 and side == 'front' %}
+  {{ head(rc, n, side, "Steals and starters") }}
+  <div class="rc-body">
+    <p class="rc-h">Steals</p>
+    <p class="rc-line">d20 + catcher's ARM + pitcher's HLD − runner's STL: <b>out on {{ rc.steal_out }}+</b>. Natural 20 out, natural 1 safe. Only GREEN LIGHT runners steal 3rd.</p>
+    {% if rc.dice %}
+    <p class="rc-line"><b>Does he go?</b> Each plate appearance, d100. Runner on 1st, 2nd open: <b>1–{{ rc.steal_green_2nd }}</b> with GREEN LIGHT, <b>1–{{ rc.steal_other_2nd }}</b> without. GREEN LIGHT on 2nd, 3rd open: <b>1–{{ rc.steal_green_3rd }}</b>.</p>
+    {% else %}
+    <p class="rc-line">You decide when to run.</p>
+    {% endif %}
+    <p class="rc-h">Starter fatigue</p>
+    <ul class="rc-list">
+      <li><b>Innings:</b> −1 Control per inning he starts past his IP (entering with 2 outs doesn't count).</li>
+      <li><b>Order:</b> coin on the lineup spot of the first batter he faces. From the 3rd time through, −1, then 1 more each time.</li>
+      <li>Take the <b>bigger</b> penalty, not both.</li>
+    </ul>
+  </div>
+{% else %}
+  {{ head(rc, n, side, "Relievers and changes") }}
+  <div class="rc-body">
+    <p class="rc-h">Reliever fatigue</p>
+    <p class="rc-line">−3 Control per inning past his IP, and −3 from the 2nd time through (3 more each time). <b>Add both.</b></p>
+    {% if rc.dice %}
+    <p class="rc-h">Starter changes</p>
+    <p class="rc-line">After each inning from his IP − 2, d20. He pitches the next inning on:</p>
+    <table class="rc-grid rc-exit">
+      <thead><tr><th>Inning finished</th><th>0–1 R</th><th>2–3 R</th><th>4+ R</th></tr></thead>
+      <tbody>{% for r in rc.exits %}<tr><td>{{ r.label }}</td>{% for v in r.cells %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+    <p class="rc-line">Out after IP + 2. <b>Relievers</b> pitch their IP in your bullpen order; the closer takes the 9th with a {{ rc.closer_lead[0] }}–{{ rc.closer_lead[1] }} run lead.</p>
+    {% else %}
+    <p class="rc-h">Pitching changes</p>
+    <p class="rc-line">You decide when to change pitchers. The penalties apply to anyone left in.</p>
+    <p class="rc-tip"><b>Tip:</b> starters wear down from the 3rd time through the order. Don't push a closer into a 3rd inning: by then he's worse than an average pitcher.</p>
+    {% endif %}
+  </div>
+{% endif %}
+</article>
+{% endmacro %}

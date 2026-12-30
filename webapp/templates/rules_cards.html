@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "rule_card.html" import rules_face %}
+{% set active = 'rules' %}
+{% block title %}Rules cards: {{ 'Dice' if rc.dice else 'Manager' }} version · Diamond Dice{% endblock %}
+{% block body_class %}print-sheet-page{% endblock %}
+{% block head %}
+<style>@page { size: {{ layout.css_size }}; margin: 0; }</style>
+{% endblock %}
+{% block main %}
+<div class="page-head no-print">
+  <p class="kicker">Print &amp; cut</p>
+  <h1>Rules cards</h1>
+  <p class="lede">Four cards, front and back, the same size as the player cards. Every player gets a set to keep next to their lineup.</p>
+</div>
+
+<section class="panel print-controls no-print" aria-label="Rules card options">
+  <form method="get" action="/rules/cards" class="print-controls-form">
+    <div class="print-controls-row">
+      <div class="print-field">
+        <label for="rc-v">Version</label>
+        <select id="rc-v" name="v" onchange="this.form.submit()">
+          <option value="manager" {% if not rc.dice %}selected{% endif %}>Manager version</option>
+          <option value="dice" {% if rc.dice %}selected{% endif %}>Dice version</option>
+        </select>
+      </div>
+      <div class="print-field print-field-sm">
+        <label for="rc-sets">Players</label>
+        <select id="rc-sets" name="sets" onchange="this.form.submit()">
+          {% for n in range(1, 7) %}<option value="{{ n }}" {% if n == sets %}selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="print-field">
+        <label for="rc-layout">Sheet layout</label>
+        <select id="rc-layout" name="layout" onchange="this.form.submit()">
+          {% for key, lo in layouts.items() %}<option value="{{ key }}" {% if key == layout.key %}selected{% endif %}>{{ lo.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <noscript><button class="btn">Apply</button></noscript>
+    </div>
+    <div class="print-actions-row">
+      <div class="print-summary"><strong>{{ sets * 4 }}</strong> cards on <strong>{{ sheet_count }}</strong> sheet{{ '' if sheet_count == 1 else 's' }}, printed on both sides.</div>
+      <div class="print-cta">
+        <a class="btn" href="/rules?v={{ rc.version }}">Back to the rules</a>
+        <button type="button" class="btn btn-primary" onclick="window.print()">{{ icon('print') }} Print / Save as PDF</button>
+      </div>
+    </div>
+    <p class="quiet print-tip">In the print dialog choose paper size <strong>{{ layout.paper_name }}</strong>, <strong>Margins: None</strong>, turn on <strong>Background graphics</strong>, and print double-sided with <strong>Flip on long edge</strong>.</p>
+  </form>
+</section>
+
+<section class="rc-preview no-print" aria-label="The four rules cards">
+  <h2>The set</h2>
+  <div class="rc-pairs">
+    {% for n in range(1, 5) %}
+    <div class="rc-pair">{{ rules_face(rc, n, 'front') }}{{ rules_face(rc, n, 'back') }}</div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="print-preview-desk" data-page-width="{{ layout.page_width }}" data-page-height="{{ layout.page_height }}">
+  {% for p in pages %}
+  <div class="print-sheet-wrap">
+    <div class="sheet-label no-print"><span>Sheet {{ p.sheet_number }} &middot; {{ 'Front' if p.side == 'front' else 'Back (mirrored for long-edge duplex)' }}</span></div>
+    <div class="print-sheet-viewport">
+      <div class="print-sheet print-sheet-{{ layout.key }} print-sheet-{{ p.side }}" style="width: {{ layout.page_width }}in; height: {{ layout.page_height }}in;">
+        {% for ps in p.placed %}
+        <div class="print-slot{% if ps.slot.rotated %} print-slot-rot-{{ 'ccw' if ps.slot.angle == -90 else 'cw' }}{% endif %}"
+             style="left: {{ ps.slot.x }}in; top: {{ ps.slot.y }}in; width: {{ ps.slot.width }}in; height: {{ ps.slot.height }}in;">
+          {{ rules_face(rc, ps.item.n, p.side) }}
+        </div>
+        {% endfor %}
+        {% if p.cut_marks %}
+        <svg class="print-cut-marks" viewBox="0 0 {{ layout.page_width }} {{ layout.page_height }}" width="{{ layout.page_width }}in" height="{{ layout.page_height }}in" aria-hidden="true">
+          {% for m in p.cut_marks %}<line x1="{{ m.x1 }}" y1="{{ m.y1 }}" x2="{{ m.x2 }}" y2="{{ m.y2 }}" />{% endfor %}
+        </svg>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<script>
+(function () {
+  const desk = document.querySelector(".print-preview-desk");
+  if (!desk) return;
+  const pxW = parseFloat(desk.dataset.pageWidth || "8.5") * 96, pxH = parseFloat(desk.dataset.pageHeight || "11") * 96;
+  function fit() {
+    const scale = Math.min(1, 680 / pxW, Math.max(280, desk.clientWidth - 24) / pxW);
+    desk.querySelectorAll(".print-sheet-viewport").forEach(function (vp) {
+      vp.style.width = Math.round(pxW * scale) + "px"; vp.style.height = Math.round(pxH * scale) + "px";
+      const s = vp.querySelector(".print-sheet");
+      if (s) { s.style.transform = "scale(" + scale.toFixed(4) + ")"; s.style.transformOrigin = "top left"; }
+    });
+  }
+  fit(); window.addEventListener("resize", fit);
+})();
+</script>
+{% endblock %}

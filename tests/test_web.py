@@ -571,6 +571,21 @@ def test_ratings_page_and_card_breakdown():
     assert "3 + (100 − " in p and "per start" in p and "HLD" in p
 
 
+def test_rules_cards():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    man = c.get("/rules/cards?v=manager&sets=2")
+    dice = c.get("/rules/cards?v=dice&sets=3")
+    assert man.status_code == dice.status_code == 200
+    # four cards, front and back, numbers straight from the rules
+    for face in ("1A", "1B", "2A", "2B", "3A", "3B", "4A", "4B"):
+        assert f">{face}</span>" in man.text
+    assert "Manager version" in man.text and "You decide if he tries." in man.text and "21+" in man.text
+    assert "Dice version" in dice.text and "He always tries." in dice.text and "22+" in dice.text
+    assert "1–24" in dice.text and "1–24" not in man.text
+    assert "2 sheets" in dice.text           # 12 cards: 9 + 3, each sheet front and back
+    assert 'href="/rules/cards?v=dice"' in c.get("/rules").text
+
+
 def test_cheat_sheets():
     c.post("/login", data={"username": "alex", "password": "password123"})
     man = c.get("/rules/cheatsheet?v=manager")

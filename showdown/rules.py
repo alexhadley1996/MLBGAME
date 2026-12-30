@@ -50,6 +50,18 @@ DICE_HITS = {"out": 1, "home_nobody_out": -3, "third_two_outs": -2}
 # about 6%; GREEN LIGHT runners on 2nd with 3rd open tried for third 5.1%.
 DICE_STEALS = {"green_2nd": 24, "other_2nd": 6, "green_3rd": 5}
 
+# Dice version infield in: in from this inning on when the runner on 3rd is the
+# tying or go-ahead run; earlier, in a game within early_margin runs, a d20 at or
+# under early_roll[outs] (Paraball Notes: 29% with nobody out, 43% with one out).
+DICE_INFIELD_IN = {"late_inning": 7, "early_margin": 2, "early_roll": {0: 6, 1: 9}}
+
+# Dice version starters: at the end of each inning from IP - 2 on, a d20 at or under
+# the number keeps him in for the next inning, by innings past his IP (-2..+1) and
+# runs allowed so far (0-1, 2-3, 4+). Out after IP + 2. Real 2025-26 (Retrosheet,
+# 9,718 starts): the chance a starter finished the next inning, within 5 points.
+DICE_STARTER_EXIT = {-2: (19, 18, 14), -1: (17, 14, 10), 0: (11, 8, 5), 1: (5, 3, 2)}
+DICE_CLOSER_LEAD = (1, 3)     # closer pitches the 9th with a lead of 1 to 3 runs
+
 # ------------------------------------------------------------ tag-ups ---
 # Caught outfield flies, fewer than two outs. Same throw: d20 + OF ARM - RUNNING.
 # (safe, out) = safe at or under the first number, out at or over the second,

@@ -723,6 +723,19 @@ def ratings_page(request: Request):
     return page(request, "ratings.html")
 
 
+@app.get("/rules/cards", response_class=HTMLResponse)
+def rules_cards(request: Request, v: str = "", sets: int = 2, layout: str = printsheet.DEFAULT_LAYOUT):
+    """Card-sized rules cheat sheets (four cards, front and back), one set per player."""
+    need_login(request)
+    from webapp import rulecards
+    lo = printsheet.get_layout(layout)
+    sets = max(1, min(6, int(sets or 2)))
+    pages = printsheet.paginate(rulecards.items(sets), lo.key, include_backs=True, include_cut_marks=True)
+    return page(request, "rules_cards.html", rc=rulecards.content("dice" if v == "dice" else "manager"),
+                sets=sets, layout=lo, layouts=printsheet.LAYOUTS, pages=pages,
+                sheet_count=len([p for p in pages if p.side == "front"]))
+
+
 @app.get("/rules/cheatsheet", response_class=HTMLResponse)
 def cheatsheet(request: Request, v: str = ""):
     need_login(request)
