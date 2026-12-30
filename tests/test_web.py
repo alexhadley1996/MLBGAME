@@ -43,7 +43,7 @@ def test_flow():
     assert db.built_kinds(645261, 2026, "small_sample", cardstore.VERSION) == ["pitcher"]
     assert db.get_built("hitter", 683002, 2026, "small_sample", "other") is None
     admin = c.get("/admin").text
-    assert "Ready-made cards" in admin and "Build regulars for this season" in admin
+    assert "Ready-made cards" in admin and "Build cards for this season" in admin and "Everyone who played" in admin
     assert "No card" in c.get("/card?mlbam=683002&year=1990&kind=hitter").text
     r = c.post("/collection", data={"mlbam": 683002, "year": 2026, "kind": "hitter",
                                     "regression": "small_sample"}, follow_redirects=False)
@@ -92,6 +92,20 @@ def test_regulars_list():
     got = cardstore.regulars(2026, 300, 80, fetch=fake)
     assert got == [("hitter", 1, "Star"), ("hitter", 3, "Traded"), ("pitcher", 9, "Ace"),
                    ("pitcher", 7, "Closer")]
+    # Everyone who played: every hitter with a PA and every pitcher with an out,
+    # biggest workloads first; position players who pitched are left out.
+    def fake_all(url):
+        d = fake(url)
+        rows = d["stats"][0]["splits"]
+        if "group=pitching" in url:
+            rows.append({"player": {"id": 3, "fullName": "Traded"}, "stat": {"inningsPitched": "1.0"},
+                         "team": {"id": 1}, "position": {"abbreviation": "SS"}})
+            rows.append({"player": {"id": 5, "fullName": "Cup of Coffee"}, "stat": {"inningsPitched": "0.1"},
+                         "team": {"id": 1}, "position": {"abbreviation": "P"}})
+        return d
+    every = cardstore.regulars(2026, 300, 80, fetch=fake_all, everyone=True)
+    assert [x[1] for x in every if x[0] == "hitter"] == [1, 3, 2]
+    assert [x[1] for x in every if x[0] == "pitcher"] == [9, 7, 6, 8, 5]
 
 
 def test_prebuild_runs_in_background(monkeypatch):

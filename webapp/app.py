@@ -195,7 +195,7 @@ async def import_library_photos(request: Request, file: UploadFile = File(...)):
 C_PREBUILD_YEAR = 2026
 
 
-def start_prebuild(year, force=False, since=None, fast=False):
+def start_prebuild(year, force=False, since=None, fast=False, everyone=False):
     reg = C.DEFAULT_REGRESSION
     if force:
         assemble._LEAGUES.pop(int(year), None)      # recalculate the league too
@@ -209,7 +209,7 @@ def start_prebuild(year, force=False, since=None, fast=False):
         force=force,
         rebuild=lambda kind, pid, y: build(kind, pid, y, reg, fresh=True, fast=fast),
         done_since=lambda kind, pid, y, t: db.built_since(kind, pid, y, reg, cardstore.VERSION, t),
-        since=since, fast=fast)
+        since=since, fast=fast, everyone=everyone)
 
 
 @app.post("/card/rebuild")
@@ -246,15 +246,37 @@ def resume_prebuild():
         job = db.get_job("prebuild")
     except Exception:
         job = None
-    if job and job.get("year") and not os.environ.get("NO_RESUME"):
-        import threading, time as _t
+    if os.environ.get("NO_RESUME"):
+        return
+    import threading, time as _t
+    # One time only: build every 2026 player's card (asked for Dec 2026) so every
+    # card opens instantly. Recorded so it never starts again on its own; the
+    # admin page's button can run it again any time. Everyone includes the
+    # regulars, so an unfinished regulars run is folded into it.
+    try:
+        first_everyone = (os.environ.get("DATA_MODE") != "fixtures"     # never in test mode
+                          and db.get_job(AUTO_EVERYONE_JOB) is None)
+        if first_everyone:
+            db.set_job(AUTO_EVERYONE_JOB, {"started": _t.time()})
+    except Exception:
+        first_everyone = False
+    if job and job.get("year"):
+        year, force, since = int(job["year"]), bool(job.get("force")), job.get("since")
+        fast, everyone = bool(job.get("fast")), bool(job.get("everyone"))
+        if first_everyone and year == C_PREBUILD_YEAR:
+            everyone = True
+    elif first_everyone:
+        year, force, since, fast, everyone = C_PREBUILD_YEAR, False, None, False, True
+    else:
+        return
 
-        def later():
-            _t.sleep(RESUME_DELAY_SECONDS)   # let the site finish starting (and pass Render's
-            start_prebuild(int(job["year"]),  # startup check) before the heavy work begins
-                           force=bool(job.get("force")), since=job.get("since"),
-                           fast=bool(job.get("fast")))
-        threading.Thread(target=later, daemon=True).start()
+    def later():
+        _t.sleep(RESUME_DELAY_SECONDS)   # let the site finish starting (and pass Render's
+        start_prebuild(year, force=force, since=since, fast=fast, everyone=everyone)
+    threading.Thread(target=later, daemon=True).start()
+
+
+AUTO_EVERYONE_JOB = "auto_everyone_2026"
 
 
 RESUME_DELAY_SECONDS = int(os.environ.get("RESUME_DELAY_SECONDS", "90"))
@@ -262,11 +284,11 @@ RESUME_DELAY_SECONDS = int(os.environ.get("RESUME_DELAY_SECONDS", "90"))
 
 @app.post("/admin/prebuild")
 def prebuild(request: Request, year: int = Form(...), force: str = Form(""),
-             speed: str = Form("full")):
+             speed: str = Form("full"), who: str = Form("regulars")):
     need_login(request)
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can build ready-made cards.")
-    started = start_prebuild(year, force=bool(force), fast=(speed == "fast"))
+    started = start_prebuild(year, force=bool(force), fast=(speed == "fast"), everyone=(who == "everyone"))
     return RedirectResponse("/admin", status_code=303) if started else _admin_page(
         request, "The builder is already running.")
 

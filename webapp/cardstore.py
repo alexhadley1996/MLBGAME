@@ -96,7 +96,7 @@ class fast_mode:
 
 
 # ------------------------------------------------------------- builder ---
-STATE = {"running": False, "year": None, "total": 0, "done": 0, "built": 0,
+STATE = {"running": False, "year": None, "everyone": False, "total": 0, "done": 0, "built": 0,
          "skipped": 0, "photos": 0, "no_photo": 0, "failed": [], "current": "",
          "started": None, "finished": None}
 PHOTO_GAP_SECONDS = 0.5      # be gentle with MLB and Wikimedia between photo lookups
@@ -108,9 +108,11 @@ def _ip(v):
     return int(whole or 0) + int(outs or 0) / 3
 
 
-def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
+def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45, everyone=False):
     """[(kind, mlbam, name)]: hitters with min_pa+ PA, pitchers with min_ip+ IP,
     and relievers (fewer starts than half their games) with min_relief_ip+ IP.
+    everyone=True: every hitter with a plate appearance and every pitcher who got
+    an out (position players who pitched, and pitchers who batted, are left out).
     Biggest workloads first, so the stars are ready soonest."""
     from showdown.sources.http import get
     from showdown.sources.http import season_age
@@ -128,13 +130,20 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
             amount = st.get("plateAppearances", 0) if kind == "hitter" else _ip(st.get("inningsPitched"))
             part = (float(amount or 0), int(st.get("gamesStarted") or 0),
                     int(st.get("gamesPitched") or st.get("gamesPlayed") or 0))
-            rec = per.setdefault(pid, {"name": sp["player"].get("fullName", ""), "total": [], "teams": []})
+            rec = per.setdefault(pid, {"name": sp["player"].get("fullName", ""), "total": [], "teams": [],
+                                       "pos": (sp.get("position") or {}).get("abbreviation")})
             (rec["teams"] if "team" in sp else rec["total"]).append(part)
         rows = []
         for pid, rec in per.items():
             parts = rec["total"][:1] or rec["teams"]
             amount, gs, g = (sum(x[i] for x in parts) for i in range(3))
-            if kind == "hitter":
+            if everyone:
+                pos = rec["pos"]
+                if kind == "hitter":
+                    ok = amount >= 1 and pos != "P"
+                else:
+                    ok = amount > 0 and (pos is None or pos in ("P", "TWP"))
+            elif kind == "hitter":
                 ok = amount >= min_pa
             else:
                 reliever = g > 0 and gs < g / 2
@@ -146,7 +155,8 @@ def regulars(year, min_pa, min_ip, fetch=None, min_relief_ip=45):
 
 
 def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=None,
-          remember=None, force=False, rebuild=None, done_since=None, since=None, fast=False):
+          remember=None, force=False, rebuild=None, done_since=None, since=None, fast=False,
+          everyone=False):
     """Build every regular's default card in a background thread (skips ones
     already saved, so running it again picks up where it stopped). With
     photo(mlbam, year, team) -> bool, each card's automatic photo is found too.
@@ -157,16 +167,17 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
     with _lock:
         if STATE["running"]:
             return False
-        STATE.update(running=True, year=year, force=force, fast=fast, total=0, done=0, built=0, skipped=0, photos=0,
-                     no_photo=0, failed=[], current="finding regulars", started=time.time(),
-                     finished=None)
+        STATE.update(running=True, year=year, force=force, fast=fast, everyone=everyone, total=0, done=0,
+                     built=0, skipped=0, photos=0, no_photo=0, failed=[],
+                     current="finding " + ("every player" if everyone else "regulars"),
+                     started=time.time(), finished=None)
 
     began = since or time.time()
 
     def run():
         if remember:
             try:
-                remember({"year": year, "force": force, "since": began, "fast": fast})
+                remember({"year": year, "force": force, "since": began, "fast": fast, "everyone": everyone})
             except Exception:
                 pass
         finished = False
@@ -177,7 +188,7 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
                 mlb_statsapi.warm_season(year)
             except Exception:
                 pass
-            todo = regulars(year, min_pa, min_ip, min_relief_ip=min_relief_ip)
+            todo = regulars(year, min_pa, min_ip, min_relief_ip=min_relief_ip, everyone=everyone)
             STATE["total"] = len(todo)
             for kind, pid, name in todo:
                 STATE["current"] = f"{name} ({kind})"
@@ -205,7 +216,7 @@ def start(year, build, exists, min_pa=300, min_ip=80, min_relief_ip=45, photo=No
                 STATE["done"] += 1
             finished = True
         except Exception as e:
-            STATE["failed"].append(f"couldn't get the list of regulars: {type(e).__name__}: {str(e)[:150]}")
+            STATE["failed"].append(f"couldn't get the list of players: {type(e).__name__}: {str(e)[:150]}")
         finally:
             if remember and finished:
                 try:
