@@ -79,6 +79,12 @@ the coach gambles). Fitted with `scripts/check_running.py`,
 counted from Retrosheet 2021-24 play-by-play), using a realistic mix of runners and arms and a
 manager who tries when the 2021-24 run-expectancy table says it's worth it.
 
+**Ready-made cards.** The admin page builds every card of a season ahead of
+time, either regulars or everyone who played (before 2022 that includes
+pitchers' hitting cards, since NL pitchers batted). Seasons queue up and build
+one after another; a restart resumes the current one. 2026 and 2001 were each
+queued once automatically (Dec 2026).
+
 **Showing the work.** `/ratings` explains every rating in plain words: the
 real stat it comes from, the formula and an example. Each card page also has
 "How this card was built", the same math with that player's numbers, made by

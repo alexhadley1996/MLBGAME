@@ -16,11 +16,19 @@
 </div>
 <section class="sheet">
   <h2>Ready-made cards</h2>
-  <p>Builds the standard card (small-sample stats) ahead of time so it opens instantly: either the regulars (hitters with 300+ PA, pitchers with 80+ IP, relievers with 45+ IP) or everyone who played (every hitter with a plate appearance and every pitcher who got an out). Cards anyone builds are saved the same way. Fast skips Baseball Reference: several times quicker, but E slots use the league average and RUNNING uses sprint speed only.</p>
+  <p>Builds the standard card (small-sample stats) ahead of time so it opens instantly: either the regulars (hitters with 300+ PA, pitchers with 80+ IP, relievers with 45+ IP) or everyone who played (every hitter with a plate appearance and every pitcher who got an out; before 2022, pitchers' hitting cards too, since there was no DH in the National League). Seasons queue up and build one after another. Cards anyone builds are saved the same way. Fast skips Baseball Reference: several times quicker, but E slots use the league average and RUNNING uses sprint speed only.</p>
   <p><b>{{ pb_ready }}</b> cards from {{ pb_year }} are ready now.</p>
   {% if pb.running %}
   <p class="ok">{{ 'Rebuilding' if pb.force else 'Building' }} {{ pb.year }}, {{ 'everyone who played' if pb.everyone else 'regulars' }}{{ ' (fast)' if pb.fast }}: {{ pb.done }} of {{ pb.total or '?' }} done{% if pb.current %}, now {{ pb.current }}{% endif %}. Keep this page open: it refreshes itself, and that keeps the site awake until it finishes.</p>
+  {% if pb_queue %}<p><b>Up next:</b> {% for q in pb_queue %}{{ q.year }} ({{ 'everyone who played' if q.everyone else 'regulars' }}{{ ', fast' if q.fast }}){{ ', then ' if not loop.last }}{% endfor %}. Each one starts on its own when the one before finishes.</p>{% endif %}
+  <form method="post" action="/admin/prebuild" class="row">
+    <div><label for="pbqy">Queue another season</label><input id="pbqy" name="year" type="text" inputmode="numeric" style="max-width:7rem" placeholder="2001"></div>
+    <div><label for="pbqwho">Players</label>
+    <select id="pbqwho" name="who"><option value="everyone">Everyone who played</option><option value="regulars">Regulars only</option></select></div>
+    <button class="btn">Add to the queue</button>
+  </form>
   {% else %}
+  {% if pb_queue %}<p><b>Queued:</b> {% for q in pb_queue %}{{ q.year }} ({{ 'everyone who played' if q.everyone else 'regulars' }}){{ ', then ' if not loop.last }}{% endfor %}. It starts within a couple of minutes of the site waking up.</p>{% endif %}
   {% if pb.finished %}<p>Last run ({{ pb.year }}, {{ 'everyone' if pb.everyone else 'regulars' }}{% if pb.fast %}, fast{% endif %}{% if pb.force %}, rebuild{% endif %}): {{ pb.built }} built, {{ pb.skipped }} already ready{% if pb.failed %}, {{ pb.failed|length }} failed{% endif %}.</p>{% endif %}
   <form method="post" action="/admin/prebuild" class="row">
     <div><label for="pby">Season</label><input id="pby" name="year" type="text" value="{{ pb_year }}" inputmode="numeric" style="max-width:7rem"></div>

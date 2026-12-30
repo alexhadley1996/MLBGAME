@@ -105,6 +105,15 @@ def test_regulars_list():
         return d
     every = cardstore.regulars(2026, 300, 80, fetch=fake_all, everyone=True)
     assert [x[1] for x in every if x[0] == "hitter"] == [1, 3, 2]
+    # Before the universal DH, pitchers who batted get hitting cards too.
+    def fake_2001(url):
+        d = fake_all(url)
+        if "group=hitting" in url:
+            d["stats"][0]["splits"].append({"player": {"id": 9, "fullName": "Ace"}, "team": {"id": 1},
+                                            "stat": {"plateAppearances": 70}, "position": {"abbreviation": "P"}})
+        return d
+    assert ("hitter", 9, "Ace") in cardstore.regulars(2001, 300, 80, fetch=fake_2001, everyone=True)
+    assert ("hitter", 9, "Ace") not in cardstore.regulars(2026, 300, 80, fetch=fake_2001, everyone=True)
     assert [x[1] for x in every if x[0] == "pitcher"] == [9, 7, 6, 8, 5]
 
 
@@ -143,6 +152,34 @@ def test_prebuild_runs_in_background(monkeypatch):
     assert (cardstore.STATE["skipped"], cardstore.STATE["built"]) == (2, 0)
     assert db.get_job("prebuild") is None
     assert "0 built, 2 already ready" in c.get("/admin").text
+
+
+def test_prebuild_queue(monkeypatch):
+    import time
+    from webapp import cardstore, db
+    from webapp import app as appmod
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    seen = []
+
+    def slow_list(year, *a, **k):
+        seen.append(year)
+        time.sleep(0.4)
+        return [("hitter", 683002, "Gunnar Henderson")]
+    monkeypatch.setattr(cardstore, "regulars", slow_list)
+    for _ in range(100):
+        if not cardstore.STATE["running"]:
+            break
+        time.sleep(0.05)
+    assert c.post("/admin/prebuild", data={"year": 2026, "who": "everyone"}, follow_redirects=False).status_code == 303
+    r = c.post("/admin/prebuild", data={"year": 2001, "who": "everyone"})       # busy: queued
+    assert "2001 is queued" in r.text and "Up next:" in r.text
+    assert [x["year"] for x in appmod._queue()] == [2001]
+    for _ in range(200):
+        if seen == [2026, 2001] and not cardstore.STATE["running"]:
+            break
+        time.sleep(0.05)
+    assert seen == [2026, 2001] and cardstore.STATE["year"] == 2001 and cardstore.STATE["everyone"]
+    assert appmod._queue() == []
 
 
 def _jpeg_bytes():

@@ -146,7 +146,7 @@ def _admin_page(request, message=None):
     return page(request, "admin.html", users=auth.all_users(), message=message, pb=st,
                 pb_year=year, pb_ready=db.built_count(year, cardstore.VERSION),
                 imp=dict(photoimport.STATE), lib_count=lib_count, lib_mb=lib_bytes / 1e6,
-                sal_years=db.salary_summary())
+                sal_years=db.salary_summary(), pb_queue=_queue())
 
 
 @app.post("/admin/salaries")
@@ -209,7 +209,43 @@ def start_prebuild(year, force=False, since=None, fast=False, everyone=False):
         force=force,
         rebuild=lambda kind, pid, y: build(kind, pid, y, reg, fresh=True, fast=fast),
         done_since=lambda kind, pid, y, t: db.built_since(kind, pid, y, reg, cardstore.VERSION, t),
-        since=since, fast=fast, everyone=everyone)
+        since=since, fast=fast, everyone=everyone, on_done=start_next_queued)
+
+
+QUEUE_JOB = "prebuild_queue"
+
+
+def _queue():
+    try:
+        return (db.get_job(QUEUE_JOB) or {}).get("seasons", [])
+    except Exception:
+        return []
+
+
+def _save_queue(q):
+    try:
+        db.set_job(QUEUE_JOB, {"seasons": q} if q else None)
+    except Exception:
+        pass
+
+
+def queue_season(year, everyone=True, fast=False):
+    """Add a season to the builder's queue (once); it starts when the current run ends."""
+    q = _queue()
+    if not any(x["year"] == int(year) for x in q):
+        q.append({"year": int(year), "everyone": bool(everyone), "fast": bool(fast)})
+        _save_queue(q)
+    return q
+
+
+def start_next_queued():
+    """Start the first queued season, if the builder is free."""
+    q = _queue()
+    if not q or cardstore.STATE["running"]:
+        return False
+    nxt = q.pop(0)
+    _save_queue(q)
+    return start_prebuild(nxt["year"], fast=nxt.get("fast", False), everyone=nxt.get("everyone", True))
 
 
 @app.post("/card/rebuild")
@@ -249,34 +285,44 @@ def resume_prebuild():
     if os.environ.get("NO_RESUME"):
         return
     import threading, time as _t
-    # One time only: build every 2026 player's card (asked for Dec 2026) so every
-    # card opens instantly. Recorded so it never starts again on its own; the
-    # admin page's button can run it again any time. Everyone includes the
-    # regulars, so an unfinished regulars run is folded into it.
-    try:
-        first_everyone = (os.environ.get("DATA_MODE") != "fixtures"     # never in test mode
-                          and db.get_job(AUTO_EVERYONE_JOB) is None)
-        if first_everyone:
-            db.set_job(AUTO_EVERYONE_JOB, {"started": _t.time()})
-    except Exception:
-        first_everyone = False
+    # One time each: build every card of these seasons (asked for Dec 2026) so they
+    # all open instantly. Each is recorded so it never queues itself again; the
+    # admin page can run any season again. Everyone includes the regulars, so an
+    # unfinished regulars run of a queued season is folded into it.
+    q = _queue()
+    if os.environ.get("DATA_MODE") != "fixtures":             # never in test mode
+        for year, flag in AUTO_EVERYONE:
+            try:
+                if db.get_job(flag) is None:
+                    db.set_job(flag, {"queued": _t.time()})
+                    if not any(x["year"] == year for x in q):
+                        q.append({"year": year, "everyone": True, "fast": False})
+            except Exception:
+                pass
+        _save_queue(q)
     if job and job.get("year"):
         year, force, since = int(job["year"]), bool(job.get("force")), job.get("since")
         fast, everyone = bool(job.get("fast")), bool(job.get("everyone"))
-        if first_everyone and year == C_PREBUILD_YEAR:
-            everyone = True
-    elif first_everyone:
-        year, force, since, fast, everyone = C_PREBUILD_YEAR, False, None, False, True
+        same = next((x for x in q if x["year"] == year), None)
+        if same:
+            everyone = everyone or same.get("everyone", False)
+            q.remove(same)
+            _save_queue(q)
+
+        def later():
+            _t.sleep(RESUME_DELAY_SECONDS)   # let the site finish starting (and pass Render's
+            start_prebuild(year, force=force, since=since, fast=fast, everyone=everyone)
+    elif q:
+        def later():
+            _t.sleep(RESUME_DELAY_SECONDS)
+            start_next_queued()
     else:
         return
-
-    def later():
-        _t.sleep(RESUME_DELAY_SECONDS)   # let the site finish starting (and pass Render's
-        start_prebuild(year, force=force, since=since, fast=fast, everyone=everyone)
     threading.Thread(target=later, daemon=True).start()
 
 
-AUTO_EVERYONE_JOB = "auto_everyone_2026"
+AUTO_EVERYONE = [(2026, "auto_everyone_2026"), (2001, "auto_everyone_2001")]
+
 
 
 RESUME_DELAY_SECONDS = int(os.environ.get("RESUME_DELAY_SECONDS", "90"))
@@ -289,8 +335,11 @@ def prebuild(request: Request, year: int = Form(...), force: str = Form(""),
     if not user(request)["is_admin"]:
         raise HTTPException(403, "Only the site admin can build ready-made cards.")
     started = start_prebuild(year, force=bool(force), fast=(speed == "fast"), everyone=(who == "everyone"))
-    return RedirectResponse("/admin", status_code=303) if started else _admin_page(
-        request, "The builder is already running.")
+    if started:
+        return RedirectResponse("/admin", status_code=303)
+    queue_season(year, everyone=(who == "everyone"), fast=(speed == "fast"))
+    return _admin_page(request, f"The builder is busy, so {year} is queued: it starts on its own "
+                                f"when the current run finishes.")
 
 
 @app.post("/admin/users")
