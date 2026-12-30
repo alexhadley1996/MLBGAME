@@ -582,7 +582,7 @@ def test_rules_cards():
     assert "Manager version" in man.text and "You decide if he tries." in man.text and "21+" in man.text
     assert "Dice version" in dice.text and "He always tries." in dice.text and "22+" in dice.text
     assert "1–24" in dice.text and "1–24" not in man.text
-    assert "2 sheets" in dice.text           # 12 cards: 9 + 3, each sheet front and back
+    assert "<strong>2</strong> sheets" in dice.text   # 12 cards: 9 + 3, each sheet front and back
     assert 'href="/rules/cards?v=dice"' in c.get("/rules").text
 
 
