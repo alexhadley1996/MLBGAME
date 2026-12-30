@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% set active = 'sims' %}
+{% block title %}{% if box %}{{ box.away.label }} at {{ box.home.label }}{% else %}Game{% endif %} · Sims · Diamond Dice{% endblock %}
+{% block main %}
+{% if error %}
+<div class="page-head"><p class="kicker">Sims</p><h1>Couldn't play that game</h1></div>
+<p class="error">{{ error }}</p>
+<p><a class="btn" href="/sims">Back to Sims</a></p>
+{% else %}
+<div class="page-head">
+  <p class="kicker">{% if replay %}{{ replay.sim.year }} season, day {{ replay.day }}{% else %}Exhibition{% endif %}</p>
+  <h1>{{ box.away.label }} at {{ box.home.label }}</h1>
+</div>
+{% if replay and replay.note %}<p class="error">{{ replay.note }}</p>{% endif %}
+
+<section class="linescore-board" aria-label="Line score">
+  <p class="ls-final">Final{% if box.innings != 9 %}/{{ box.innings }}{% endif %}{% if box.walkoff %}, walk-off{% endif %}</p>
+  <div class="ls-scroll">
+  <table class="linescore">
+    <thead><tr><th scope="col"><span class="sr-only">Team</span></th>
+      {% for i in box.columns %}<th scope="col">{{ i }}</th>{% endfor %}
+      <th scope="col" class="ls-tot">R</th><th scope="col" class="ls-tot">H</th><th scope="col" class="ls-tot">E</th></tr></thead>
+    <tbody>
+      {% for key in ['away', 'home'] %}{% set s = box[key] %}
+      <tr class="{% if s.runs > box[('home' if key == 'away' else 'away')].runs %}ls-winner{% endif %}">
+        <th scope="row"><span class="ls-abbr">{{ s.abbr }}</span>{% if box.away.year != box.home.year %} <span class="ls-year">{{ s.year }}</span>{% endif %}</th>
+        {% for c in s.cells %}<td>{{ c }}</td>{% endfor %}
+        <td class="ls-tot"><span class="plate-sm">{{ s.runs }}</span></td><td class="ls-tot">{{ s.hits }}</td><td class="ls-tot">{{ s.errors }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="ls-dec">
+    {% for d, word in [('W', 'Win'), ('L', 'Loss'), ('S', 'Save')] %}{% for key in ['away', 'home'] %}{% for p in box[key].pitching %}{% if p.dec == d %}<span><b>{{ word }}</b> {{ p.name }}</span>{% endif %}{% endfor %}{% endfor %}{% endfor %}
+  </p>
+</section>
+
+<div class="sim-actions">
+  {% if replay %}
+    {% if links.prev %}<a class="btn" href="{{ links.prev }}">Previous game</a>{% endif %}
+    <a class="btn" href="{{ links.season }}">Back to the season</a>
+    {% if links.next %}<a class="btn" href="{{ links.next }}">Next game</a>{% endif %}
+  {% else %}
+    <a class="btn btn-primary" href="{{ links.again }}">Play it again</a>
+    <a class="btn" href="{{ links.swap }}">Swap home and away</a>
+    <a class="btn" href="{{ links.change }}">Change teams</a>
+  {% endif %}
+</div>
+
+<div class="box-grid">
+  {% for key in ['away', 'home'] %}{% set s = box[key] %}
+  <section class="box-side" aria-labelledby="box-{{ key }}">
+    <h2 id="box-{{ key }}">{{ s.label }}</h2>
+    <div class="table-wrap">
+    <table class="ledger box-table">
+      <thead><tr><th scope="col">Batting</th><th scope="col">AB</th><th scope="col">R</th><th scope="col">H</th><th scope="col">RBI</th><th scope="col">BB</th><th scope="col">SO</th></tr></thead>
+      <tbody>
+        {% for b in s.batting %}
+        <tr><th scope="row"><span class="box-name">{{ b.name }}</span> <span class="box-pos">{{ b.pos }}</span></th>
+          <td>{{ b.ab }}</td><td>{{ b.r }}</td><td>{{ b.h }}</td><td>{{ b.rbi }}</td><td>{{ b.bb + b.hbp }}</td><td>{{ b.so }}</td></tr>
+        {% endfor %}
+        <tr class="box-total"><th scope="row">Totals</th>
+          <td>{{ s.batting|sum(attribute='ab') }}</td><td>{{ s.runs }}</td><td>{{ s.hits }}</td><td>{{ s.batting|sum(attribute='rbi') }}</td>
+          <td>{{ s.batting|sum(attribute='bb') + s.batting|sum(attribute='hbp') }}</td><td>{{ s.batting|sum(attribute='so') }}</td></tr>
+      </tbody>
+    </table>
+    </div>
+    {% if s.notes %}
+    <dl class="box-notes">{% for label, who in s.notes %}<div><dt>{{ label }}</dt><dd>{{ who }}</dd></div>{% endfor %}</dl>
+    {% endif %}
+    <div class="table-wrap">
+    <table class="ledger box-table">
+      <thead><tr><th scope="col">Pitching</th><th scope="col">IP</th><th scope="col">H</th><th scope="col">R</th><th scope="col">BB</th><th scope="col">SO</th><th scope="col">HR</th></tr></thead>
+      <tbody>
+        {% for p in s.pitching %}
+        <tr><th scope="row"><span class="box-name">{{ p.name }}</span>{% if p.dec %} <span class="box-dec">({{ p.dec }})</span>{% endif %}</th>
+          <td>{{ p.ip }}</td><td>{{ p.h }}</td><td>{{ p.r }}</td><td>{{ p.bb + p.hbp }}</td><td>{{ p.so }}</td><td>{{ p.hr }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+{% if box.scoring %}
+<section class="panel box-scoring" aria-labelledby="scoring-h">
+  <h2 id="scoring-h">Scoring plays</h2>
+  <ol class="scoring-list">
+    {% for s in box.scoring %}
+    <li><span class="sc-inn">{{ 'Top' if s.top else 'Bottom' }} {{ s.inning }}</span>
+      <span class="sc-what">{{ s.batter }}, {{ s.what }}{% if s.runs > 1 %} ({{ s.runs }} runs){% endif %}</span>
+      <span class="sc-score">{{ box.away.abbr }} {{ s.score[0] }}, {{ box.home.abbr }} {{ s.score[1] }}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<p class="quiet sim-foot">Played under the Dice version of the rules with a DH{% if box.ghost_runner %}, and a runner on 2nd to start extra innings{% endif %}. BB includes hit batters. Runs are charged to the pitcher who let the runner on.
+{% if seed %}This page's link replays the same game.{% endif %}</p>
+{% endif %}
+{% endblock %}

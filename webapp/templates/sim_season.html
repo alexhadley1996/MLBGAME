@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% set active = 'sims' %}
+{% block title %}{{ sim.year }} season #{{ sim.id }} · Sims · Diamond Dice{% endblock %}
+{% block head %}{% if sim.status == 'running' %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker"><a href="/sims">Sims</a></p>
+  <h1>{{ sim.year }} season #{{ sim.id }}</h1>
+  <p class="quiet">{{ sim.games }} games per team, started by {{ sim.by }}.{% if sim.status == 'done' %} {{ sim.message }}.{% endif %}</p>
+</div>
+
+{% if sim.status == 'running' %}
+  <section class="panel sim-progress">
+    {% if live and live.total %}
+    <p>Playing: {{ live.done }} of {{ live.total }} games.</p>
+    <progress max="{{ live.total }}" value="{{ live.done }}">{{ (100 * live.done / live.total)|round|int }}%</progress>
+    {% else %}
+    <p>Getting the teams ready{% if live %} ({{ live.stage }}){% endif %}.</p>
+    {% endif %}
+    <p class="quiet">This page refreshes itself. You can leave and come back.</p>
+  </section>
+{% elif sim.status == 'failed' %}
+  <p class="error">This season didn't finish: {{ sim.message }}</p>
+  <p><a class="btn" href="/sims#season">Back to Sims</a></p>
+{% else %}
+
+<h2 class="sim-h">Standings</h2>
+<div class="standings-grid">
+  {% for lg, dv, rows in standings %}
+  <div class="table-wrap">
+  <table class="ledger standings">
+    <caption>{{ dv or lg or 'Standings' }}</caption>
+    <thead><tr><th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th><th scope="col">Pct</th><th scope="col">GB</th><th scope="col">Diff</th></tr></thead>
+    <tbody>{% for t in rows %}
+      <tr><th scope="row"><a href="/sims/season/{{ sim.id }}/team/{{ t.abbr }}">{{ t.name or t.abbr }}</a></th>
+        <td>{{ t.W }}</td><td>{{ t.L }}</td><td>{{ '%.3f'|format(t.pct) | replace('0.', '.', 1) }}</td>
+        <td>{% if t.gb == 0 %}–{% elif t.gb == t.gb|int %}{{ t.gb|int }}{% else %}{{ t.gb }}{% endif %}</td>
+        <td>{{ '%+d'|format(t.diff) | replace('-', '−') }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% endfor %}
+</div>
+
+<h2 class="sim-h">League leaders</h2>
+<p class="quiet">Rate stats need 3.1 plate appearances or 1 inning per team game. ERA counts every run as earned (the game doesn't track unearned runs).</p>
+{% for group, title in [('batting', 'Batting'), ('pitching', 'Pitching')] %}
+<h3 class="sim-h3">{{ title }}</h3>
+<div class="leader-grid">
+  {% for name, rows, fmt in leaders[group] %}
+  <section class="leader-box" aria-label="{{ name }} leaders">
+    <h4>{{ name }}</h4>
+    <ol>{% for r in rows %}
+      <li><span class="ld-name">{{ r.name }} <span class="ld-team">{{ r.abbr }}</span></span>
+        <span class="ld-val">{% if fmt == 'rate' %}{{ '%.3f'|format(r.value) | replace('0.', '.', 1) }}{% elif fmt == 'era' %}{{ '%.2f'|format(r.value) }}{% elif fmt == 'ip' %}{{ r.value // 3 }}.{{ r.value % 3 }}{% else %}{{ r.value }}{% endif %}</span></li>
+    {% else %}<li class="quiet">Nobody qualified.</li>{% endfor %}</ol>
+  </section>
+  {% endfor %}
+</div>
+{% endfor %}
+
+{% if summary.notes %}
+<details class="sim-notes">
+  <summary>Notes on the teams ({{ summary.notes|length }})</summary>
+  <ul>{% for n in summary.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

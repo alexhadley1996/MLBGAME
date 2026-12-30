@@ -30,6 +30,15 @@ then open http://localhost:8000 (the setup code is `test`).
   number marked when both are the same kind. A hitter against a pitcher also shows
   how often each chart is used and his exact expected line in that matchup.
   Open it from any card page or the card browser.
+- **Sims** (`/sims`): one game between any two teams (from any seasons with
+  ready-made cards), or a whole season in the background with standings, league
+  leaders, team stats and every game's box score. Games follow the Dice version
+  of the rules with a DH; from 2020 on, extra innings start with a runner on 2nd.
+  Teams come from real playing time in MLB's season tables (starts at each
+  position, games started, relief games, saves and holds, per team), falling back
+  to the cards alone if those tables can't be had. The engine is
+  `showdown/sims.py` (outside the card version); team building is
+  `webapp/simdata.py`; seasons run in `webapp/simjob.py`, one at a time.
 - **Rules**: both versions, cheat sheets, and printable rules cards.
 - **How ratings work** (`/ratings`) and each card's "How this card was built".
 

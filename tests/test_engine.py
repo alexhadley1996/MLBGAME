@@ -351,3 +351,108 @@ def test_onbase_and_control_scale():
     for f, level in control.items():
         assert R.natural_control(fip_minus=f)[0] == level, f
     assert (C.ONBASE_MIN, C.ONBASE_MAX, C.CONTROL_MIN, C.CONTROL_MAX) == (6, 18, 0, 7)
+
+
+# ---------------------------------------------------------------- sims ---
+def test_full_game_box_score_adds_up():
+    from showdown import sims
+    from tests.simleague import make_teams
+    teams, cards = make_teams(2)
+    a, h = teams
+    extra = walkoffs = 0
+    for seed in range(300):
+        box = sims.play_game(a, h, sims.plan_game(a), sims.plan_game(h), cards, seed=seed)
+        for key, other in (("away", "home"), ("home", "away")):
+            s, o = box[key], box[other]
+            assert sum(b["r"] for b in s["batting"]) == s["runs"] == sum(x for x in s["line"] if x is not None)
+            assert sum(p["r"] for p in o["pitching"]) == s["runs"]          # every run charged to a pitcher
+            assert sum(b["h"] for b in s["batting"]) == s["hits"]
+            assert len(s["batting"]) == 9 and len({b["pos"] for b in s["batting"]}) == 9
+            outs = sum(p["outs"] for p in o["pitching"])
+            assert outs in range(3 * (box["innings"] - 1), 3 * box["innings"] + 1)
+        assert box["away"]["runs"] != box["home"]["runs"]
+        if box["innings"] >= 9 and box["home"]["line"][-1] is None:       # bottom of the last not played
+            assert box["home"]["runs"] > box["away"]["runs"]
+        if box["walkoff"]:
+            walkoffs += 1
+            assert box["home"]["runs"] > box["away"]["runs"]
+        extra += box["innings"] > 9
+        decs = [p["dec"] for k in ("away", "home") for p in box[k]["pitching"] if p["dec"]]
+        assert decs.count("W") == 1 and decs.count("L") == 1 and decs.count("S") <= 1
+        win = "away" if box["away"]["runs"] > box["home"]["runs"] else "home"
+        assert any(p["dec"] == "W" for p in box[win]["pitching"])
+        for k in ("away", "home"):
+            closer = [p for p in box[k]["pitching"] if p["name"].endswith("Pitcher11")]
+            if closer:                       # the closer only ever comes in for the 9th with a 1-3 run lead
+                assert box[k]["pitching"][-1]["name"].endswith("Pitcher11") or box["innings"] > 9
+    assert 0 < extra < 60 and walkoffs > 0
+
+
+def test_extra_innings_runner_only_from_2020():
+    from showdown import sims
+    from tests.simleague import make_teams
+    lengths = {}
+    for year in (2019, 2026):
+        teams, cards = make_teams(2, year)
+        a, h = teams
+        inn = [sims.play_game(a, h, sims.plan_game(a), sims.plan_game(h), cards, seed=s)["innings"] for s in range(400)]
+        long_ones = [i for i in inn if i > 9]
+        lengths[year] = sum(long_ones) / len(long_ones)
+    assert lengths[2026] < lengths[2019]          # the runner on 2nd ends extra innings sooner
+
+
+def test_season_schedule_and_usage():
+    from collections import Counter
+    from showdown import sims
+    from tests.simleague import make_teams
+    teams, cards = make_teams(4)
+    sched = sims.make_schedule(teams, 40, 2026, seed=3)
+    per = Counter()
+    for _, a, h in sched:
+        assert a != h
+        per[a] += 1
+        per[h] += 1
+    assert set(per.values()) == {40}
+    season = sims.Season(teams, cards, games=40, seed=3)
+    res = season.run()
+    assert len(res["log"]) == 80
+    assert sum(t["W"] for t in res["teams"]) == sum(t["L"] for t in res["teams"]) == 80
+    for t in teams:
+        u = season.usage[t.abbr]
+        assert u.played == 40
+        starts = sorted(n for n in u.gs.values())
+        assert sum(starts) == 40 and starts[0] >= 7          # five starters share the starts
+        for m, days in u.pitched.items():                    # nobody pitches three days running
+            assert not any(d in days and d + 1 in days and d + 2 in days for d in days)
+    st = sims.standings(res)
+    assert sum(len(rows) for _, _, rows in st) == 4
+    lead = sims.leaders(res)
+    assert lead["batting"][0][0] == "AVG" and lead["batting"][0][1]
+
+
+def test_starters_get_four_days_rest():
+    from showdown import sims
+    from tests.simleague import make_teams
+    teams, cards = make_teams(2)
+    season = sims.Season(teams, cards, games=30, seed=1)
+    res = season.run()
+    for t in teams:
+        games = [g for g in res["log"] if t.abbr in (g["away"], g["home"])]
+        last = {}
+        for i, g in enumerate(games):
+            sp = g["plan"][t.abbr]["starter"]
+            if sp in last:
+                assert i - last[sp] >= sims.STARTER_REST
+            last[sp] = i
+
+
+def test_season_game_replays_exactly():
+    from showdown import sims
+    from tests.simleague import make_teams
+    teams, cards = make_teams(2)
+    res = sims.Season(teams, cards, games=10, seed=9).run()
+    by = {t.abbr: t for t in teams}
+    for g in res["log"][:5]:
+        box = sims.play_game(by[g["away"]], by[g["home"]], g["plan"][g["away"]], g["plan"][g["home"]], cards,
+                             seed=9 * 100003 + g["n"])
+        assert (box["away"]["runs"], box["home"]["runs"]) == (g["ar"], g["hr"])

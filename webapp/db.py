@@ -147,6 +147,23 @@ jobs = Table("jobs", meta,
              Column("updated", DateTime(timezone=True)))
 
 
+# Simulated seasons: standings and stats (summary) and every game's plan (log),
+# both JSON, so any game can be replayed into a box score.
+sims = Table("sims", meta,
+             Column("id", Integer, primary_key=True),
+             Column("year", Integer),
+             Column("games", Integer),
+             Column("regression", String(20)),
+             Column("version", String(16)),
+             Column("seed", Integer),
+             Column("by", String(60)),
+             Column("status", String(20)),           # running, done, failed
+             Column("message", Text),
+             Column("summary", Text),
+             Column("log", Text),
+             Column("created", DateTime(timezone=True)))
+
+
 # Curated card photos (Showdown Bot style): card-ready JPEGs (about 1200 px on
 # the long edge, ~80-150 KB) stored in the database, so /photo serves them
 # instantly with no outside requests. Filled whenever someone picks, pastes or
@@ -561,6 +578,53 @@ def list_built(year, regression, version):
             built.c.year == int(year), built.c.regression == regression,
             built.c.version == version))).all()
     return [(r[0], r[1], json.loads(r[2])) for r in rows]
+
+
+def iter_built(year, regression, version):
+    """Like list_built, but hands back (mlbam, kind, card JSON text) a few rows at a
+    time, so a whole season's cards never sit in memory twice."""
+    with engine.connect() as con:
+        res = con.execution_options(stream_results=True).execute(
+            select(built.c.mlbam, built.c.kind, built.c.card).where(and_(
+                built.c.year == int(year), built.c.regression == regression,
+                built.c.version == version)))
+        for part in res.partitions(200):
+            for r in part:
+                yield r[0], r[1], r[2]
+
+
+# ------------------------------------------------------------- sims ---
+def create_sim(year, games, regression, version, seed, by):
+    with engine.begin() as con:
+        r = con.execute(insert(sims).values(year=int(year), games=int(games), regression=regression,
+                                            version=version, seed=int(seed), by=by, status="running",
+                                            message="", created=now()))
+        return r.inserted_primary_key[0]
+
+
+def update_sim(sim_id, **fields):
+    with engine.begin() as con:
+        con.execute(sims.update().where(sims.c.id == int(sim_id)).values(**fields))
+
+
+def get_sim(sim_id, with_log=False):
+    cols = [c for c in sims.c if with_log or c.name != "log"]
+    with engine.connect() as con:
+        r = con.execute(select(*cols).where(sims.c.id == int(sim_id))).mappings().first()
+    return dict(r) if r else None
+
+
+def list_sims(limit=50):
+    cols = [c for c in sims.c if c.name not in ("log", "summary")]
+    with engine.connect() as con:
+        rows = con.execute(select(*cols).order_by(sims.c.id.desc()).limit(limit)).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def stop_running_sims(message):
+    """After a restart: seasons that were mid-run can't finish."""
+    with engine.begin() as con:
+        con.execute(sims.update().where(sims.c.status == "running").values(status="failed", message=message))
 
 
 def built_years(version):

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% set active = 'sims' %}
+{% macro rate(v) %}{{ '%.3f'|format(v) | replace('0.', '.', 1) }}{% endmacro %}
+{% block title %}{{ team.name or team.abbr }} · {{ sim.year }} season #{{ sim.id }} · Diamond Dice{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker"><a href="/sims/season/{{ sim.id }}">{{ sim.year }} season #{{ sim.id }}</a></p>
+  <h1>{{ labels.get(team.abbr, team.name or team.abbr) }}: {{ team.W }}–{{ team.L }}</h1>
+  <p class="quiet">{{ team.division }}{% if team.division %}. {% endif %}{{ team.RS }} runs scored, {{ team.RA }} allowed. Home {{ team.HW }}–{{ team.HL }}, away {{ team.AW }}–{{ team.AL }}.</p>
+</div>
+
+<h2 class="sim-h">Batting</h2>
+<div class="table-wrap table-scroll">
+<table class="ledger sim-stats">
+  <thead><tr><th scope="col">Player</th><th>G</th><th>PA</th><th>AB</th><th>R</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>SO</th><th>SB</th><th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th></tr></thead>
+  <tbody>{% for b in bat %}
+    <tr><th scope="row">{{ b.name }}</th><td>{{ b.g }}</td><td>{{ b.pa }}</td><td>{{ b.ab }}</td><td>{{ b.r }}</td><td>{{ b.h }}</td>
+      <td>{{ b['2B'] }}</td><td>{{ b['3B'] }}</td><td>{{ b.HR }}</td><td>{{ b.rbi }}</td><td>{{ b.bb + b.hbp }}</td><td>{{ b.so }}</td><td>{{ b.sb }}</td>
+      <td>{{ rate(b.avg) }}</td><td>{{ rate(b.obp) }}</td><td>{{ rate(b.slg) }}</td><td>{{ rate(b.ops) }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+</div>
+
+<h2 class="sim-h">Pitching</h2>
+<div class="table-wrap table-scroll">
+<table class="ledger sim-stats">
+  <thead><tr><th scope="col">Pitcher</th><th>G</th><th>GS</th><th>W</th><th>L</th><th>SV</th><th>IP</th><th>H</th><th>R</th><th>BB</th><th>SO</th><th>HR</th><th>ERA</th><th>WHIP</th></tr></thead>
+  <tbody>{% for p in pit %}
+    <tr><th scope="row">{{ p.name }}</th><td>{{ p.g }}</td><td>{{ p.gs }}</td><td>{{ p.W or 0 }}</td><td>{{ p.L or 0 }}</td><td>{{ p.S or 0 }}</td>
+      <td>{{ p.ip }}</td><td>{{ p.h }}</td><td>{{ p.r }}</td><td>{{ p.bb + p.hbp }}</td><td>{{ p.so }}</td><td>{{ p.hr }}</td>
+      <td>{{ '%.2f'|format(p.era) }}</td><td>{{ '%.2f'|format(p.whip) }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+</div>
+
+<h2 class="sim-h">Games</h2>
+<p class="quiet">Tap a game for its box score.</p>
+<ol class="game-strip">
+  {% for g in games %}
+  <li><a class="{{ 'gs-w' if g.won else 'gs-l' }}" href="/sims/season/{{ sim.id }}/game/{{ g.n }}"
+         title="{{ 'Won' if g.won else 'Lost' }} {{ g.us }}–{{ g.them }} {{ 'vs' if g.home else 'at' }} {{ g.opp }}{% if g.inn != 9 %} ({{ g.inn }} innings){% endif %}">
+      <span class="gs-res">{{ 'W' if g.won else 'L' }}</span> {{ g.us }}–{{ g.them }} <span class="gs-opp">{{ 'vs' if g.home else '@' }} {{ g.opp }}</span></a></li>
+  {% endfor %}
+</ol>
+<p class="quiet">BB includes hit batters. ERA counts every run as earned.</p>
+{% endblock %}

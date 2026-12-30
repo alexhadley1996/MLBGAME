@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% set active = 'sims' %}
+{% block title %}Sims · Diamond Dice{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker">Press box</p>
+  <h1>Sims</h1>
+  <p class="lede sim-lede">Play one game, or a whole season, between real teams using their cards and how much each player really played. Games follow the <a href="/rules?v=dice">Dice version</a> of the rules, since nobody's there to make the calls.</p>
+</div>
+
+<section class="panel sim-panel" aria-labelledby="game-h">
+  <h2 id="game-h">Play a game</h2>
+  {% if not years %}
+  <p class="empty-note">There are no ready-made cards yet. Build a season's cards first.</p>
+  {% else %}
+  <form method="get" action="/sims/game" class="sim-matchup" id="sim-form">
+    {% for side, label, yr, teams, cur, rot, ykey, tkey, skey in [
+        ('away', 'Away', ay, away_teams, away, away_rot, 'ay', 'at', 'asp'),
+        ('home', 'Home', hy, home_teams, home, home_rot, 'hy', 'ht', 'hsp')] %}
+    <fieldset class="sim-side">
+      <legend>{{ label }}</legend>
+      <label for="{{ ykey }}">Season</label>
+      <select id="{{ ykey }}" name="{{ ykey }}" data-reload>{% for y in years %}<option {% if y == yr %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+      <label for="{{ tkey }}">Team</label>
+      <select id="{{ tkey }}" name="{{ tkey }}" data-reload>
+        {% if not teams %}<option value="">No team has enough cards</option>{% endif %}
+        {% for t in teams %}<option value="{{ t.abbr }}" {% if cur and t.abbr == cur.abbr %}selected{% endif %}>{{ t.name or t.abbr }}{% if t.division %} ({{ t.division }}){% endif %}</option>{% endfor %}
+      </select>
+      <label for="{{ skey }}">Starting pitcher</label>
+      <select id="{{ skey }}" name="{{ skey }}">
+        <option value="">Staff ace{% if rot %} ({{ rot[0].name }}){% endif %}</option>
+        {% for p in rot[1:] %}<option value="{{ p.mlbam }}">{{ p.name }} ({{ p.gs }} starts)</option>{% endfor %}
+      </select>
+    </fieldset>
+    {% if side == 'away' %}<p class="sim-at" aria-hidden="true">at</p>{% endif %}
+    {% endfor %}
+    <div class="sim-go">
+      <noscript><button class="btn" formaction="/sims">Update teams</button></noscript>
+      <button class="btn btn-primary" {% if not away or not home %}disabled{% endif %}>Play ball</button>
+    </div>
+  </form>
+  <p class="quiet">Each team uses its regular lineup (the player who started most at each position, batting order by card) and its best reliever as closer. Teams from different seasons can play each other.</p>
+  {% endif %}
+</section>
+
+<section class="panel sim-panel" id="season" aria-labelledby="season-h">
+  <h2 id="season-h">Sim a season</h2>
+  {% if busy %}<p class="error">A season is already being played. Wait for it to finish, then start another.</p>{% endif %}
+  {% if job.running %}
+  <p class="sim-running">Playing the {{ job.year }} season: {% if job.total %}{{ job.done }} of {{ job.total }} games{% else %}{{ job.stage }}{% endif %}.
+    <a href="/sims/season/{{ job.id }}">Watch it</a></p>
+  {% endif %}
+  <form method="post" action="/sims/season" class="row sim-season-form">
+    <div><label for="s-year">Season</label>
+      <select id="s-year" name="year">{% for y in years %}<option {% if y == ay %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
+    <div><label for="s-games">Games per team</label>
+      <select id="s-games" name="games">{% for g in game_counts %}<option value="{{ g }}">{{ g }}{% if g == 162 %} (full season){% endif %}</option>{% endfor %}</select></div>
+    <button class="btn btn-primary" {% if job.running or not years %}disabled{% endif %}>Start the season</button>
+  </form>
+  <p class="quiet">Every team in that season with enough cards plays. Opponents come in the real proportions for that era (division, league, other league), but not on the real dates. Lineups and pitchers rotate the way playing time really went: regulars play most days, starters go every fifth day, relievers never three days running. It takes a minute or two, and you can leave the page.</p>
+
+  {% if seasons %}
+  <div class="table-wrap">
+  <table class="ledger sim-list">
+    <thead><tr><th>Season</th><th>Games</th><th>Started by</th><th>Result</th></tr></thead>
+    <tbody>{% for s in seasons %}
+      <tr><td class="name"><a href="/sims/season/{{ s.id }}">{{ s.year }} season #{{ s.id }}</a></td>
+        <td>{{ s.games }}</td><td>{{ s.by }}</td>
+        <td>{% if s.status == 'done' %}Finished{% elif s.status == 'running' %}Playing now{% else %}<span class="error">Didn't finish</span>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+
+{% if notes %}
+<details class="sim-notes">
+  <summary>Teams and cards ({{ notes|length }} note{{ 's' if notes|length != 1 }})</summary>
+  <ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+<script>
+document.querySelectorAll("#sim-form [data-reload]").forEach(function (sel) {
+  sel.addEventListener("change", function () {
+    const form = sel.form;
+    if (sel.name === "ay") form.querySelector("[name=at]").value = "";
+    if (sel.name === "hy") form.querySelector("[name=ht]").value = "";
+    form.action = "/sims";
+    form.querySelector("[name=asp]").value = "";
+    form.querySelector("[name=hsp]").value = "";
+    form.submit();
+  });
+});
+</script>
+{% endblock %}

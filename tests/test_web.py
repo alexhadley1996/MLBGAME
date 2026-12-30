@@ -629,6 +629,96 @@ def test_compare_two_cards():
     assert "name a card. Pick a player" in c.get("/compare?a=nonsense").text
 
 
+def test_sims_pages():
+    import json as _json, time as _time
+    from webapp import db, cardstore, simjob, simdata
+    from tests.simleague import make_teams
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    teams, cards = make_teams(2, year=1999)
+    for (kind, m), card in cards.items():
+        db.put_built(kind, m, 1999, "small_sample", cardstore.VERSION, _json.dumps(card))
+    simdata.forget()
+    hub = c.get("/sims?ay=1999&hy=1999")
+    assert hub.status_code == 200 and "Play a game" in hub.text and "Sim a season" in hub.text
+    assert 'value="T0"' in hub.text and 'value="T1"' in hub.text and "Staff ace" in hub.text
+    assert 'href="/sims"' in c.get("/").text                                 # in the menu
+    # one game: a seed is added so the link replays the same game
+    r = c.get("/sims/game?ay=1999&at=T0&hy=1999&ht=T1", follow_redirects=False)
+    assert r.status_code == 303 and "seed=" in r.headers["location"]
+    g1 = c.get(r.headers["location"])
+    g2 = c.get(r.headers["location"])
+    assert g1.status_code == 200 and "1999 T0 at 1999 T1" in g1.text and "Final" in g1.text
+    assert "Scoring plays" in g1.text or "Final" in g1.text
+    import re
+    score = lambda html: re.findall(r'<span class="plate-sm">(\d+)</span>', html)
+    assert score(g1.text) == score(g2.text) and len(score(g1.text)) == 2
+    assert "Play it again" in g1.text and "Swap home and away" in g1.text
+    # pick a starter
+    sp = next(m for (kind, m), card in cards.items() if kind == "pitcher" and card["name"] == "T1 Pitcher3")
+    g3 = c.get(f"/sims/game?ay=1999&at=T0&hy=1999&ht=T1&hsp={sp}&seed=5")
+    assert "T1 Pitcher3" in g3.text.split("Pitching")[2]
+    # a season, in the background
+    r = c.post("/sims/season", data={"year": "1999", "games": "40"}, follow_redirects=False)
+    assert r.status_code == 303 and "/sims/season/" in r.headers["location"]
+    url = r.headers["location"]
+    for _ in range(300):
+        if not simjob.STATE["running"]:
+            break
+        _time.sleep(0.1)
+    season = c.get(url)
+    assert season.status_code == 200 and "Standings" in season.text and "League leaders" in season.text, season.text[:3000]
+    assert "T0" in season.text and "AVG" in season.text and "ERA" in season.text
+    team = c.get(url + "/team/T0")
+    assert team.status_code == 200 and "Batting" in team.text and "Pitching" in team.text and "T0 Hitter0" in team.text
+    first = re.search(r'href="(/sims/season/\d+/game/\d+)"', team.text).group(1)
+    replay = c.get(first)
+    assert replay.status_code == 200 and "Back to the season" in replay.text and "not as in the season" not in replay.text
+    assert "cards or rules have changed" not in replay.text
+    assert f"{url[len('/sims/season/'):]}" in c.get("/sims").text          # listed on the hub
+    assert c.get("/sims/season/99999").status_code == 404
+
+
+def test_sim_teams_from_mlb_tables():
+    """Playing time per team from MLB's season tables, traded players counted for each team."""
+    import json as _json
+    from webapp import db, cardstore, simdata
+    from tests.simleague import make_teams
+    teams, cards = make_teams(2, year=1998)
+    for (kind, m), card in cards.items():
+        db.put_built(kind, m, 1998, "small_sample", cardstore.VERSION, _json.dumps(card))
+    simdata.forget()
+    info = {10: {"abbr": "AAA", "name": "Aces", "league": "AL", "division": "AL East"},
+            20: {"abbr": "BBB", "name": "Bees", "league": "NL", "division": "NL West"}}
+    hitting, fielding, pitching = {}, {}, {}
+    for k, t in enumerate(teams):
+        tid = (10, 20)[k]
+        for m, h in t.hitters.items():
+            pos, n = next(iter(h["starts"].items()))
+            hitting[m] = [{"team": {"id": tid}, "stat": {"plateAppearances": int(n * 4.3)}}]
+            if pos != "DH":
+                fielding[m] = [{"team": {"id": tid}, "stat": {"gamesStarted": n, "innings": "1000.0",
+                                                              "position": {"abbreviation": pos}}}]
+        for m, p in t.pitchers.items():
+            pitching[m] = [{"team": {"id": tid}, "stat": {"gamesPitched": p["gs"] + p["relief"],
+                            "gamesStarted": p["gs"], "saves": p["sv"], "holds": p["hld"],
+                            "inningsPitched": "150.1"}}]
+    # a hitter traded from AAA to BBB: split across both teams, plus MLB's combined line (no team)
+    traded = next(iter(teams[0].hitters))
+    hitting[traded] = [{"stat": {"plateAppearances": 600}}, {"team": {"id": 10}, "stat": {"plateAppearances": 400}},
+                       {"team": {"id": 20}, "stat": {"plateAppearances": 200}}]
+    hitting[999999] = [{"team": {"id": 10}, "stat": {"plateAppearances": 50}}]     # no card yet
+    built, _, notes = simdata.season_teams(1998, "small_sample", cardstore.VERSION,
+                                           tables=(info, hitting, fielding, pitching))
+    by = {t.abbr: t for t in built}
+    assert set(by) == {"AAA", "BBB"} and by["AAA"].division == "AL East" and by["AAA"].name == "Aces"
+    assert traded in by["AAA"].hitters and traded in by["BBB"].hitters
+    assert by["AAA"].games == 5 * 32                                   # games = starts by the team's pitchers
+    assert by["AAA"].closer_id() and by["AAA"].pitchers[by["AAA"].closer_id()]["sv"] == 30
+    dh = sum(h["starts"].get("DH", 0) for h in by["AAA"].hitters.values())
+    assert abs(dh - by["AAA"].games) < 0.01                            # DH starts add up to the team's games
+    assert any("1 player with no card yet" in n for n in by["AAA"].notes)
+
+
 def test_rules_cards():
     c.post("/login", data={"username": "alex", "password": "password123"})
     man = c.get("/rules/cards?v=manager&sets=2")

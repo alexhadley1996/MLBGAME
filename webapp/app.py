@@ -23,6 +23,8 @@ from . import photoimport, salaryimport, db, auth, cardstore, timing
 from .cardface import card_face
 from . import photos
 from . import printsheet
+from . import simdata, simjob
+from showdown import sims as SIMS
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI(title="MLBGAME")
@@ -274,6 +276,15 @@ def warm_search():
     """Build the player-name index in the background so the first search is quick."""
     import threading
     threading.Thread(target=lambda: players._vocab(), daemon=True).start()
+
+
+@app.on_event("startup")
+def stop_old_sims():
+    """A season that was mid-run when the site restarted can't finish."""
+    try:
+        db.stop_running_sims("Stopped when the site restarted. Start it again.")
+    except Exception:
+        pass
 
 
 @app.on_event("startup")
@@ -933,6 +944,180 @@ def compare(request: Request, a: str = "", b: str = "", q: str = "", side: str =
     return page(request, "compare.html", sides=sides, sections=sections, matchup=matchup, matches=matches,
                 side=side, q=q, message=message, a=a, b=b, regression=regression, regressions=REGRESSIONS,
                 swap=swap)
+
+
+# ---------------------------------------------------------------- sims ---
+SIM_GAMES = (162, 81, 40)
+
+
+def _sim_year(text, years):
+    return int(text) if str(text).isdigit() else (years[0] if years else 2026)
+
+
+def _sim_team(teams, abbr, avoid=None):
+    for t in teams:
+        if t.abbr == abbr:
+            return t
+    return next((t for t in teams if t.abbr != avoid), teams[0] if teams else None)
+
+
+def _rotation(team):
+    """Starters for the picker, most starts first."""
+    if not team:
+        return []
+    sp = sorted(((m, p) for m, p in team.pitchers.items() if p["gs"] > 0), key=lambda mp: -mp[1]["gs"])
+    return [{"mlbam": m, "name": p["card"].get("name", ""), "gs": p["gs"]} for m, p in sp[:8]]
+
+
+@app.get("/sims", response_class=HTMLResponse)
+def sims_home(request: Request, ay: str = "", at: str = "", hy: str = "", ht: str = "", busy: int = 0):
+    need_login(request)
+    years = db.built_years(cardstore.VERSION)
+    ay, hy = _sim_year(ay, years), _sim_year(hy, years)
+    away_teams, _, away_notes = simdata.season_teams(ay, C.DEFAULT_REGRESSION, cardstore.VERSION)
+    home_teams, _, home_notes = (simdata.season_teams(hy, C.DEFAULT_REGRESSION, cardstore.VERSION)
+                                 if hy != ay else (away_teams, None, away_notes))
+    away = _sim_team(away_teams, at)
+    home = _sim_team(home_teams, ht, avoid=away.abbr if away and hy == ay else None)
+    return page(request, "sims.html", years=years, ay=ay, hy=hy, away_teams=away_teams, home_teams=home_teams,
+                away=away, home=home, away_rot=_rotation(away), home_rot=_rotation(home),
+                notes=sorted(set(away_notes + home_notes)), seasons=db.list_sims(), job=simjob.STATE,
+                busy=busy, game_counts=SIM_GAMES)
+
+
+def _box_view(box):
+    """Box score extras for the template: innings columns, IP text, batting notes."""
+    n = max(len(box["away"]["line"]), len(box["home"]["line"]), 9)
+    for key in ("away", "home"):
+        side = box[key]
+        side["cells"] = [("" if i >= len(side["line"]) else "X" if side["line"][i] is None else side["line"][i])
+                         for i in range(n)]
+        for p in side["pitching"]:
+            p["ip"] = SIMS.ip_text(p["outs"])
+        notes = []
+        for label, k in (("2B", "2B"), ("3B", "3B"), ("HR", "HR"), ("SB", "sb"), ("CS", "cs"), ("SF", "sf")):
+            who = [(b["name"].split(" ")[-1] + (f" {b[k]}" if b[k] > 1 else "")) for b in side["batting"] if b[k]]
+            if who:
+                notes.append((label, ", ".join(who)))
+        side["notes"] = notes
+    box["columns"] = list(range(1, n + 1))
+    return box
+
+
+@app.get("/sims/game", response_class=HTMLResponse)
+def sim_game(request: Request, ay: str = "", at: str = "", hy: str = "", ht: str = "",
+             asp: str = "", hsp: str = "", seed: str = ""):
+    need_login(request)
+    years = db.built_years(cardstore.VERSION)
+    ay, hy = _sim_year(ay, years), _sim_year(hy, years)
+    if not seed.isdigit():
+        params = {"ay": ay, "at": at, "hy": hy, "ht": ht, "asp": asp, "hsp": hsp,
+                  "seed": secrets.randbelow(10 ** 6) + 1}
+        return RedirectResponse("/sims/game?" + urlencode({k: v for k, v in params.items() if v}), 303)
+    away_teams, away_cards, _ = simdata.season_teams(ay, C.DEFAULT_REGRESSION, cardstore.VERSION)
+    home_teams, home_cards, _ = simdata.season_teams(hy, C.DEFAULT_REGRESSION, cardstore.VERSION)
+    away, home = _sim_team(away_teams, at), _sim_team(home_teams, ht)
+    if not away or not home:
+        return page(request, "sim_game.html", box=None, error="No team has enough cards for that season yet.")
+    plans = []
+    for team, pick in ((away, asp), (home, hsp)):
+        plan = SIMS.plan_game(team)
+        if pick.isdigit() and int(pick) in team.pitchers:
+            plan["starter"] = int(pick)
+            plan["bullpen"], plan["closer"] = SIMS.pick_bullpen(team, int(pick))
+        plans.append(plan)
+    box = SIMS.play_game(away, home, plans[0], plans[1], away_cards, seed=int(seed), home_cards=home_cards)
+    base = {"ay": ay, "at": away.abbr, "hy": hy, "ht": home.abbr, "asp": asp, "hsp": hsp}
+    links = {"again": "/sims/game?" + urlencode({k: v for k, v in base.items() if v}),
+             "swap": "/sims/game?" + urlencode({k: v for k, v in {"ay": hy, "at": home.abbr, "hy": ay,
+                                                                  "ht": away.abbr, "asp": hsp, "hsp": asp}.items() if v}),
+             "change": "/sims?" + urlencode({"ay": ay, "at": away.abbr, "hy": hy, "ht": home.abbr})}
+    return page(request, "sim_game.html", box=_box_view(box), links=links, seed=seed, error=None)
+
+
+@app.post("/sims/season")
+def sim_season_start(request: Request, year: int = Form(...), games: int = Form(162)):
+    need_login(request)
+    if games not in SIM_GAMES:
+        games = 162
+    sim_id = simjob.start_season(year, games, C.DEFAULT_REGRESSION, cardstore.VERSION, user(request)["username"])
+    if sim_id is None:
+        return RedirectResponse("/sims?busy=1#season", 303)
+    return RedirectResponse(f"/sims/season/{sim_id}", 303)
+
+
+def _sim_or_404(sim_id, with_log=False):
+    s = db.get_sim(sim_id, with_log=with_log)
+    if not s:
+        raise HTTPException(404, "No sim with that number.")
+    return s
+
+
+@app.get("/sims/season/{sim_id}", response_class=HTMLResponse)
+def sim_season(request: Request, sim_id: int):
+    need_login(request)
+    s = _sim_or_404(sim_id)
+    if s["status"] != "done":
+        live = simjob.STATE if simjob.STATE.get("id") == sim_id else None
+        return page(request, "sim_season.html", sim=s, live=live, summary=None)
+    summary = json.loads(s["summary"])
+    return page(request, "sim_season.html", sim=s, live=None, summary=summary,
+                standings=SIMS.standings(summary), leaders=SIMS.leaders(summary, n=5),
+                labels=summary.get("labels", {}))
+
+
+@app.get("/sims/season/{sim_id}/team/{abbr}", response_class=HTMLResponse)
+def sim_season_team(request: Request, sim_id: int, abbr: str):
+    need_login(request)
+    s = _sim_or_404(sim_id, with_log=True)
+    if s["status"] != "done":
+        return RedirectResponse(f"/sims/season/{sim_id}", 303)
+    summary = json.loads(s["summary"])
+    team = next((t for t in summary["teams"] if t["abbr"] == abbr), None)
+    if not team:
+        raise HTTPException(404, "That team wasn't in this season.")
+    bat = [dict(b, **SIMS.slash(b)) for b in summary["batting"] if b["abbr"] == abbr]
+    bat.sort(key=lambda b: -b["pa"])
+    pit = [dict(p, era=SIMS.era(p), whip=SIMS.whip(p), ip=SIMS.ip_text(p.get("outs", 0)))
+           for p in summary["pitching"] if p["abbr"] == abbr]
+    pit.sort(key=lambda p: (-p.get("gs", 0), -p.get("outs", 0)))
+    games = []
+    for g in json.loads(s["log"]):
+        if abbr in (g["away"], g["home"]):
+            home = g["home"] == abbr
+            us, them = (g["hr"], g["ar"]) if home else (g["ar"], g["hr"])
+            games.append({"n": g["n"], "opp": g["away"] if home else g["home"], "home": home,
+                          "us": us, "them": them, "won": us > them, "inn": g["inn"]})
+    return page(request, "sim_team.html", sim=s, summary=summary, team=team, bat=bat, pit=pit, games=games,
+                labels=summary.get("labels", {}))
+
+
+@app.get("/sims/season/{sim_id}/game/{n}", response_class=HTMLResponse)
+def sim_season_game(request: Request, sim_id: int, n: int):
+    need_login(request)
+    s = _sim_or_404(sim_id, with_log=True)
+    if s["status"] != "done":
+        return RedirectResponse(f"/sims/season/{sim_id}", 303)
+    log = json.loads(s["log"])
+    if not 0 <= n < len(log):
+        raise HTTPException(404, "No game with that number.")
+    g = log[n]
+    teams, cards, _ = simdata.season_teams(s["year"], s["regression"], cardstore.VERSION)
+    by = {t.abbr: t for t in teams}
+    note = None
+    try:
+        box = SIMS.play_game(by[g["away"]], by[g["home"]], g["plan"][g["away"]], g["plan"][g["home"]], cards,
+                             seed=s["seed"] * 100003 + n)
+        if (box["away"]["runs"], box["home"]["runs"]) != (g["ar"], g["hr"]):
+            note = (f"This replay ended {box['away']['runs']}–{box['home']['runs']}, not {g['ar']}–{g['hr']} "
+                    "as in the season: cards or rules have changed since it was simmed.")
+    except (KeyError, TypeError):
+        return page(request, "sim_game.html", box=None, error="The cards for this game have changed too much to replay it.")
+    links = {"season": f"/sims/season/{sim_id}",
+             "prev": f"/sims/season/{sim_id}/game/{n - 1}" if n > 0 else None,
+             "next": f"/sims/season/{sim_id}/game/{n + 1}" if n + 1 < len(log) else None}
+    return page(request, "sim_game.html", box=_box_view(box), links=links, seed=None, error=None,
+                replay={"n": n, "day": g["day"], "note": note, "sim": s})
 
 
 @app.get("/rules", response_class=HTMLResponse)

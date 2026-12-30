@@ -109,6 +109,7 @@ class Sim:
         # "manager": choices made by run value; "auto": no choices, runners always try.
         self.mode = (policy or {}).get("mode", "manager")
         self.ix = 0
+        self.steal_events = []       # (runner, base tried, safe?) for box scores
 
     # ---------------------------------------------------------------- PA ---
     def pa(self, b, bases=None):
@@ -156,6 +157,7 @@ class Sim:
                 f = rng.randint(1, 20)
                 safe = f != 1 and f + r1.steal - d.run_game - p.hold >= C.STEAL_TARGET
                 self.st["SB2" if safe else "CS2"] += 1
+                self.steal_events.append((r1, 2, safe))
                 if safe:
                     return [None, r1, r3], outs
                 return [None, None, r3], outs + 1
@@ -167,6 +169,7 @@ class Sim:
                 f = rng.randint(1, 20)
                 safe = f != 1 and f + r2.steal - d.run_game - p.hold >= C.STEAL_TARGET
                 self.st["SB3" if safe else "CS3"] += 1
+                self.steal_events.append((r2, 3, safe))
                 if safe:
                     return [r1, None, r2], outs
                 return [r1, None, None], outs + 1
@@ -264,7 +267,6 @@ class Sim:
         return res
 
     def half_inning(self):
-        rng, d = self.rng, self.d
         bases, outs, runs = [None, None, None], 0, 0
         mark = None                  # runs when a runner first stood on 3rd, 1st empty, < 2 outs
         while outs < 3:
@@ -277,172 +279,8 @@ class Sim:
             if can_play_in and mark is None:
                 mark = runs
             ifin = can_play_in and self.infield_in == "always"
-            ev = self.pa(b, bases)
-            if self.got_away:
-                self.st["GOT_AWAY"] += 1
-                runs += 1 if bases[2] else 0
-                bases = [None, bases[0], bases[1]]
-            t = ev["type"]
-            self.st["PA"] += 1
-            if ifin and t in ("GB out", "LD out"):
-                self.st["IFIN_GBO"] += 1
-                if rng.randint(1, 20) <= C.INFIELD_IN["single_on"]:
-                    self.st["IFIN_THROUGH"] += 1
-                    t = "1B"                      # through the drawn-in infield
-            r1, r2, r3 = bases
-            if t in ("BB", "HBP", "E"):
-                if t == "E":
-                    self.st["ROE"] += 1
-                    runs += 1 if r3 else 0
-                    bases = [b, r1, r2]
-                else:
-                    if r1 and r2 and r3:
-                        runs += 1
-                    nb3 = r3 if not (r1 and r2) else r2
-                    nb2 = r2 if not r1 else r1
-                    bases = [b, nb2, nb3 if (r1 and r2) else r3]
-            elif t == "SO":
-                outs += 1
-            elif t == "HR":
-                runs += 1 + sum(1 for x in bases if x)
-                bases = [None, None, None]
-            elif t == "3B":
-                runs += sum(1 for x in bases if x)
-                bases = [None, None, b]
-            elif t == "2B" and ev.get("error"):          # double + error: batter to third, all score
-                runs += sum(1 for x in bases if x)
-                bases = [None, None, b]
-            elif t == "1B" and ev.get("error"):          # single + error: batter to second, runners +2
-                runs += (1 if r3 else 0) + (1 if r2 else 0)
-                bases = [None, b, r1]
-            elif t == "2B":
-                runs += (1 if r2 else 0) + (1 if r3 else 0)
-                new3 = None
-                if r1:
-                    z = ev.get("zone", _zone(b, rng))
-                    of = _air_fielder(b, z, d)
-                    res = self.extra_base(r1, "1st_to_home_on_2B", _field(b, z), outs, d.arm.get(of, 0), rng)
-                    if res == "safe":
-                        runs += 1
-                    elif res == "out":
-                        outs += 1
-                    else:
-                        new3 = r1
-                bases = [None, b, new3]
-            elif t == "1B":
-                z = ev.get("zone", _zone(b, rng))
-                of = _air_fielder(b, z, d)
-                arm, fz = d.arm.get(of, 0), _field(b, z)
-                runs += 1 if r3 else 0
-                new3 = None
-                if r2:
-                    res = self.extra_base(r2, "2nd_to_home_on_1B", fz, outs, arm, rng)
-                    if res == "safe":
-                        runs += 1
-                    elif res == "out":
-                        outs += 1
-                    else:
-                        new3 = r2
-                new2 = None
-                if r1:
-                    if new3 is None and outs < 3:
-                        res = self.extra_base(r1, "1st_to_3rd_on_1B", fz, outs, arm, rng)
-                        if res == "safe":
-                            new3 = r1
-                        elif res == "out":
-                            outs += 1
-                        else:
-                            new2 = r1
-                    else:
-                        new2 = r1
-                bases = [b, new2, new3]
-            elif t in FLY_OUTS:
-                depth = FLY_OUTS[t]
-                before = outs
-                outs += 1
-                if outs < 3 and (r3 or r2):
-                    z = ev.get("zone", _zone(b, rng))
-                    of = _air_fielder(b, z, d)
-                    arm = d.arm.get(of, 0)
-                    fz = _field(b, z)
-                    self._r3_went = False
-                    if r3:
-                        self.st["FLY3"] += 1
-                        res = self._tag(r3, C.TAG_HOME[depth], arm, ("home", before), rng)
-                        self._r3_went = res != "hold"
-                        if res == "safe":
-                            runs += 1
-                            self.st["SF"] += 1
-                            r3 = None
-                        elif res == "out":
-                            outs += 1
-                            self.st["TAG_HOME_OUT"] += 1
-                            r3 = None
-                    elif r2:
-                        self.st[f"FLY2_{before}_{of}"] += 1
-                        res = self._tag(r2, C.TAG_THIRD[depth][fz], arm, ("third", before), rng)
-                        if res == "safe":
-                            r3, r2 = r2, None
-                            self.st[f"FLY2ADV_{before}_{of}"] += 1
-                        elif res == "out":
-                            outs += 1
-                            r2 = None
-                            self.st[f"FLY2OUT_{before}_{of}"] += 1
-                    if r2 and not r3 and outs < 3 and self._r3_went:
-                        res = self._tag(r2, C.TAG_THIRD[depth][fz], arm, ("third", before), rng)
-                        if res == "safe":
-                            r3, r2 = r2, None
-                        elif res == "out":
-                            outs += 1
-                            r2 = None
-                bases = [r1, r2, r3]
-            elif t == "GB out":
-                if r1 and outs < 2:
-                    turn = (d.turn.get("2B", 0) + d.turn.get("SS", 0)) / 2
-                    f = rng.randint(1, 20)
-                    dp = f != 1 and f + turn - b.running >= C.TARGETS["double_play"]
-                    if dp:
-                        self.st["GDP"] += 1
-                        outs += 2
-                        if outs < 3 and r3:
-                            runs += 1
-                        bases = [None, None, r2 if outs < 3 else None] if outs < 3 else [None] * 3
-                        if outs < 3 and r2:
-                            bases = [None, None, r2]
-                    else:
-                        outs += 1
-                        if outs < 3 and r3:
-                            runs += 1
-                        if rng.randint(1, 20) <= C.GB_FORCE_AT_SECOND:   # forceout at second
-                            bases = [b, None, r2]
-                        else:                            # out at first, runners move up
-                            bases = [None, r1, r2]
-                else:
-                    outs += 1
-                    if outs < 3 and (r2 or r3):
-                        z = ev.get("zone", _zone(b, rng))
-                        pos = GB["L" if b.bats == "L" else "R"][z]
-                        before, batter_on = outs - 1, False
-                        if r3:
-                            res = self.grounder(r3, "third", pos, before, rng, ifin)
-                            if res == "safe":
-                                runs += 1
-                                r3 = None
-                            elif res == "out":           # fielder's choice at home
-                                r3, batter_on = None, True
-                                if r2:                   # the throw went home
-                                    r3, r2 = r2, None
-                        if r2 and not r3 and not batter_on:
-                            res = self.grounder(r2, "second", pos, before, rng)
-                            if res == "safe":
-                                r3, r2 = r2, None
-                            elif res == "out":           # fielder's choice at third
-                                r2, batter_on = None, True
-                        bases = [b if batter_on else None, r2, r3]
-                    else:
-                        bases = [r1, r2, r3]
-            else:                                         # LD out, PU out
-                outs += 1
+            bases, outs, scored = self.play(b, bases, outs, ifin)
+            runs += len(scored)
         self.st["R"] += runs
         if mark is not None:         # from runner on 3rd, 1st empty, < 2 outs: rest of the inning
             self.st["R3_INN"] += 1
@@ -450,6 +288,188 @@ class Sim:
             self.st["R3_SCORED"] += runs > mark
         self.st["innings"] += 1
         return runs
+
+    def play(self, b, bases, outs, ifin=False):
+        """One plate appearance and everything that follows from it.
+
+        Returns (bases, outs, scored), where scored lists the runners who crossed
+        the plate, in order. self.last describes the play for box scores:
+        type, plus wild_pitch (runs that scored on it), gdp, sf and error flags."""
+        rng, d = self.rng, self.d
+        scored = []
+        ev = self.pa(b, bases)
+        self.last = last = {"wild_pitch": 0}
+        if self.got_away:
+            self.st["GOT_AWAY"] += 1
+            if bases[2]:
+                scored.append(bases[2])
+                last["wild_pitch"] = 1
+            bases = [None, bases[0], bases[1]]
+        t = ev["type"]
+        self.st["PA"] += 1
+        if ifin and t in ("GB out", "LD out"):
+            self.st["IFIN_GBO"] += 1
+            if rng.randint(1, 20) <= C.INFIELD_IN["single_on"]:
+                self.st["IFIN_THROUGH"] += 1
+                t = "1B"                      # through the drawn-in infield
+        last["type"], last["error"] = t, bool(ev.get("error"))
+        r1, r2, r3 = bases
+        if t in ("BB", "HBP", "E"):
+            if t == "E":
+                self.st["ROE"] += 1
+                if r3:
+                    scored.append(r3)
+                bases = [b, r1, r2]
+            else:
+                if r1 and r2 and r3:
+                    scored.append(r3)
+                nb3 = r3 if not (r1 and r2) else r2
+                nb2 = r2 if not r1 else r1
+                bases = [b, nb2, nb3 if (r1 and r2) else r3]
+        elif t == "SO":
+            outs += 1
+        elif t == "HR":
+            scored += [x for x in (r3, r2, r1) if x] + [b]
+            bases = [None, None, None]
+        elif t == "3B":
+            scored += [x for x in (r3, r2, r1) if x]
+            bases = [None, None, b]
+        elif t == "2B" and ev.get("error"):          # double + error: batter to third, all score
+            scored += [x for x in (r3, r2, r1) if x]
+            bases = [None, None, b]
+        elif t == "1B" and ev.get("error"):          # single + error: batter to second, runners +2
+            scored += [x for x in (r3, r2) if x]
+            bases = [None, b, r1]
+        elif t == "2B":
+            scored += [x for x in (r3, r2) if x]
+            new3 = None
+            if r1:
+                z = ev.get("zone", _zone(b, rng))
+                of = _air_fielder(b, z, d)
+                res = self.extra_base(r1, "1st_to_home_on_2B", _field(b, z), outs, d.arm.get(of, 0), rng)
+                if res == "safe":
+                    scored.append(r1)
+                elif res == "out":
+                    outs += 1
+                else:
+                    new3 = r1
+            bases = [None, b, new3]
+        elif t == "1B":
+            z = ev.get("zone", _zone(b, rng))
+            of = _air_fielder(b, z, d)
+            arm, fz = d.arm.get(of, 0), _field(b, z)
+            if r3:
+                scored.append(r3)
+            new3 = None
+            if r2:
+                res = self.extra_base(r2, "2nd_to_home_on_1B", fz, outs, arm, rng)
+                if res == "safe":
+                    scored.append(r2)
+                elif res == "out":
+                    outs += 1
+                else:
+                    new3 = r2
+            new2 = None
+            if r1:
+                if new3 is None and outs < 3:
+                    res = self.extra_base(r1, "1st_to_3rd_on_1B", fz, outs, arm, rng)
+                    if res == "safe":
+                        new3 = r1
+                    elif res == "out":
+                        outs += 1
+                    else:
+                        new2 = r1
+                else:
+                    new2 = r1
+            bases = [b, new2, new3]
+        elif t in FLY_OUTS:
+            depth = FLY_OUTS[t]
+            before = outs
+            outs += 1
+            if outs < 3 and (r3 or r2):
+                z = ev.get("zone", _zone(b, rng))
+                of = _air_fielder(b, z, d)
+                arm = d.arm.get(of, 0)
+                fz = _field(b, z)
+                self._r3_went = False
+                if r3:
+                    self.st["FLY3"] += 1
+                    res = self._tag(r3, C.TAG_HOME[depth], arm, ("home", before), rng)
+                    self._r3_went = res != "hold"
+                    if res == "safe":
+                        scored.append(r3)
+                        last["sf"] = True
+                        self.st["SF"] += 1
+                        r3 = None
+                    elif res == "out":
+                        outs += 1
+                        self.st["TAG_HOME_OUT"] += 1
+                        r3 = None
+                elif r2:
+                    self.st[f"FLY2_{before}_{of}"] += 1
+                    res = self._tag(r2, C.TAG_THIRD[depth][fz], arm, ("third", before), rng)
+                    if res == "safe":
+                        r3, r2 = r2, None
+                        self.st[f"FLY2ADV_{before}_{of}"] += 1
+                    elif res == "out":
+                        outs += 1
+                        r2 = None
+                        self.st[f"FLY2OUT_{before}_{of}"] += 1
+                if r2 and not r3 and outs < 3 and self._r3_went:
+                    res = self._tag(r2, C.TAG_THIRD[depth][fz], arm, ("third", before), rng)
+                    if res == "safe":
+                        r3, r2 = r2, None
+                    elif res == "out":
+                        outs += 1
+                        r2 = None
+            bases = [r1, r2, r3]
+        elif t == "GB out":
+            if r1 and outs < 2:
+                turn = (d.turn.get("2B", 0) + d.turn.get("SS", 0)) / 2
+                f = rng.randint(1, 20)
+                dp = f != 1 and f + turn - b.running >= C.TARGETS["double_play"]
+                if dp:
+                    self.st["GDP"] += 1
+                    last["gdp"] = True
+                    outs += 2
+                    if outs < 3 and r3:
+                        scored.append(r3)
+                    bases = [None, None, r2] if outs < 3 else [None] * 3
+                else:
+                    outs += 1
+                    if outs < 3 and r3:
+                        scored.append(r3)
+                    if rng.randint(1, 20) <= C.GB_FORCE_AT_SECOND:   # forceout at second
+                        bases = [b, None, r2]
+                    else:                            # out at first, runners move up
+                        bases = [None, r1, r2]
+            else:
+                outs += 1
+                if outs < 3 and (r2 or r3):
+                    z = ev.get("zone", _zone(b, rng))
+                    pos = GB["L" if b.bats == "L" else "R"][z]
+                    before, batter_on = outs - 1, False
+                    if r3:
+                        res = self.grounder(r3, "third", pos, before, rng, ifin)
+                        if res == "safe":
+                            scored.append(r3)
+                            r3 = None
+                        elif res == "out":           # fielder's choice at home
+                            r3, batter_on = None, True
+                            if r2:                   # the throw went home
+                                r3, r2 = r2, None
+                    if r2 and not r3 and not batter_on:
+                        res = self.grounder(r2, "second", pos, before, rng)
+                        if res == "safe":
+                            r3, r2 = r2, None
+                        elif res == "out":           # fielder's choice at third
+                            r2, batter_on = None, True
+                    bases = [b if batter_on else None, r2, r3]
+                else:
+                    bases = [r1, r2, r3]
+        else:                                         # LD out, PU out
+            outs += 1
+        return bases, outs, scored
 
     def run(self, innings):
         for _ in range(innings):
