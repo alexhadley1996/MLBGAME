@@ -37,6 +37,19 @@ SEND_BY_PLAY = {
 }
 TARGETS = {"double_play": 14}      # fielders: d20 + avg 2B/SS TURN - batter RUNNING
 
+# Dice version (no manager): the runner always tries, and these stand in for the
+# coach's judgment (fitted with scripts/check_dice.py to the same real numbers).
+#   out: added to every out number (a coach doesn't send a runner who'd be out)
+#   home_nobody_out: safe-number change for a runner going home with nobody out
+#   third_two_outs: safe-number change for first to third with two outs
+DICE_HITS = {"out": 1, "home_nobody_out": -3, "third_two_outs": -2}
+
+# Dice version steals: at the start of each plate appearance roll d100; the runner
+# goes on this number or less. Real 2026 (Retrosheet), per plate appearance:
+# GREEN LIGHT runners on 1st with 2nd open tried 23.7% of the time, everyone else
+# about 6%; GREEN LIGHT runners on 2nd with 3rd open tried for third 5.1%.
+DICE_STEALS = {"green_2nd": 24, "other_2nd": 6, "green_3rd": 5}
+
 # ------------------------------------------------------------ tag-ups ---
 # Caught outfield flies, fewer than two outs. Same throw: d20 + OF ARM - RUNNING.
 # (safe, out) = safe at or under the first number, out at or over the second,
@@ -48,6 +61,10 @@ TAG_THIRD = {
     "medium":  {"LF": "hold", "LC": "hold", "CF": "hold", "RC": "hold", "RF": (12, 15)},
     "deep":    {"LF": "hold", "LC": (13, 16), "CF": (16, 20), "RC": "safe", "RF": "safe"},
 }
+# Dice version: the runner tags whenever the table allows. Tagging to third with
+# nobody out: out numbers 2 higher; with one out only where the table says "safe"
+# (a real coach won't risk the third out at third).
+DICE_TAGS = {"third_safe": 0, "third_out": 2}
 # Break-even rates for the simulator's manager (2021-24 run expectancy):
 # ("home" or "third", outs before the play).
 SEND_BREAK_EVEN = {("home", 0): 0.75, ("home", 1): 0.35, ("third", 0): 0.69, ("third", 1): 0.87}

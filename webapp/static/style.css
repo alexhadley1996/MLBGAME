@@ -989,3 +989,53 @@ input[type="file"] { max-width: 100%; box-sizing: border-box; }
                                                            border-bottom: 1px solid rgba(30, 77, 54, 0.15); }
 }
 .st-bal { background: #EDE4F7; color: #4C2A7A; border: 1px solid #B9A1DA; }
+
+/* ------------------------------------------- rules: Manager / Dice versions */
+body:has(#ver-m:checked) .v-dice, body:has(#ver-d:checked) .v-manager { display: none; }
+.versions h2 { margin: 0 0 0.4rem; font-size: 1.35rem; }
+.versions p { margin: 0.35rem 0; max-width: 72ch; }
+.sheet-links a { font-weight: 700; margin-right: 1rem; white-space: nowrap; }
+.ver-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+           background: var(--chalk); padding: 0.55rem 0; margin: 0.6rem 0; border-bottom: 1px solid rgba(30, 77, 54, 0.18); }
+.ver-bar-label { font-family: var(--display); font-weight: 700; letter-spacing: 0.04em; color: var(--quiet); margin-right: 0.2rem; }
+.ver-bar input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ver-bar label { font-family: var(--display); font-weight: 800; font-size: 1.05rem; padding: 0.3rem 0.85rem; cursor: pointer;
+                 border: 2px solid var(--green); border-radius: 4px; color: var(--green); background: var(--paper-bright); }
+.ver-bar input:checked + label { background: var(--green); color: var(--chalk); }
+.ver-bar input:focus-visible + label { outline: 3px solid var(--plate-deep); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .ver-bar { flex-wrap: nowrap; padding: 0.4rem 0; }
+  .ver-bar .ver-long { display: none; }
+  .ver-bar label { padding: 0.25rem 0.9rem; }
+}
+.dice-block { border-left: 4px solid var(--plate-deep); background: rgba(243, 200, 70, 0.13);
+              padding: 0.45rem 0.8rem; border-radius: 0 4px 4px 0; margin: 0.6rem 0; }
+.dice-block .based { background: rgba(255, 253, 246, 0.7); }
+
+/* ------------------------------------------------------- rules cheat sheet */
+.cheat-tools { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; margin: 1rem 0; }
+.cheat-tools a { font-weight: 700; }
+.cheat-tools button { font: inherit; font-weight: 700; padding: 0.35rem 1rem; border-radius: 4px; cursor: pointer;
+                      border: 2px solid var(--green); background: var(--green); color: var(--chalk); }
+.cheat { background: var(--paper-bright); border: 1px solid rgba(30, 77, 54, 0.25); border-radius: 6px; padding: 1rem;
+         columns: 2 22rem; column-gap: 1.2rem; }
+.cheat-head { column-span: all; border-bottom: 3px solid var(--green); margin-bottom: 0.6rem; padding-bottom: 0.3rem; }
+.cheat-head h1 { margin: 0; font-size: 1.6rem; }
+.cheat-ver { margin: 0.1rem 0 0; font-family: var(--display); font-weight: 800; font-size: 1.1rem; color: var(--green); }
+.cheat-box { break-inside: avoid; margin: 0 0 0.7rem; }
+.cheat-box h2 { font-size: 1.05rem; margin: 0 0 0.2rem; padding: 0.1rem 0.4rem; background: var(--green); color: var(--chalk); border-radius: 3px; }
+.cheat-box p { margin: 0.25rem 0; font-size: 0.86rem; line-height: 1.35; }
+.cheat-grid { border-collapse: collapse; width: 100%; font-size: 0.82rem; margin: 0.25rem 0; }
+.cheat-grid th, .cheat-grid td { border: 1px solid rgba(30, 77, 54, 0.3); padding: 0.12rem 0.25rem; text-align: center; }
+.cheat-grid td:first-child, .cheat-grid th:first-child { text-align: left; }
+.cheat-grid th { background: rgba(30, 77, 54, 0.1); font-family: var(--display); }
+@media print {
+  .cheat-page .board, .cheat-page .site-footer, .cheat-tools { display: none !important; }
+  .cheat-page main { padding: 0; margin: 0; max-width: none; }
+  .cheat-page { background: #fff; }
+  .cheat { border: 0; padding: 0; columns: 2; column-gap: 0.25in; font-size: 9.5pt; }
+  .cheat-box p { font-size: 9pt; }
+  .cheat-grid { font-size: 8.5pt; }
+  .cheat-head h1 { font-size: 15pt; }
+  @page { size: letter; margin: 0.4in; }
+}

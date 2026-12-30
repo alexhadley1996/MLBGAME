@@ -106,6 +106,8 @@ class Sim:
         # When the simulated defense plays the infield in: "never" (league runs) or
         # "always" when allowed (to measure what it does).
         self.infield_in = (policy or {}).get("infield_in", "never")
+        # "manager": choices made by run value; "auto": no choices, runners always try.
+        self.mode = (policy or {}).get("mode", "manager")
         self.ix = 0
 
     # ---------------------------------------------------------------- PA ---
@@ -144,8 +146,12 @@ class Sim:
     def try_steals(self, bases, outs):
         rng, d, p = self.rng, self.d, self.p
         r1, r2, r3 = bases
+        dice = self.mode == "auto"
         if r1 and not r2:
             rate = r1.attempt_rate if r1.attempt_rate is not None else self.lg_attempt
+            if dice:
+                rate = C.DICE_STEALS["green_2nd" if r1.green_light else "other_2nd"] / 100
+            self.st["SBO2"] += 1
             if rng.random() < rate:
                 f = rng.randint(1, 20)
                 safe = f != 1 and f + r1.steal - d.run_game - p.hold >= C.STEAL_TARGET
@@ -155,6 +161,8 @@ class Sim:
                 return [None, None, r3], outs + 1
         if r2 and not r3 and r2.green_light:
             rate = (r2.attempt_rate or self.lg_attempt) * self.steal3_rate
+            if dice:
+                rate = C.DICE_STEALS["green_3rd"] / 100
             if rng.random() < rate:
                 f = rng.randint(1, 20)
                 safe = f != 1 and f + r2.steal - d.run_game - p.hold >= C.STEAL_TARGET
@@ -170,7 +178,7 @@ class Sim:
         Returns 'stay' (didn't try), 'safe', 'held' or 'out'."""
         m = arm - runner.running
         safe, _, out = throw_odds(m, safe_on, out_on)
-        if safe == 0 or (out > 0 and safe / (safe + out) < break_even):
+        if safe == 0 or (self.mode == "manager" and out > 0 and safe / (safe + out) < break_even):
             return "stay"
         t = rng.randint(1, 20) + m
         return "safe" if t <= safe_on else "out" if t >= out_on else "held"
@@ -181,7 +189,13 @@ class Sim:
             return "hold"
         if rule == "safe":
             return "safe"
-        res = self._throw(runner, arm, rule[0], rule[1], C.SEND_BREAK_EVEN[key], rng)
+        safe_on, out_on = rule
+        if self.mode == "auto" and key[0] == "third":
+            if key[1] == 1:                  # one out: only where the table says Safe
+                return "hold"
+            safe_on += C.DICE_TAGS["third_safe"]
+            out_on += C.DICE_TAGS["third_out"]
+        res = self._throw(runner, arm, safe_on, out_on, C.SEND_BREAK_EVEN[key], rng)
         if res != "stay" and key[0] == "home":
             self.st["TAG_HOME_SENT"] += 1
         return {"stay": "hold", "held": "hold"}.get(res, res)
@@ -193,6 +207,13 @@ class Sim:
         if outs == 2 and play != "1st_to_3rd_on_1B":
             safe_on += C.TWO_OUTS_HOME["safe"]
             out_on += C.TWO_OUTS_HOME["out"]
+        if self.mode == "auto":
+            dh = C.DICE_HITS
+            out_on += dh["out"]
+            if outs == 0 and play != "1st_to_3rd_on_1B":
+                safe_on += dh["home_nobody_out"]
+            if outs == 2 and play == "1st_to_3rd_on_1B":
+                safe_on += dh["third_two_outs"]
         res = self._throw(runner, arm, safe_on, out_on, C.SEND_BY_PLAY[play][outs], rng)
         key = {"1st_to_3rd_on_1B": "1stS", "2nd_to_home_on_1B": "2ndS", "1st_to_home_on_2B": "1stD"}[play]
         for tag in ("", f"_o{outs}", f"_z{fz}"):
@@ -223,6 +244,9 @@ class Sim:
                 choices = [("read", rule[0], rule[1])]
             m = self.d.r(pos) - runner.running
             best, best_v = None, v_hold
+            if self.mode == "auto":   # read it with nobody out, go on contact with one out
+                choices = [choices[min(outs, len(choices) - 1)]]
+                best_v = -1
             for name, safe_on, out_on in choices:
                 ps, ph, po = throw_odds(m, safe_on, out_on)
                 v = ps * v_safe + ph * v_hold + po * v_out

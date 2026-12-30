@@ -15,6 +15,20 @@
   <p><span class="rule-status st-bal">Game balance</span> Deliberately harsher or softer than real stats, for game play. The note says how and why.</p>
 </div>
 
+<section class="sheet versions" aria-labelledby="versions-title">
+  <h2 id="versions-title">Two ways to play</h2>
+  <p><b>Manager version:</b> you make the calls. You decide when runners try for an extra base or tag up, when to steal, the contact play, infield in and pitching changes.</p>
+  <p><b>Dice version:</b> nobody makes calls. The dice make them the way an average real manager does, so the game plays itself. It uses the same cards and the same tables.</p>
+  <p>Each team can pick its own version. A dice team plays like an average real club, and good decisions give a manager team a small, realistic edge.</p>
+  <p class="sheet-links">Printable cheat sheets: <a href="/rules/cheatsheet?v=manager">Manager version</a> <a href="/rules/cheatsheet?v=dice">Dice version</a></p>
+</section>
+
+<div class="ver-bar" role="radiogroup" aria-label="Show the rules for">
+  <span class="ver-bar-label">Showing</span>
+  <input type="radio" name="ver" id="ver-m" value="manager"{% if version != 'dice' %} checked{% endif %}><label for="ver-m">Manager<span class="ver-long"> version</span></label>
+  <input type="radio" name="ver" id="ver-d" value="dice"{% if version == 'dice' %} checked{% endif %}><label for="ver-d">Dice<span class="ver-long"> version</span></label>
+</div>
+
 <nav class="rules-toc sheet" aria-label="Rules contents">
   <a href="#pa">1. The plate appearance</a>
   <a href="#traits">2. Trait tags</a>
@@ -99,7 +113,7 @@
 
 <section class="rule">
   <div class="rule-head"><h3>Running on hits and fly balls: safe, held or out</h3><span class="rule-status st-official">Official</span></div>
-  <p>Every extra-base try works the same way. You decide whether your runner tries. Then the outfielder throws: <b>d20 + OF ARM − runner's RUN</b>. The spray roll says where the ball went and which outfielder throws.</p>
+  <p>Every extra-base try works the same way. <span class="v-manager">You decide whether your runner tries.</span><span class="v-dice">The runner tries whenever the table gives him a chance (the adjustments below stand in for the coach).</span> Then the outfielder throws: <b>d20 + OF ARM − runner's RUN</b>. The spray roll says where the ball went and which outfielder throws.</p>
   <ul>
     <li>Total at or under the <b>safe</b> number: he makes it.</li>
     <li>Total at or over the <b>out</b> number: thrown out.</li>
@@ -119,7 +133,16 @@
     </tbody>
   </table>
   <p><b>Two outs, runner going home:</b> safe on 4 higher, and out on 20+. He's running on contact, and the coach gambles.</p>
-  <p><b>Manager's tip</b> (from real run values): with nobody out or one out, a runner can only be thrown out when the arm is better than his RUN, a 5% chance for each point of difference. If it isn't, always try. With two outs, don't try for third unless he's nearly sure (a runner on second scores on most singles anyway), but do send runners home. With nobody out, only send a runner home when there's no risk: a runner on third with nobody out usually scores anyway.</p>
+  <div class="v-dice dice-block">
+    <p><b>Dice version:</b> he always tries, and three adjustments stand in for the coach:</p>
+    <ul>
+      <li>Every out number is <b>1 higher</b>. A coach doesn't send a runner who'd be out.</li>
+      <li><b>Nobody out, going home:</b> safe on <b>3 lower</b>. With nobody out a runner on third usually scores anyway, so the coach plays it safe.</li>
+      <li><b>Two outs, going to third:</b> safe on <b>2 lower</b>. Coaches won't risk the last out at third.</li>
+    </ul>
+    <p class="based"><b>Based on:</b> the same real numbers as the manager version. In simulated games where every runner tries, the dice version produces 31.5% made and 1.3% thrown out going first to third (real 30.3% and 1.3%), 61.0% and 2.6% scoring from second on a single (60.3% and 4.0%), and 41.2% and 2.2% scoring from first on a double (41.7% and 2.4%). Without the adjustments, runners were thrown out two to three times too often, and 54% scored from second with nobody out against about 40% in real games. The check can be rerun with <code>scripts/check_dice.py</code>.</p>
+  </div>
+  <p class="v-manager"><b>Manager's tip</b> (from real run values): with nobody out or one out, a runner can only be thrown out when the arm is better than his RUN, a 5% chance for each point of difference. If it isn't, always try. With two outs, don't try for third unless he's nearly sure (a runner on second scores on most singles anyway), but do send runners home. With nobody out, only send a runner home when there's no risk: a runner on third with nobody out usually scores anyway.</p>
   <p class="based"><b>Based on:</b> real 2023 plays (PudnerSports tally, 15,653 chances): first to third on a single 30.3% made and 1.3% thrown out; second to home on a single 60.3% and 4.0%; first to home on a double 41.7% and 2.4%. Everyone else stopped at the next base. Direction: from 2000 to 2004 (The Hardball Times), with one out, runners went first to third 13.5% of the time on singles fielded by the left fielder, 28.1% by the center fielder and 41.9% by the right fielder; on a double, runners from first scored 29% on balls to left, 58.5% to center and 28.8% to right. 1980–83 Retrosheet data (Levitt) shows the same pattern. Outs: in 2012 (Beyond the Box Score), runners scored from second on a single 51% of the time with one out and 76% with two, and with nobody out under 1% were thrown out. In simulated games with a realistic mix of runners and arms, and a manager who tries when it's worth it by the 2021–24 run-expectancy table (FanGraphs), the game produces 29.8% (0.6% out), 59.0% (4.9% out) and 41.7% (3.1% out). By zone, first to third is 13% to LF and 47% to RF; scoring from first on a double is 26% to LF, 55% to CF and 27% to RF; scoring from second on a single is 37% with nobody out, 53% with one and 72% with two. The check can be rerun with <code>scripts/check_running.py</code>.</p>
 </section>
 
@@ -136,7 +159,11 @@
     </tbody>
   </table>
   <p>Runners don't tag on popups or line drives.</p>
-  <p><b>Manager's tip</b> (from real run values): on a medium fly with one out, always send the runner from third; with nobody out, send him unless he's slow and the arm is strong. Tagging to third: with nobody out, send an average or faster runner; with one out, only a fast one.</p>
+  <div class="v-dice dice-block">
+    <p><b>Dice version:</b> the runner tags whenever the table allows. Tagging to third with nobody out, out numbers are <b>2 higher</b>. With one out, he tags to third only where the table says <b>Safe</b>, because a real coach won't risk the third out at third.</p>
+    <p class="based"><b>Based on:</b> in simulated games, runners on third tried 73% of the time, scored 70.4% and were thrown out 2.1% (real 75%, 72.5% and 2.1%). Runners on second with nobody out took third 23% of the time to left, 48% to center and 63% to right, and 2.4% were thrown out (real 12%, 47%, 55% and about 2%). Left field runs high because without a manager, slower runners still go on deep flies to left-center. The check can be rerun with <code>scripts/check_tagups.py</code>.</p>
+  </div>
+  <p class="v-manager"><b>Manager's tip</b> (from real run values): on a medium fly with one out, always send the runner from third; with nobody out, send him unless he's slow and the arm is strong. Tagging to third: with nobody out, send an average or faster runner; with one out, only a fast one.</p>
   <p class="based"><b>Based on:</b> in 2023–24 (Kato &amp; Yanai, Statcast), runners on third rarely tried to score on flies under 70 meters (about 230 feet), almost always went on flies of 85 meters or more (about 280 feet) and were safe over 98% of the time, and overall 75% tried, 72.5% scored and 2.1% were thrown out. From 2000 to 2005 (Baseball Prospectus), a runner on second with nobody out took third 12% of the time on flies to left, 47% to center and 55% to right, and was thrown out about 2% of the time. In simulated games with a realistic mix of runners and arms, the game produces: from third, 74% tried, 71% scored and 2.4% thrown out; from second with nobody out, 13% to left, 52% to center and 60% to right, with about 2% thrown out. On a medium fly, an average runner against an average arm scores 85% of the time, is held up 5% and is thrown out 10%; each point of arm or RUN moves 5%. The check can be rerun with <code>scripts/check_tagups.py</code>.</p>
   <p class="prov-note"><b>Known gap:</b> the game produces about 0.36 sacrifice flies per 100 plate appearances against a real 0.71, and about 4.2–4.4 runs per game against 4.5. When a runner is on third, the game scores him on fly balls at the real rate; it just puts runners on third less often, mostly because it leaves out wild pitches, passed balls, balks and errors.</p>
 </section>
@@ -144,7 +171,7 @@
 <section class="rule">
   <div class="rule-head"><h3>Grounders: moving up on a ground-ball out</h3><span class="rule-status st-official">Official</span></div>
   <p><b>Runner on 1st</b> (fewer than two outs): roll for the double play first (next section). No double play: roll d20. On <b>1–11</b> the defense gets the lead runner at second and the batter is safe at first; on <b>12–20</b> the batter is out at first and the runners move up. Forced runners always move up, and a runner on 3rd scores.</p>
-  <p><b>A runner who isn't forced</b> (first base empty, fewer than two outs): the spray roll says which infielder has the ball. You decide whether the runner goes; then the infielder throws <b>d20 + his RNG − runner's RUN</b>. "11/19+" means safe on 11 or less, out on 19 or more, held in between.</p>
+  <p><b>A runner who isn't forced</b> (first base empty, fewer than two outs): the spray roll says which infielder has the ball. <span class="v-manager">You decide whether the runner goes;</span><span class="v-dice">The runner goes whenever the table gives him a chance;</span> then the infielder throws <b>d20 + his RNG − runner's RUN</b>. "11/19+" means safe on 11 or less, out on 19 or more, held in between.</p>
   <table class="rules-table rules-grid">
     <thead><tr><th>Grounder to</th><th>1B</th><th>2B</th><th>SS</th><th>3B</th></tr></thead>
     <tbody>
@@ -152,27 +179,35 @@
       <tr><td>Runner on 3rd</td><td><b>9/20+</b></td><td><b>11/21+</b></td><td><b>9/20+</b></td><td><b>7/19+</b></td></tr>
     </tbody>
   </table>
-  <p><b>Go on contact</b> (your choice, runner on 3rd): he breaks with the swing. Safe on 2 higher, and out on 3 lower. If the defense has the infield in, see the next section.</p>
+  <p><b>Go on contact</b> <span class="v-manager">(your choice, runner on 3rd)</span><span class="v-dice">(runner on 3rd)</span>: he breaks with the swing. Safe on 2 higher, and out on 3 lower. If the defense has the infield in, see the next section.</p>
+  <div class="v-dice dice-block">
+    <p><b>Dice version:</b> a runner on 3rd <b>reads the grounder with nobody out</b> and <b>goes on contact with one out</b>, which is what real teams do. A runner on 2nd always goes when the table gives him a chance.</p>
+    <p class="based"><b>Based on:</b> in simulated games, a runner on third scores on 45% of grounder outs with nobody out and is thrown out 5% of the time (real 43% and 5%), and with one out 55% and 19% (real 51% and 20%).</p>
+  </div>
   <p>If the runner is thrown out, it's a fielder's choice: the batter is safe at first instead (still one out). If the runner from 3rd is thrown out at home, a runner on 2nd takes third on the throw. Otherwise a runner on 2nd can only try if third base is open.</p>
-  <p><b>Manager's tip</b> (from real run values): with one out, send your runner from third on contact. A run then is worth far more than a runner stranded on third with two outs. With nobody out, read the grounder: he'll probably score later anyway, so don't give the defense an easy out at home. Grounders to the right side move a runner from second to third for free; on a grounder to short it's a real decision, and on one to third he should usually stay.</p>
+  <p class="v-manager"><b>Manager's tip</b> (from real run values): with one out, send your runner from third on contact. A run then is worth far more than a runner stranded on third with two outs. With nobody out, read the grounder: he'll probably score later anyway, so don't give the defense an easy out at home. Grounders to the right side move a runner from second to third for free; on a grounder to short it's a real decision, and on one to third he should usually stay.</p>
   <p class="based"><b>Based on:</b> every ground-ball out (not bunts) with fewer than two outs in the 2021–24 regular seasons, counted from Retrosheet play-by-play by the fielder who handled it. A runner on second (first and third empty) moved up on 97.5% of grounders to first and 96.1% to second; on grounders to short he moved up 49%, stayed 43% and was thrown out 8%; to third, 16%, 82% and 2%. A runner on third (first empty) scored 43%, held 52% and was thrown out 5% with nobody out, but 51%, 29% and 20% with one out, because teams send runners on contact with one out. Best for scoring: grounders to second (57% with nobody out, 62% with one), worst: grounders to third (31% and 41%). With a runner on first and no double play, the defense got the lead runner 53% of the time. In simulated games with a realistic mix of runners and infielders, and a manager who picks whatever the 2021–24 run-expectancy table says is worth the most, every fielder comes out within about five points of these numbers, and the manager goes on contact every time with one out and only about 10% of the time with nobody out. The check can be rerun with <code>scripts/check_grounders.py</code>. The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at www.retrosheet.org.</p>
 </section>
 
 <section class="rule">
   <div class="rule-head"><h3>Infield in</h3><span class="rule-status st-prov">Provisional</span></div>
-  <p>The defense's choice, made before the pitch, when there's a runner on 3rd, first base is empty and there are fewer than two outs.</p>
+  <p><span class="v-manager">The defense's choice, made before the pitch,</span><span class="v-dice">Allowed</span> when there's a runner on 3rd, first base is empty and there are fewer than two outs.</p>
   <ul>
     <li><b>More balls get through.</b> On every grounder or line-drive out, roll d20: on <b>1–3</b> it's a single instead.</li>
     <li><b>Harder to score from third.</b> A runner on 3rd on a grounder is safe on <b>6 lower</b> and out on <b>2 lower</b>, whether he reads it or goes on contact.</li>
   </ul>
-  <p><b>Manager's tip:</b> infield in costs a few runs on average but makes it less likely that runner on third scores. Use it when stopping that one run matters more than the total, as in a close game, especially late.</p>
+  <div class="v-dice dice-block">
+    <p><b>Dice version:</b> the infield comes in when it's the <b>7th inning or later</b> and the runner on 3rd is the <b>tying or go-ahead run</b>. Earlier, in a game within 2 runs, roll d20 before the pitch: in on <b>1–6</b> with nobody out or <b>1–9</b> with one out. Otherwise it stays back.</p>
+    <p class="based"><b>Based on:</b> late in a close game is when stopping one run matters most. Earlier in close games (within 2 runs, 5th inning or before, runners on second and third), real teams brought the infield in 29% of the time with nobody out and 43% with one out (Statcast, 2015–25, Paraball Notes).</p>
+  </div>
+  <p class="v-manager"><b>Manager's tip:</b> infield in costs a few runs on average but makes it less likely that runner on third scores. Use it when stopping that one run matters more than the total, as in a close game, especially late.</p>
   <p class="based"><b>Based on:</b> with the infield in, batters hit .366 on grounders and short liners against .296 with it back, and the batting team scored on 49% of those balls against 63% (Sports Info Solutions, 2015–18). John Walsh found .348 against .265. A Statcast study of 2015–25 (Paraball Notes) found that playing the infield back lowers expected runs, while bringing it in lowers the batting team's chance to win. Real teams brought the infield in 29% of the time with runners on second and third and nobody out, and 43% with one out, early in close games. In simulated games with the infield in at every chance, 14% of grounder and liner outs get through, and a runner on third scores on 10% of grounder outs with nobody out (45% with the infield back) and 26% with one out (56% back). Counting from the moment a runner reaches third with first base empty to the end of the inning, teams score 1.250 runs against 1.247 with the infield back, and score at least once 64.4% of the time against 66.9%. The check can be rerun with <code>scripts/check_infield_in.py</code>.</p>
   <p class="prov-note"><b>Why provisional:</b> the infield-back group in the SIS study was small and picked differently (late, close games only), and the Statcast study's numbers aren't published in text. At 1–2 (10% of outs, which matches the measured 70–83 points), infield in came out free in the game, with fewer runs and less scoring, so you'd always play it. 1–3 makes it cost runs on average, as Statcast shows. Retrosheet doesn't record where the infield played, so the normal grounder table is fitted to all grounders, including some with the infield in.</p>
 </section>
 
 <section class="rule">
   <div class="rule-head"><h3>Steals and double plays</h3><span class="rule-status st-official">Official</span></div>
-  <p>A stealing runner is committed once he goes, so there's no held-up result here. You decide whether to run; the defense rolls the throw and <b>gets him out on the number or more</b>. A <b>natural 20 is always out</b> and a <b>natural 1 is always safe</b>.</p>
+  <p>A stealing runner is committed once he goes, so there's no held-up result here. <span class="v-manager">You decide whether to run;</span><span class="v-dice">The dice decide whether he runs (below);</span> the defense rolls the throw and <b>gets him out on the number or more</b>. A <b>natural 20 is always out</b> and a <b>natural 1 is always safe</b>.</p>
   <table class="rules-table">
     <thead><tr><th>Play</th><th>Roll</th><th>Real 2026 / game</th></tr></thead>
     <tbody>
@@ -181,6 +216,10 @@
       <tr><td>Double play (grounder, runner on 1st, under 2 outs)</td><td>The fielders roll d20 + average of 2B and SS TRN − batter's RUN: double play on <b>14+</b></td><td>1.7% / 1.5% of PA</td></tr>
     </tbody>
   </table>
+  <div class="v-dice dice-block">
+    <p><b>Dice version:</b> at the start of each plate appearance, roll d100. A runner on 1st with 2nd open steals on <b>1–24</b> if he has GREEN LIGHT, or on <b>1–6</b> if he doesn't. A GREEN LIGHT runner on 2nd with 3rd open steals third on <b>1–5</b>.</p>
+    <p class="based"><b>Based on:</b> every plate appearance in the 2025 and 2026 regular seasons (Retrosheet play-by-play). In 2026, GREEN LIGHT runners on first with second open tried to steal 23.7% of the time and everyone else about 6% (steal skill barely changed how often the others went), and GREEN LIGHT runners on second with third open tried for third 5.1% of the time. In simulated games the dice version produces steal attempts in 8.1% of those plate appearances, 75% successful (real 2026: 8.2% and 76%).</p>
+  </div>
   <p class="based"><b>Based on:</b> targets set by simulating thousands of innings with all-average players until the game matched real 2026 rates (right-hand column). Ratings: <b>STL</b> from steal success, pulled toward what his sprint speed predicts (the more he ran, the more his own record counts). <b>GREEN LIGHT</b> for runners who tried to steal at twice the league rate. <b>RUN</b> from extra bases taken (60%) and sprint speed (40%), so smart baserunners rate higher. <b>HLD</b> from stolen-base success against him. Catcher <b>ARM</b> from caught-stealing rate plus blocking. <b>TRN</b> from double-play runs. Outfield <b>ARM</b> from arm runs or arm strength.</p>
 </section>
 
@@ -202,6 +241,26 @@
   <p>Relievers (IP 1 or 2) use the same two penalties, tripled: they lose <b>3 per extra inning</b>, and their order penalty starts the <b>2nd time through</b>, at 3 each time. For relievers, the two penalties <b>are added together</b>.</p>
   <p class="based"><b>Based on:</b> performance alone would justify about −1 per extra inning. Relievers who threw two full innings from 2011 to 2015 allowed 1.77 runs per nine in the first inning and 2.20 in the second, about 24% more, and that likely overstates it because only the ones who did well got sent back out. Under a plain −1, the game matches that (+15% to +19%).</p>
   <p class="prov-note"><b>Why it's harsher than real:</b> in real baseball, what keeps an elite closer to one inning is that he's needed again tomorrow. A short series has no rest days, so this penalty stands in for that workload. With it, an elite closer (Control 8) allows about 1.4 runs per nine in his first inning, 2.4 in his second and 4.9 in his third, worse than an average pitcher.</p>
+</section>
+
+<section class="rule">
+  <div class="rule-head"><h3>Pitching changes</h3><span class="rule-status st-official">Official</span></div>
+  <p class="v-manager">You decide when to change pitchers. The penalties above apply to anyone you leave in past his IP or deep into the order.</p>
+  <div class="v-dice">
+    <p><b>Starters:</b> at the end of each inning, starting two innings before his IP, roll d20. He pitches the next inning on this number or less. Runs allowed counts every run scored while he's been in the game.</p>
+    <table class="rules-table rules-grid">
+      <thead><tr><th>Inning just finished</th><th>0–1 runs</th><th>2–3 runs</th><th>4+ runs</th></tr></thead>
+      <tbody>
+        <tr><td>His IP − 2</td><td>19</td><td>18</td><td>14</td></tr>
+        <tr><td>His IP − 1</td><td>17</td><td>14</td><td>10</td></tr>
+        <tr><td>His IP</td><td>11</td><td>8</td><td>5</td></tr>
+        <tr><td>His IP + 1</td><td>5</td><td>3</td><td>2</td></tr>
+        <tr><td>His IP + 2 or later</td><td>Out</td><td>Out</td><td>Out</td></tr>
+      </tbody>
+    </table>
+    <p><b>Relievers:</b> each one pitches his IP, then the next one in the bullpen order you set before the game. Your closer pitches the 9th when you lead by 1 to 3 runs.</p>
+    <p class="based"><b>Based on:</b> 9,718 starts in the 2025 and 2026 regular seasons (Retrosheet play-by-play). A starter's IP is his real innings per start, rounded, and real starters averaged 5.1 innings. Each number in the table is the real chance that a starter who had just finished that inning, compared with his own IP, went on to finish the next one, by runs allowed so far: from 96%, 89% and 70% two innings before his IP down to 26%, 13% and 8% one inning past it. Every number is within 5 points of the real rate. A reliever's IP is his real innings per appearance.</p>
+  </div>
 </section>
 
 <!-- ============================================================ 6 -->
@@ -259,4 +318,18 @@
     <li><b>Era-neutral cards:</b> an option that converts every player into one reference league.</li>
   </ul>
 </section>
+<script>
+(function () {
+  var m = document.getElementById("ver-m"), d = document.getElementById("ver-d");
+  if (!m || !d) return;
+  var fromUrl = new URLSearchParams(location.search).get("v");
+  try { if (!fromUrl && localStorage.getItem("rulesVersion") === "dice") d.checked = true; } catch (e) {}
+  function save() {
+    var v = d.checked ? "dice" : "manager";
+    try { localStorage.setItem("rulesVersion", v); } catch (e) {}
+    try { history.replaceState(null, "", "?v=" + v + location.hash); } catch (e) {}
+  }
+  m.addEventListener("change", save); d.addEventListener("change", save);
+})();
+</script>
 {% endblock %}

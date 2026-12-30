@@ -639,9 +639,15 @@ def season(request: Request, year: int = 0, show: str = "all", team: str = "", p
 
 
 @app.get("/rules", response_class=HTMLResponse)
-def rules(request: Request):
+def rules(request: Request, v: str = ""):
     need_login(request)
-    return page(request, "rules.html")
+    return page(request, "rules.html", version="dice" if v == "dice" else "manager")
+
+
+@app.get("/rules/cheatsheet", response_class=HTMLResponse)
+def cheatsheet(request: Request, v: str = ""):
+    need_login(request)
+    return page(request, "cheatsheet.html", version="dice" if v == "dice" else "manager")
 
 
 @app.get("/collection", response_class=HTMLResponse)

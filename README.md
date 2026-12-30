@@ -79,6 +79,18 @@ the coach gambles). Fitted with `scripts/check_running.py`,
 counted from Retrosheet 2021-24 play-by-play), using a realistic mix of runners and arms and a
 manager who tries when the 2021-24 run-expectancy table says it's worth it.
 
+**Two versions of the rules.** The Manager version leaves every call to the
+players (sending runners, tag-ups, steals, the contact play, infield in,
+pitching changes). The Dice version makes those calls with dice, the way an
+average real manager does: runners always try when the table allows, with
+DICE_HITS / DICE_TAGS standing in for the coach; a runner on third reads
+grounders with nobody out and goes on contact with one out; steal attempts come
+from a d100 roll set by GREEN LIGHT (DICE_STEALS, from 2025-26 Retrosheet);
+starters leave by a d20 table set by IP and runs allowed (2025-26 Retrosheet,
+9,718 starts). Same cards, same tables. `scripts/check_dice.py` compares both
+versions with real numbers; printable one-page cheat sheets live at
+`/rules/cheatsheet?v=manager` and `?v=dice`.
+
 **Calibration:** steal success 75% (real 77%); with a realistic mix of runners
 and arms, first-to-third on singles 29.8% (30.3%), second-to-home on singles
 59.0% (60.3%), first-to-home on doubles 41.7% (41.7%); double plays 1.5% of PA (1.7%).

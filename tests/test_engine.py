@@ -304,3 +304,17 @@ def test_infield_in_rule():
     # The simulator keeps the infield back unless told otherwise (league numbers).
     assert Sim([], None, None).infield_in == "never"
     assert Sim([], None, None, policy={"infield_in": "always"}).infield_in == "always"
+
+
+def test_dice_version_runners_always_try():
+    from showdown.game import Batter, Defense, Pitcher, Sim
+    assert set(C.DICE_HITS) == {"out", "home_nobody_out", "third_two_outs"}
+    assert set(C.DICE_STEALS) == {"green_2nd", "other_2nd", "green_3rd"}
+    slow = Batter("slow", {}, 10, running=-3)
+    # A slow runner against a strong arm: the manager holds him, the dice version sends him.
+    man = Sim([], None, Defense(), policy={"mode": "manager"})
+    dice = Sim([], None, Defense(), policy={"mode": "auto"})
+    import random
+    rng = random.Random(1)
+    assert man._throw(slow, 2, 8, 21, 0.76, rng) == "stay"
+    assert dice._throw(slow, 2, 8, 21, 0.76, rng) in ("safe", "held", "out")

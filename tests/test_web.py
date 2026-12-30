@@ -499,3 +499,17 @@ def test_rules_page():
     for text in ("Rules of the game", "Advantage roll", "Pitcher fatigue", "triple everything", "Provisional", "Based on"):
         assert text in r.text
     assert 'href="/rules"' in r.text
+    # Both versions are on the page; the switch starts on Manager unless ?v=dice.
+    assert "Two ways to play" in r.text and 'class="v-dice' in r.text and 'class="v-manager' in r.text
+    assert 'id="ver-m" value="manager" checked' in r.text
+    assert 'id="ver-d" value="dice" checked' in c.get("/rules?v=dice").text
+
+
+def test_cheat_sheets():
+    c.post("/login", data={"username": "alex", "password": "password123"})
+    man = c.get("/rules/cheatsheet?v=manager")
+    dice = c.get("/rules/cheatsheet?v=dice")
+    assert man.status_code == dice.status_code == 200
+    assert "you make the calls" in man.text and "You decide when to run" in man.text
+    assert "the dice make every call" in dice.text and "1–24 with GREEN LIGHT" in dice.text
+    assert "22+" in dice.text and "22+" not in man.text
