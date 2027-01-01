@@ -56,6 +56,13 @@ def page(request, name, **ctx):
     return tpl.TemplateResponse(request, name, {"user": user(request), **ctx})
 
 
+def need_admin(request):
+    """Logged in as an admin, or off to the login page / a 403."""
+    need_login(request)
+    if not user(request)["is_admin"]:
+        raise HTTPException(403, "Admins only.")
+
+
 def need_login(request):
     if not user(request):
         raise HTTPException(status_code=303, headers={"Location": "/login"})
@@ -1134,6 +1141,43 @@ def sim_season_game(request: Request, sim_id: int, n: int):
              "next": f"/sims/season/{sim_id}/game/{n + 1}" if n + 1 < len(log) else None}
     return page(request, "sim_game.html", box=_box_view(box), links=links, seed=None, error=None,
                 replay={"n": n, "day": g["day"], "note": note, "sim": s})
+
+
+# ---------------------------------------------------------------- logos ---
+@app.get("/logo/{team_id}/{year}.svg")
+def team_logo(team_id: int, year: int, t: str = ""):
+    """A club's corner logo for a season: era logo, today's logo, or a badge (logos.py)."""
+    from . import logos
+    svg, kind = logos.logo_svg(team_id or None, year or None, t)
+    return Response(svg, media_type="image/svg+xml", headers={
+        "Cache-Control": "public, max-age=2592000" if kind != "badge" else "public, max-age=86400",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff",
+        "X-Logo-Source": kind})
+
+
+@app.get("/admin/logos", response_class=HTMLResponse)
+def admin_logos(request: Request):
+    need_admin(request)
+    from . import logos
+    return page(request, "admin_logos.html", eras=logos.review())
+
+
+@app.post("/admin/logos/check")
+def admin_logos_check(request: Request, again: str = Form("")):
+    """Fetch every era logo now (and, with 'again', forget earlier answers first)."""
+    need_admin(request)
+    from . import logos
+    if again:
+        db.forget_logos()
+        logos._MEM.clear()
+    seen = set()
+    for era in logos.review():
+        for s in era["spans"]:
+            if s["kind"] != "badge" and (s["kind"], s["ref"]) not in seen:
+                seen.add((s["kind"], s["ref"]))
+                logos.cached(s["kind"], s["ref"])
+    return RedirectResponse("/admin/logos", 303)
 
 
 @app.get("/rules", response_class=HTMLResponse)

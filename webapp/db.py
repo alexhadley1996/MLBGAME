@@ -164,6 +164,15 @@ sims = Table("sims", meta,
              Column("created", DateTime(timezone=True)))
 
 
+# Team logos fetched once (from Wikimedia Commons or MLB) and served from here.
+logos = Table("logo_cache", meta,
+              Column("key", String(300), primary_key=True),   # "commons:<file>" or "mlb:<team id>"
+              Column("svg", Text),
+              Column("ok", Boolean),                          # False: not usable (see note)
+              Column("note", Text),                           # license, or why it was refused
+              Column("fetched", DateTime(timezone=True)))
+
+
 # Curated card photos (Showdown Bot style): card-ready JPEGs (about 1200 px on
 # the long edge, ~80-150 KB) stored in the database, so /photo serves them
 # instantly with no outside requests. Filled whenever someone picks, pastes or
@@ -601,6 +610,32 @@ def iter_built(year, regression, version):
         for part in res.partitions(200):
             for r in part:
                 yield r[0], r[1], r[2]
+
+
+# ------------------------------------------------------------ logos ---
+def get_logo(key):
+    with engine.connect() as con:
+        r = con.execute(select(logos).where(logos.c.key == key)).mappings().first()
+    return dict(r) if r else None
+
+
+def put_logo(key, svg, ok, note):
+    row = {"svg": svg, "ok": bool(ok), "note": note or "", "fetched": now()}
+    with engine.begin() as con:
+        done = con.execute(logos.update().where(logos.c.key == key).values(**row)).rowcount
+        if not done:
+            con.execute(insert(logos).values(key=key, **row))
+
+
+def list_logos():
+    cols = [c for c in logos.c if c.name != "svg"]
+    with engine.connect() as con:
+        return [dict(r) for r in con.execute(select(*cols)).mappings().all()]
+
+
+def forget_logos():
+    with engine.begin() as con:
+        con.execute(logos.delete())
 
 
 # ------------------------------------------------------------- sims ---

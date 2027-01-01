@@ -1294,3 +1294,14 @@ body:has(#ver-m:checked) .v-dice, body:has(#ver-d:checked) .v-manager { display:
   .box-table tbody th { white-space: normal; font-size: 0.86rem; }
   .box-table thead th:first-child { font-size: 0.72rem; }
 }
+
+/* Admin: team logos by era */
+.logo-lede { max-width: 50rem; }
+.logo-actions { gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.logo-table th[scope="rowgroup"] { text-align: left; vertical-align: top; background: none; text-transform: none;
+  letter-spacing: 0; color: var(--ink); font-size: 0.95rem; border-bottom: 1px dashed rgba(138, 150, 142, 0.7); }
+.logo-era { display: block; font-weight: 400; color: var(--quiet); font-size: 0.82rem; }
+.logo-table td { vertical-align: middle; }
+.logo-thumb { display: block; width: 36px; height: 36px; object-fit: contain; }
+.logo-ok { color: var(--green-deep); font-weight: 700; }
+.logo-bad { color: var(--dd-red); }

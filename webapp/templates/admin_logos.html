@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% set active = 'admin' %}
+{% block title %}Team logos by era · Diamond Dice{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="kicker"><a href="/admin">Accounts</a></p>
+  <h1>Team logos by era</h1>
+  <p class="lede logo-lede">What the corner logo shows for each era in the color table. Era logos come from Wikimedia Commons and are kept only if Commons lists them as public domain or Creative Commons. Seasons that match a team's look today get its current MLB logo. Everything else gets a plain badge in the era colors, never today's logo.</p>
+</div>
+
+<form method="post" action="/admin/logos/check" class="row logo-actions">
+  <button class="btn btn-primary">Fetch every logo now</button>
+  <button class="btn" name="again" value="1">Forget and check again</button>
+</form>
+<p class="quiet">Each logo is fetched once, the first time a card needs it, then served from the database. "Fetch every logo now" does them all at once so you can see the results here.</p>
+
+<div class="table-wrap">
+<table class="ledger logo-table">
+  <thead><tr><th scope="col">Era (from the color table)</th><th scope="col">Seasons</th><th scope="col">Logo</th><th scope="col">Comes from</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for era in eras %}
+    {% for s in era.spans %}
+    <tr>
+      {% if loop.first %}<th scope="rowgroup" rowspan="{{ era.spans|length }}">{{ era.name }}<span class="logo-era">{{ era.from }}–{{ era.to or 'now' }}</span></th>{% endif %}
+      <td>{{ s.from }}{% if s.to != s.from %}–{{ s.to }}{% endif %}</td>
+      <td><img class="logo-thumb" src="{{ s.url }}" alt="" width="36" height="36" loading="lazy"></td>
+      <td>{% if s.kind == 'commons' %}Commons: {{ s.ref }}{% elif s.kind == 'mlb' %}MLB current logo{% else %}Badge{% endif %}</td>
+      <td class="{% if s.status == 'ok' %}logo-ok{% elif s.kind != 'badge' and s.status != 'not checked yet' %}logo-bad{% endif %}">{{ s.status }}</td>
+    </tr>
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

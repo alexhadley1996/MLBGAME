@@ -303,9 +303,10 @@ def team_info(abbr, year=None):
     return info
 
 
-def logo_url(team):
-    tid = team.get("id")
-    return f"https://www.mlbstatic.com/team-logos/{tid}.svg" if tid else ""
+def logo_url(team, year=None, code=""):
+    """The corner logo for a club's season, served by this site (see logos.py)."""
+    from .logos import url
+    return url(team.get("id"), year, code)
 
 
 def photo_urls(mlbam, year=None, kind=None, stamp=None, team=None):
@@ -519,7 +520,7 @@ def _logos(card):
     out = []
     for a in abbrs:
         t = team_info(a, card.get("year"))
-        out.append({"abbr": (a or "MLB")[:3], "url": logo_url(t), "name": t.get("name", a)})
+        out.append({"abbr": (a or "MLB")[:3], "url": logo_url(t, card.get("year"), a), "name": t.get("name", a)})
     return out
 
 
@@ -563,7 +564,7 @@ def card_face(card, mlbam=None):
         "photo_focus_y": framing.get("focus_y", 18.0),
         "photo_zoom": framing.get("zoom", 1.0),
         "photo_style": photo_style,
-        "logo": logo_url(team),
+        "logo": logo_url(team, year, card.get("team")),
         "team": team,
         "colors": card_colors(team, year),
         "chart_color": chart_color(team, year),

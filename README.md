@@ -46,6 +46,14 @@ then open http://localhost:8000 (the setup code is `test`).
   gold and says Houston Astros, a 1994 Expos card says Montreal Expos. Both
   tables are plain rows to hand-edit; a test keeps name bars dark enough for
   white lettering and eras from overlapping.
+- **Era logos** (`webapp/logos.py`): the corner logo follows the card's season too.
+  `CARD_LOGO_ERAS` lists Wikimedia Commons cap logos by era; the site checks each
+  file's license with Commons the first time (public domain or Creative Commons
+  only), then serves it from the database (`logo_cache` table) at `/logo/<team
+  id>/<season>.svg`. Seasons that match a team's look today get its current MLB
+  logo, fetched once the same way. Every other era gets a plain badge with the
+  club's code in its era colors, never today's logo. Admin → "Check team logos
+  by era" shows what each era gets and fetches them all on demand.
 - **Rules**: both versions, cheat sheets, and printable rules cards.
 - **How ratings work** (`/ratings`) and each card's "How this card was built".
 

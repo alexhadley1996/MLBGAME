@@ -35,7 +35,7 @@ def test_team_map_covers_thirty_clubs():
 def test_hitter_face_layout():
     face = card_face(_cards()["h"], 683002)
     assert face["hitter"] and face["name"] == "GUNNAR HENDERSON"
-    assert face["logo"].endswith("/team-logos/110.svg")
+    assert face["logo"] == "/logo/110/2026.svg?t=BAL"           # served by the site, matched to the season
     assert face["photo"].startswith("/photo/683002/2026/hitter")
     assert face["photo_focus"] in ("auto", "top", "center")
     assert "photo_style" in face
