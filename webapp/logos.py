@@ -6,8 +6,9 @@ Where a club's logo comes from for a season:
      public domain or Creative Commons; after that it's served from the database.
   2. Seasons the color table treats as today's look (no CARD_COLOR_ERAS row): the
      club's current MLB logo, also fetched once and kept.
-  3. Anything else: a plain badge with the club's code in its era colors. Never
-     today's logo on an old card.
+  3. Anything else: the closest logo the club has (one from the same color era,
+     else the nearest era's, else today's MLB logo).
+A plain badge in the era colors shows only if no logo at all can be downloaded.
 Nothing outside is called when a card is shown, only the first time a logo is
 needed (or a day after a failed try).
 """
@@ -63,7 +64,7 @@ MLB_LOGO = "https://www.mlbstatic.com/team-logos/{id}.svg"
 FREE_LICENSE = re.compile(r"^(pd|cc0|cc-|cc\s|public domain)", re.I)
 UNSAFE = re.compile(r"<script|javascript:|<foreignObject|\son[a-z]+\s*=|<iframe|<embed|<object", re.I)
 MAX_BYTES = 400_000
-RETRY_FAILED = timedelta(days=1)          # network trouble: try again tomorrow
+RETRY_FAILED = timedelta(hours=1)         # network trouble: try again in an hour
 RETRY_REFUSED = timedelta(days=30)        # not a free license (or unsafe): look again in a month
 TIMEOUT = 5.0
 _MEM = {}                                 # key -> (svg or None, checked at)
@@ -81,24 +82,84 @@ def _rows_by_id():
     return out
 
 
-def source(team_id, year):
-    """("commons", (files to try)) | ("mlb", team id) | ("badge", None) for a club's season."""
+# First season of each franchise (the seasons before it aren't "today's look").
+FOUNDED = {"ARI": 1998, "ATL": 1871, "BAL": 1901, "BOS": 1901, "CHC": 1876, "CWS": 1901, "CIN": 1882,
+           "CLE": 1901, "COL": 1993, "DET": 1901, "HOU": 1962, "KC": 1969, "LAA": 1961, "LAD": 1884,
+           "MIA": 1993, "MIL": 1969, "MIN": 1901, "NYM": 1962, "NYY": 1901, "ATH": 1901, "PHI": 1883,
+           "PIT": 1882, "SD": 1969, "SF": 1883, "SEA": 1977, "STL": 1882, "TB": 1998, "TEX": 1961,
+           "TOR": 1977, "WSH": 1969}
+
+
+def _founded(team_id):
+    from .cardface import TEAMS
+    return min((y for k, y in FOUNDED.items() if TEAMS.get(k, {}).get("id") == team_id), default=1871)
+
+
+def _spans(team_id):
+    """A club's logos as [(first, last, [(kind, ref), ...])]: its era logos, plus
+    today's MLB logo for every stretch that matches today's look."""
+    from .cardface import _ERAS_BY_ID, _era
+    _era(team_id, 2000)                                   # fills the color-era index
+    out = []
+    for start, end, title in _rows_by_id().get(team_id, []):
+        if title == TODAY:
+            out.append((start, end, [("mlb", team_id)]))
+        else:
+            files = (title,) if isinstance(title, str) else tuple(title)
+            out.append((start, end, [("commons", f) for f in files]))
+    covered = sorted((r[1], r[2] or 9999) for r in _ERAS_BY_ID.get(team_id, []))
+    y = _founded(team_id)
+    for a, b in covered + [(10000, 10000)]:               # gaps between color eras = today's look
+        if y < a:
+            out.append((y, a - 1, [("mlb", team_id)]))
+        y = max(y, b + 1)
+    return out
+
+
+def _gap(a, b, c, d):
+    """Seasons between two stretches (0 if they overlap)."""
+    return 0 if a <= d and c <= b else (c - b if c > b else a - d)
+
+
+def choices(team_id, year):
+    """Logos to try for a club's season, best first: its own era's logo; else the
+    closest logo the club has (one from the same color era first, then the
+    nearest era, judged over the whole color era so a card never switches logos
+    mid-era); today's MLB logo last. Empty for an unknown club."""
     from .cardface import _era
     if not team_id:
-        return "badge", None
+        return []
     try:
         year = int(year) if year else None
     except (TypeError, ValueError):
         year = None
-    if year:
-        for start, end, title in _rows_by_id().get(team_id, []):
-            if start <= year <= end:
-                if title == TODAY:
-                    return "mlb", team_id
-                return "commons", (title,) if isinstance(title, str) else tuple(title)
-        if _era(team_id, year):           # an old look with no free era logo
-            return "badge", None
-    return "mlb", team_id
+    if not year:
+        return [("mlb", team_id)]
+    spans = _spans(team_id)
+    era = _era(team_id, year)
+    if era:
+        lo, hi = era[1], era[2] or 9999
+    else:
+        lo = hi = year
+    own = [c for a, b, cs in spans if a <= year <= b for c in cs]
+    rest = sorted((sp for sp in spans if not (sp[0] <= year <= sp[1])),
+                  key=lambda sp: (_gap(lo, hi, sp[0], sp[1]), _gap(year, year, sp[0], sp[1]), -sp[0]))
+    out = []
+    for c in own + [c for sp in rest for c in sp[2]] + [("mlb", team_id)]:
+        if c not in out:
+            out.append(c)
+    return out
+
+
+def source(team_id, year):
+    """The logo a club's season gets first: ("commons", file) | ("mlb", team id) | ("badge", None)."""
+    c = choices(team_id, year)
+    return c[0] if c else ("badge", None)
+
+
+def is_own(team_id, year):
+    """Does this season have its own era logo (not a stand-in from a nearby era)?"""
+    return any(a <= int(year) <= b for a, b, _ in _spans(team_id)) if team_id and year else True
 
 
 # ---------------------------------------------------------------- badge ---
@@ -230,10 +291,10 @@ def cached(kind, ref):
 
 
 def logo_svg(team_id, year, code=""):
-    """(svg, where it came from) for a club's season; a badge when nothing else fits."""
-    kind, ref = source(team_id, year)
-    for one in (ref if kind == "commons" else (ref,) if kind == "mlb" else ()):
-        svg = cached(kind, one)
+    """(svg, where it came from) for a club's season. The badge only if no logo at
+    all can be had (an unknown club, or every download failing; tried again in an hour)."""
+    for kind, ref in choices(team_id, year):
+        svg = cached(kind, ref)
         if svg:
             return svg, kind
     return badge_svg(team_id, year, code), "badge"
@@ -248,7 +309,7 @@ def url(team_id, year, code=""):
 
 # ---------------------------------------------------------- for review ---
 def review():
-    """Every era for the admin page: what the card shows and why."""
+    """Every era for the admin page: which logo the card shows and whether it passed."""
     from .cardface import CARD_COLOR_ERAS, TEAMS
     from . import db
     notes = {r["key"]: r for r in db.list_logos()}
@@ -257,35 +318,37 @@ def review():
         tid = TEAMS.get(team, {}).get("id")
         spans = []
         y = start
-        while y <= (end or start):
-            kind, ref = source(tid, y)
+        last = end or start
+        while y <= last:
+            cs, own = choices(tid, y), is_own(tid, y)
             z = y
-            while z + 1 <= (end or start) and source(tid, z + 1) == (kind, ref):
+            while z + 1 <= last and choices(tid, z + 1) == cs and is_own(tid, z + 1) == own:
                 z += 1
-            keys = [f"commons:{t}" for t in ref] if kind == "commons" else [f"mlb:{ref}"] if kind == "mlb" else []
-            rows = [notes.get(k) for k in keys]
-            good = [k.split(":", 1)[1] for k, r in zip(keys, rows) if r and r["ok"]]
-            if kind == "badge":
-                status = "badge (no free logo for this era)"
-            elif good:
-                status = "ok" if len(keys) == 1 else f"ok ({good[0]})"
-            elif any(r is None for r in rows):
-                status = "not checked yet"
+            shown, status = None, "not checked yet"
+            for kind, ref in cs:
+                row = notes.get(f"{kind}:{ref}")
+                if row is None:
+                    shown = shown or (kind, ref)
+                    break
+                if row["ok"]:
+                    shown, status = (kind, ref), "ok"
+                    break
             else:
-                status = "; ".join(r["note"] for r in rows)
-            shown = " or ".join(ref) if kind == "commons" else ref
-            spans.append({"from": y, "to": z, "kind": kind, "ref": shown, "refs": keys, "status": status,
-                          "url": url(tid, y, team)})
+                status = "no logo could be downloaded (badge for now)"
+            kind, ref = shown or cs[0]
+            spans.append({"from": y, "to": z, "kind": kind, "own": own,
+                          "ref": ref if kind == "commons" else "today's MLB logo",
+                          "refs": [f"{k}:{r}" for k, r in cs], "status": status, "url": url(tid, y, team)})
             y = z + 1
         out.append({"team": team, "name": name, "from": start, "to": end, "spans": spans})
     return out
 
 
-def badge_eras():
-    """[(team name, first season, last season)] that show the badge by design."""
+def stand_in_eras():
+    """[(team name, first, last, logo used)] that borrow the closest logo the club has."""
     out = []
     for era in review():
         for s in era["spans"]:
-            if s["kind"] == "badge":
-                out.append((era["name"], s["from"], s["to"]))
+            if not s["own"]:
+                out.append((era["name"], s["from"], s["to"], s["ref"]))
     return out

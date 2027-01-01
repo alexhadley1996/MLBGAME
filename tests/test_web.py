@@ -739,9 +739,9 @@ def test_logo_route_and_admin_page(monkeypatch):
     monkeypatch.setattr(logos, "_fetch_mlb", lambda i: (fake, "MLB's current logo", True))
     logos._MEM.clear()
     db.forget_logos()
-    r = c.get(f"/logo/{TEAMS['HOU']['id']}/1986.svg?t=HOU")
+    r = c.get(f"/logo/{TEAMS['HOU']['id']}/1986.svg?t=HOU")           # no 1986 logo: the closest Astros one
     assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
-    assert r.headers["x-logo-source"] == "badge" and ">HOU<" in r.text and "#C2501A" in r.text
+    assert r.headers["x-logo-source"] == "mlb" and r.text == fake
     assert "default-src 'none'" in r.headers["content-security-policy"]
     r = c.get(f"/logo/{TEAMS['MON']['id']}/1994.svg?t=MON")
     assert r.headers["x-logo-source"] == "commons" and r.text == fake and "max-age=2592000" in r.headers["cache-control"]
@@ -749,7 +749,7 @@ def test_logo_route_and_admin_page(monkeypatch):
     assert c.get("/logo/0/1990.svg?t=XYZ").headers["x-logo-source"] == "badge"      # unknown club
     page_ = c.get("/admin/logos")
     assert page_.status_code == 200 and "Team logos by era" in page_.text and "Montreal Expos" in page_.text
-    assert "Badge" in page_.text and "Commons: Montreal Expos Cap Logo (1992 to 2004).svg" in page_.text
+    assert "(closest we have)" in page_.text and "Commons: Montreal Expos Cap Logo (1992 to 2004).svg" in page_.text
     r = c.post("/admin/logos/check", data={}, follow_redirects=True)
     assert r.status_code == 200 and 'class="logo-ok">ok<' in r.text
     assert 'href="/admin/logos"' in c.get("/admin").text

@@ -52,9 +52,10 @@ then open http://localhost:8000 (the setup code is `test`).
   file's license with Commons the first time (public domain or Creative Commons
   only), then serves it from the database (`logo_cache` table) at `/logo/<team
   id>/<season>.svg`. Seasons that match a team's look today get its current MLB
-  logo, fetched once the same way. Every other era gets a plain badge with the
-  club's code in its era colors, never today's logo. Admin → "Check team logos
-  by era" shows what each era gets and fetches them all on demand.
+  logo, fetched once the same way. An era with no logo of its own borrows the
+  closest one the team has (same color era first, then the nearest era, then
+  today's). A plain badge shows only if no logo at all can be downloaded. Admin →
+  "Check team logos by era" shows what each era gets and fetches them all on demand.
 - **Rules**: both versions, cheat sheets, and printable rules cards.
 - **How ratings work** (`/ratings`) and each card's "How this card was built".
 
