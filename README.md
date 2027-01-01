@@ -39,6 +39,13 @@ then open http://localhost:8000 (the setup code is `test`).
   to the cards alone if those tables can't be had. The engine is
   `showdown/sims.py` (outside the card version); team building is
   `webapp/simdata.py`; seasons run in `webapp/simjob.py`, one at a time.
+- **Card colors by era**: `webapp/cardface.py` has `CARD_COLORS` (today's look,
+  one row per club) and `CARD_COLOR_ERAS` (club, first and last season, the
+  team's name then, name bar / strip / chart colors). A card uses the era row
+  for its season, else today's row, so a 1986 Astros card is rainbow orange and
+  gold and says Houston Astros, a 1994 Expos card says Montreal Expos. Both
+  tables are plain rows to hand-edit; a test keeps name bars dark enough for
+  white lettering and eras from overlapping.
 - **Rules**: both versions, cheat sheets, and printable rules cards.
 - **How ratings work** (`/ratings`) and each card's "How this card was built".
 

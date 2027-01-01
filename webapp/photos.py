@@ -574,7 +574,7 @@ def wikimedia_candidates(name, limit=5, year=None, team=None):
         pass
     if len(ranked) < limit:
         from .cardface import team_info
-        team_name = team_info(team).get("name") if team else ""
+        team_name = team_info(team, year).get("name") if team else ""
         queries = []
         if team_name and year:
             queries.append(f"{name} {team_name} {year}")

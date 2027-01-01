@@ -55,7 +55,36 @@ TEAMS = {
     "WSH": {"id": 120, "name": "Washington Nationals", "primary": "#AB0003", "banner": "#AB0003", "accent": "#14225A"},
     "WSN": {"id": 120, "name": "Washington Nationals", "primary": "#AB0003", "banner": "#AB0003", "accent": "#14225A"},
     "WAS": {"id": 120, "name": "Washington Nationals", "primary": "#AB0003", "banner": "#AB0003", "accent": "#14225A"},
+    # Old identities. Their era colors come from CARD_COLOR_ERAS; these are for when no season is known.
+    "MON": {"id": 120, "name": "Montreal Expos", "primary": "#E4002B", "banner": "#003DA5", "accent": "#E4002B"},
+    "SEP": {"id": 158, "name": "Seattle Pilots", "primary": "#FFC72C", "banner": "#003087", "accent": "#FFC72C"},
+    "MLN": {"id": 144, "name": "Milwaukee Braves", "primary": "#CE1141", "banner": "#13274F", "accent": "#CE1141"},
+    "BSN": {"id": 144, "name": "Boston Braves", "primary": "#CE1141", "banner": "#13274F", "accent": "#CE1141"},
+    "BRO": {"id": 119, "name": "Brooklyn Dodgers", "primary": "#EF3E42", "banner": "#005A9C", "accent": "#EF3E42"},
+    "NYG": {"id": 137, "name": "New York Giants", "primary": "#FD5A1E", "banner": "#27251F", "accent": "#FD5A1E"},
+    "SLB": {"id": 110, "name": "St. Louis Browns", "primary": "#F26722", "banner": "#4A2C1E", "accent": "#F26722"},
+    "PHA": {"id": 133, "name": "Philadelphia Athletics", "primary": "#C4CED4", "banner": "#0C2C6B", "accent": "#C4CED4"},
+    "KCA": {"id": 133, "name": "Kansas City Athletics", "primary": "#EFB21E", "banner": "#003831", "accent": "#EFB21E"},
+    "WS1": {"id": 142, "name": "Washington Senators", "primary": "#C8102E", "banner": "#13294B", "accent": "#C8102E"},
+    "WSA": {"id": 140, "name": "Washington Senators", "primary": "#C8102E", "banner": "#13294B", "accent": "#C8102E"},
+    "WS2": {"id": 140, "name": "Washington Senators", "primary": "#C8102E", "banner": "#13294B", "accent": "#C8102E"},
 }
+
+# Codes that meant a different club in some seasons (the franchise moved, and
+# another club later took the code).
+def _season_code(key, year):
+    if year:
+        if key == "MIL" and 1953 <= year <= 1965:
+            return "MLN"                         # Milwaukee Braves, not the Brewers
+        if key in ("WSH", "WAS", "WSN") and year <= 1960:
+            return "WS1"                         # first Senators (became the Twins)
+        if key in ("WSH", "WAS", "WSN") and 1961 <= year <= 1971:
+            return "WSA"                         # second Senators (became the Rangers)
+        if key == "SEA" and year == 1969:
+            return "SEP"                         # Seattle Pilots (became the Brewers)
+        if key in ("KC", "KCR") and 1955 <= year <= 1967:
+            return "KCA"                         # Kansas City Athletics
+    return key
 
 FALLBACK_TEAM = {
     "id": None, "name": "Unknown club", "primary": "#334155",
@@ -140,6 +169,85 @@ CARD_COLORS = {
 _CARD_COLORS_BY_ID = {}
 
 
+# Team looks by era, so a card wears its club's colors from that season.
+# Each row: team (its CARD_COLORS key), first season, last season, the team's
+# name then, and the card colors: name bar, strip, chart. A season no row
+# covers uses the team's CARD_COLORS row and today's name. Edit freely; keep
+# name bars dark enough for white lettering (a test checks).
+CARD_COLOR_ERAS = [
+    # team   from  to    team name then                    name bar   strip      chart
+    ("ARI", 1998, 2006, "Arizona Diamondbacks",          "#5F259F", "#00A3AD", "#5F259F"),  # purple / teal
+    ("ATH", 1901, 1954, "Philadelphia Athletics",        "#0C2C6B", "#E8E8E8", "#0C2C6B"),  # blue / white
+    ("ATH", 1955, 1962, "Kansas City Athletics",         "#13294B", "#C8102E", "#13294B"),  # navy / red
+    ("ATH", 1963, 1967, "Kansas City Athletics",         "#003831", "#EFB21E", "#003831"),  # Finley's green / gold
+    ("ATH", 1968, 2024, "Oakland Athletics",             "#003831", "#EFB21E", "#003831"),  # green / gold
+    ("ATL", 1901, 1952, "Boston Braves",                 "#13274F", "#CE1141", "#13274F"),  # navy / red
+    ("ATL", 1953, 1965, "Milwaukee Braves",              "#13274F", "#CE1141", "#13274F"),  # navy / red
+    ("ATL", 1972, 1986, "Atlanta Braves",                "#0047BB", "#CE1141", "#0047BB"),  # royal blue / red
+    ("BAL", 1902, 1953, "St. Louis Browns",              "#4A2C1E", "#F26722", "#4A2C1E"),  # brown / orange
+    ("CLE", 1915, 2021, "Cleveland Indians",             "#112D4B", "#E31937", "#112D4B"),  # navy / red
+    ("CWS", 1901, 1970, "Chicago White Sox",             "#13294B", "#C8102E", "#13294B"),  # navy / red
+    ("CWS", 1971, 1975, "Chicago White Sox",             "#C8102E", "#13294B", "#C8102E"),  # red pinstripe years
+    ("CWS", 1976, 1990, "Chicago White Sox",             "#13294B", "#C8102E", "#13294B"),  # navy / red
+    ("HOU", 1962, 1964, "Houston Colt .45s",             "#0C2340", "#F26722", "#0C2340"),  # navy / orange
+    ("HOU", 1965, 1974, "Houston Astros",                "#0C2340", "#F26722", "#0C2340"),  # Astrodome navy / orange
+    ("HOU", 1975, 1993, "Houston Astros",                "#C2501A", "#FDB827", "#C2501A"),  # rainbow orange / gold
+    ("HOU", 1994, 1999, "Houston Astros",                "#0C2340", "#BFA15F", "#0C2340"),  # navy / metallic gold
+    ("HOU", 2000, 2012, "Houston Astros",                "#9A3324", "#D9C8A3", "#3D3B36"),  # brick red / sand / black
+    ("LAA", 1961, 1964, "Los Angeles Angels",            "#13274F", "#BA0021", "#13274F"),  # navy / red
+    ("LAA", 1965, 1996, "California Angels",             "#0C2340", "#BA0021", "#0C2340"),  # navy / red
+    ("LAA", 1997, 2001, "Anaheim Angels",                "#1B365D", "#8DAFDC", "#1B365D"),  # navy / periwinkle
+    ("LAA", 2002, 2004, "Anaheim Angels",                "#BA0021", "#003263", "#BA0021"),  # red / navy
+    ("LAA", 2005, 2015, "Los Angeles Angels of Anaheim", "#BA0021", "#003263", "#BA0021"),  # red / navy
+    ("LAD", 1901, 1957, "Brooklyn Dodgers",              "#005A9C", "#EF3E42", "#005A9C"),  # blue / red
+    ("MIA", 1993, 2011, "Florida Marlins",               "#1A1A1A", "#00A6A6", "#00797A"),  # black / teal
+    ("MIA", 2012, 2018, "Miami Marlins",                 "#1A1A1A", "#F26522", "#3D3B36"),  # black / orange
+    ("MIL", 1969, 1969, "Seattle Pilots",                "#003087", "#FFC72C", "#003087"),  # royal blue / gold
+    ("MIL", 1970, 1993, "Milwaukee Brewers",             "#0046AD", "#FFC52F", "#0046AD"),  # royal blue / gold (ball-and-glove)
+    ("MIL", 1994, 1999, "Milwaukee Brewers",             "#0A2351", "#1F6F4A", "#0A2351"),  # navy / green
+    ("MIL", 2000, 2019, "Milwaukee Brewers",             "#12284B", "#B6922E", "#12284B"),  # navy / metallic gold
+    ("MIN", 1901, 1960, "Washington Senators",           "#13294B", "#C8102E", "#13294B"),  # navy / red
+    ("NYY", 1903, 1912, "New York Highlanders",          "#0C2340", "#C4CED4", "#0C2340"),  # navy / silver
+    ("PHI", 1970, 1991, "Philadelphia Phillies",         "#6F263D", "#8DB9CA", "#6F263D"),  # maroon / powder blue
+    ("PIT", 1901, 1947, "Pittsburgh Pirates",            "#13294B", "#C8102E", "#13294B"),  # navy / red, before black and gold
+    ("SD",  1969, 1984, "San Diego Padres",              "#4F3321", "#FFC425", "#4F3321"),  # brown / gold
+    ("SD",  1985, 1990, "San Diego Padres",              "#3E2312", "#F26722", "#3E2312"),  # brown / orange
+    ("SD",  1991, 2003, "San Diego Padres",              "#002D62", "#F26722", "#002D62"),  # navy / orange
+    ("SD",  2004, 2011, "San Diego Padres",              "#002D62", "#C9B183", "#002D62"),  # navy / sand
+    ("SD",  2012, 2019, "San Diego Padres",              "#0C2340", "#D6D6D6", "#0C2340"),  # navy / white
+    ("SEA", 1977, 1992, "Seattle Mariners",              "#0033A0", "#FFC72C", "#0033A0"),  # royal blue / gold
+    ("SF",  1901, 1957, "New York Giants",               "#27251F", "#FD5A1E", "#3D3B36"),  # black / orange
+    ("TB",  1998, 2000, "Tampa Bay Devil Rays",          "#3F2A7A", "#00A3AD", "#3F2A7A"),  # purple / teal
+    ("TB",  2001, 2007, "Tampa Bay Devil Rays",          "#1A1A1A", "#2E8540", "#1F4D36"),  # black / green
+    ("TEX", 1961, 1971, "Washington Senators",           "#13294B", "#C8102E", "#13294B"),  # navy / red
+    ("TOR", 1977, 1996, "Toronto Blue Jays",             "#134A8E", "#9BC4E2", "#134A8E"),  # royal / powder blue
+    ("TOR", 1997, 2003, "Toronto Blue Jays",             "#0E2C5E", "#C6011F", "#0E2C5E"),  # navy / red
+    ("TOR", 2004, 2011, "Toronto Blue Jays",             "#1A1A1A", "#A5ACAF", "#1B3F7A"),  # black / silver / blue
+    ("WSH", 1969, 2004, "Montreal Expos",                "#003DA5", "#E4002B", "#003DA5"),  # royal blue / red
+    ("WSH", 2005, 2010, "Washington Nationals",          "#AB0003", "#C9A464", "#AB0003"),  # red / gold
+]
+_ERAS_BY_ID = {}
+
+
+def _era(team_id, year):
+    """The era row covering a club's season, or None."""
+    if not team_id or not year:
+        return None
+    if not _ERAS_BY_ID:
+        for row in CARD_COLOR_ERAS:
+            tid = TEAMS.get(row[0], {}).get("id")
+            if tid:
+                _ERAS_BY_ID.setdefault(tid, []).append(row)
+    try:
+        year = int(year)
+    except (TypeError, ValueError):
+        return None
+    for row in _ERAS_BY_ID.get(team_id, []):
+        if row[1] <= year <= (row[2] or 9999):
+            return row
+    return None
+
+
 def _luminance(h):
     def lin(c):
         c /= 255
@@ -154,13 +262,15 @@ def _contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-def card_colors(team):
-    """{"namebar", "strip", "chart", "strip_light"} for a team (franchise row, or worked out)."""
+def card_colors(team, year=None):
+    """{"namebar", "strip", "chart", "strip_light"} for a team in a season: its era row,
+    else its CARD_COLORS row, else worked out from the team's own colors."""
     if not _CARD_COLORS_BY_ID:
         for ab, cols in CARD_COLORS.items():
             if ab in TEAMS:
                 _CARD_COLORS_BY_ID[TEAMS[ab]["id"]] = cols
-    cols = _CARD_COLORS_BY_ID.get(team.get("id"))
+    era = _era(team.get("id"), year)
+    cols = era[4:7] if era else _CARD_COLORS_BY_ID.get(team.get("id"))
     if not cols:                         # unknown team: darkest color / lightest color
         found = sorted({(team.get(k) or "#1F2937").upper() for k in ("primary", "banner", "accent")}, key=_luminance)
         cols = (found[0], found[-1], found[0])
@@ -169,17 +279,28 @@ def card_colors(team):
             "strip_light": _contrast(strip, "#111827") > _contrast(strip, "#FFFFFF")}
 
 
-def chart_color(team):
-    return card_colors(team)["chart"]
+def chart_color(team, year=None):
+    return card_colors(team, year)["chart"]
 
 
-def strip_color(team):
-    return card_colors(team)["strip"]
+def strip_color(team, year=None):
+    return card_colors(team, year)["strip"]
 
 
-def team_info(abbr):
+def team_info(abbr, year=None):
+    """A club by its code. With a season: the club as it was then (name and trim colors)."""
     key = (abbr or "").strip().upper()
-    return TEAMS.get(key, {**FALLBACK_TEAM, "name": key or FALLBACK_TEAM["name"]})
+    try:
+        year = int(year) if year else None
+    except (TypeError, ValueError):
+        year = None
+    key = _season_code(key, year)
+    info = TEAMS.get(key, {**FALLBACK_TEAM, "name": key or FALLBACK_TEAM["name"]})
+    era = _era(info.get("id"), year)
+    if era:
+        name, namebar, strip = era[3], era[4], era[5]
+        info = {**info, "name": name, "banner": namebar, "primary": strip, "accent": strip}
+    return info
 
 
 def logo_url(team):
@@ -397,13 +518,13 @@ def _logos(card):
     abbrs = [a for a in (card.get("teams") or []) if a][:2] or [card.get("team") or ""]
     out = []
     for a in abbrs:
-        t = team_info(a)
+        t = team_info(a, card.get("year"))
         out.append({"abbr": (a or "MLB")[:3], "url": logo_url(t), "name": t.get("name", a)})
     return out
 
 
 def card_face(card, mlbam=None):
-    team = team_info(card.get("team"))
+    team = team_info(card.get("team"), card.get("year"))
     name = (card.get("name") or "").upper()
     year, kind = card.get("year"), card.get("kind")
     stamp, focus = None, "auto"
@@ -444,9 +565,9 @@ def card_face(card, mlbam=None):
         "photo_style": photo_style,
         "logo": logo_url(team),
         "team": team,
-        "colors": card_colors(team),
-        "chart_color": chart_color(team),
-        "strip_color": strip_color(team),
+        "colors": card_colors(team, year),
+        "chart_color": chart_color(team, year),
+        "strip_color": strip_color(team, year),
         "logos": _logos(card),
         "attrs": _attr_tokens(card),
         "attr_groups": attr_groups(card),
