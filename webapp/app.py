@@ -1151,7 +1151,7 @@ def team_logo(team_id: int, year: int, t: str = ""):
     svg, kind = logos.logo_svg(team_id or None, year or None, t)
     return Response(svg, media_type="image/svg+xml", headers={
         "Cache-Control": "public, max-age=2592000" if kind != "badge" else "public, max-age=86400",
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
         "X-Content-Type-Options": "nosniff",
         "X-Logo-Source": kind})
 
@@ -1174,9 +1174,11 @@ def admin_logos_check(request: Request, again: str = Form("")):
     seen = set()
     for era in logos.review():
         for s in era["spans"]:
-            if s["kind"] != "badge" and (s["kind"], s["ref"]) not in seen:
-                seen.add((s["kind"], s["ref"]))
-                logos.cached(s["kind"], s["ref"])
+            for key in s["refs"]:                      # every candidate, so the page shows them all
+                if key not in seen:
+                    seen.add(key)
+                    kind, ref = key.split(":", 1)
+                    logos.cached(kind, int(ref) if kind == "mlb" else ref)
     return RedirectResponse("/admin/logos", 303)
 
 

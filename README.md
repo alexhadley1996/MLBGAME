@@ -47,7 +47,8 @@ then open http://localhost:8000 (the setup code is `test`).
   tables are plain rows to hand-edit; a test keeps name bars dark enough for
   white lettering and eras from overlapping.
 - **Era logos** (`webapp/logos.py`): the corner logo follows the card's season too.
-  `CARD_LOGO_ERAS` lists Wikimedia Commons cap logos by era; the site checks each
+  `CARD_LOGO_ERAS` lists Wikimedia Commons logos by era (SVG, PNG or GIF, with
+  backups to try in order); the site checks each
   file's license with Commons the first time (public domain or Creative Commons
   only), then serves it from the database (`logo_cache` table) at `/logo/<team
   id>/<season>.svg`. Seasons that match a team's look today get its current MLB

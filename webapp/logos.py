@@ -26,6 +26,11 @@ TODAY = "MLB"     # in CARD_LOGO_ERAS: the club still uses this era's logo, so s
 CARD_LOGO_ERAS = [
     # team   from  to    logo
     ("ATH", 1993, 2024, TODAY),           # Oakland: today's A's logo dates from 1993
+    ("LAA", 1966, 1970, "California Angels logo (1966-1970).svg"),
+    ("LAA", 1971, 1971, "California Angels logo (1971-1972).svg"),
+    ("LAA", 1972, 1988, "California Angels logo (1972-1988).svg"),
+    ("LAA", 1989, 1992, "California Angels logo (1989-1992).svg"),
+    ("LAA", 1993, 1996, "California Angels logo (1993-1996).svg"),
     ("LAA", 2002, 2015, TODAY),           # Anaheim / of Anaheim: the halo A, still used
     ("MIL", 1978, 1993, TODAY),           # ball-and-glove, brought back in 2020
     ("WSH", 2005, 2010, TODAY),           # the curly W, worn since 2005
@@ -35,6 +40,7 @@ CARD_LOGO_ERAS = [
     ("ATL", 1946, 1952, "Boston Braves Cap Logo (1946 to 1952).svg"),
     ("ATL", 1953, 1965, "Milwaukee Braves Cap Logo.svg"),
     ("BAL", 1950, 1951, "St. Louis Browns Cap Logo (1950 to 1951).svg"),
+    ("CLE", 2014, 2021, "Cleveland Indians cap logo.svg"),        # the block C
     ("LAD", 1934, 1936, "Brooklyn Dodgers Cap Logo (1934 to 1936, 1938 to 1955).svg"),
     ("LAD", 1938, 1948, "Brooklyn Dodgers Cap Logo (1934 to 1936, 1938 to 1955).svg"),
     ("LAD", 1949, 1957, "Brooklyn Dodgers Cap Logo (1949 to 1957).svg"),
@@ -43,10 +49,13 @@ CARD_LOGO_ERAS = [
     ("MIN", 1928, 1932, "Washington Senators Cap Logo (1916 to 1925, 1928 to 1932, 1935, 1938 to 1948).svg"),
     ("MIN", 1935, 1935, "Washington Senators Cap Logo (1916 to 1925, 1928 to 1932, 1935, 1938 to 1948).svg"),
     ("MIN", 1938, 1948, "Washington Senators Cap Logo (1916 to 1925, 1928 to 1932, 1935, 1938 to 1948).svg"),
+    ("SD",  1974, 1984, "San Diego Padres Cap (1974 - 1984).svg"),
+    ("SEA", 1977, 1980, "Seattle Mariners cap insignia 1977.gif"),   # the trident M
     ("SF",  1917, 1922, "New York Giants MLB Cap Logo (1917 to 1922, 1928 to 1929).svg"),
     ("SF",  1928, 1929, "New York Giants MLB Cap Logo (1917 to 1922, 1928 to 1929).svg"),
     ("SF",  1949, 1957, "New York Giants MLB Cap Logo (1949 to 1957).svg"),
     ("TEX", 1968, 1971, "Washington Senators Cap Logo (1968 to 1971).svg"),
+    ("WSH", 1969, 1991, ("Montreal Expos Logo.svg", "Montreal Expos logo 150x100.gif")),
     ("WSH", 1992, 2004, "Montreal Expos Cap Logo (1992 to 2004).svg"),
 ]
 
@@ -73,7 +82,7 @@ def _rows_by_id():
 
 
 def source(team_id, year):
-    """("commons", file) | ("mlb", team id) | ("badge", None) for a club's season."""
+    """("commons", (files to try)) | ("mlb", team id) | ("badge", None) for a club's season."""
     from .cardface import _era
     if not team_id:
         return "badge", None
@@ -84,7 +93,9 @@ def source(team_id, year):
     if year:
         for start, end, title in _rows_by_id().get(team_id, []):
             if start <= year <= end:
-                return ("mlb", team_id) if title == TODAY else ("commons", title)
+                if title == TODAY:
+                    return "mlb", team_id
+                return "commons", (title,) if isinstance(title, str) else tuple(title)
         if _era(team_id, year):           # an old look with no free era logo
             return "badge", None
     return "mlb", team_id
@@ -144,7 +155,7 @@ def _fetch_commons(title):
     import requests
     from .photos import _wiki_get, USER_AGENT
     data = _wiki_get({"action": "query", "titles": f"File:{title}", "prop": "imageinfo",
-                      "iiprop": "url|mime|extmetadata",
+                      "iiprop": "url|mime|size|extmetadata",
                       "iiextmetadatafilter": "License|LicenseShortName|UsageTerms"}, retries=1, timeout=TIMEOUT)
     pages = list(((data.get("query") or {}).get("pages") or {}).values())
     if not pages or "missing" in pages[0] or not pages[0].get("imageinfo"):
@@ -155,12 +166,26 @@ def _fetch_commons(title):
     short = (meta.get("LicenseShortName") or {}).get("value", "")
     if not (FREE_LICENSE.search(lic) or FREE_LICENSE.search(short)):
         return None, f"license not free: {short or lic or 'unknown'}", False
-    if info.get("mime") != "image/svg+xml":
-        return None, f"not an SVG ({info.get('mime')})", False
+    mime = info.get("mime")
+    if mime not in ("image/svg+xml", "image/png", "image/gif"):
+        return None, f"not an image we can use ({mime})", False
     r = requests.get(info["url"], timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
     if r.status_code != 200:
         return None, f"download failed ({r.status_code})", False
-    return r.text, f"Wikimedia Commons, {short or lic}", True
+    if mime == "image/svg+xml":
+        return r.text, f"Wikimedia Commons, {short or lic}", True
+    if len(r.content) > MAX_BYTES * 3 // 4:
+        return None, "unsafe or too large", False
+    return (_wrap_raster(r.content, mime, info.get("width") or 100, info.get("height") or 100),
+            f"Wikimedia Commons, {short or lic}", True)
+
+
+def _wrap_raster(data, mime, width, height):
+    """A PNG or GIF inside an SVG, so every logo is served the same way."""
+    import base64
+    w, h = int(width), int(height)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">'
+            f'<image width="{w}" height="{h}" href="data:{mime};base64,{base64.b64encode(data).decode()}"/></svg>')
 
 
 def _lock(key):
@@ -207,8 +232,8 @@ def cached(kind, ref):
 def logo_svg(team_id, year, code=""):
     """(svg, where it came from) for a club's season; a badge when nothing else fits."""
     kind, ref = source(team_id, year)
-    if kind != "badge":
-        svg = cached(kind, ref)
+    for one in (ref if kind == "commons" else (ref,) if kind == "mlb" else ()):
+        svg = cached(kind, one)
         if svg:
             return svg, kind
     return badge_svg(team_id, year, code), "badge"
@@ -237,11 +262,19 @@ def review():
             z = y
             while z + 1 <= (end or start) and source(tid, z + 1) == (kind, ref):
                 z += 1
-            row = notes.get(f"{kind}:{ref}") if kind != "badge" else None
-            status = ("badge (no free logo for this era)" if kind == "badge" else
-                      "not checked yet" if not row else
-                      "ok" if row["ok"] else row["note"])
-            spans.append({"from": y, "to": z, "kind": kind, "ref": ref, "status": status,
+            keys = [f"commons:{t}" for t in ref] if kind == "commons" else [f"mlb:{ref}"] if kind == "mlb" else []
+            rows = [notes.get(k) for k in keys]
+            good = [k.split(":", 1)[1] for k, r in zip(keys, rows) if r and r["ok"]]
+            if kind == "badge":
+                status = "badge (no free logo for this era)"
+            elif good:
+                status = "ok" if len(keys) == 1 else f"ok ({good[0]})"
+            elif any(r is None for r in rows):
+                status = "not checked yet"
+            else:
+                status = "; ".join(r["note"] for r in rows)
+            shown = " or ".join(ref) if kind == "commons" else ref
+            spans.append({"from": y, "to": z, "kind": kind, "ref": shown, "refs": keys, "status": status,
                           "url": url(tid, y, team)})
             y = z + 1
         out.append({"team": team, "name": name, "from": start, "to": end, "spans": spans})
