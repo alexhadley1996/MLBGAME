@@ -17,10 +17,18 @@ import time
 from datetime import datetime, timedelta, timezone
 from html import escape
 
-# Commons files by era. team = the club's CARD_COLORS key; the years are the
-# seasons the logo was worn (a file covering scattered years gets a row per span).
+TODAY = "MLB"     # in CARD_LOGO_ERAS: the club still uses this era's logo, so show today's MLB logo
+
+# Logos by era. team = the club's CARD_COLORS key; the years are the seasons the
+# logo was worn (a file covering scattered years gets a row per span). The last
+# column is a Wikimedia Commons file, or TODAY where the club's logo then is
+# the one it uses now (only the name or trim colors changed).
 CARD_LOGO_ERAS = [
-    # team   from  to    Wikimedia Commons file
+    # team   from  to    logo
+    ("ATH", 1993, 2024, TODAY),           # Oakland: today's A's logo dates from 1993
+    ("LAA", 2002, 2015, TODAY),           # Anaheim / of Anaheim: the halo A, still used
+    ("MIL", 1978, 1993, TODAY),           # ball-and-glove, brought back in 2020
+    ("WSH", 2005, 2010, TODAY),           # the curly W, worn since 2005
     ("ATH", 1951, 1953, "Philadelphia Athletics Cap Logo (1951 to 1953).svg"),
     ("ATH", 1955, 1959, "Kansas City Athletics Cap Logo (1955 to 1959).svg"),
     ("ATH", 1965, 1967, "Kansas City Athletics Cap Logo (1965 to 1967).svg"),
@@ -76,7 +84,7 @@ def source(team_id, year):
     if year:
         for start, end, title in _rows_by_id().get(team_id, []):
             if start <= year <= end:
-                return "commons", title
+                return ("mlb", team_id) if title == TODAY else ("commons", title)
         if _era(team_id, year):           # an old look with no free era logo
             return "badge", None
     return "mlb", team_id

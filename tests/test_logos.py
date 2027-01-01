@@ -45,15 +45,25 @@ def test_each_sample_card_gets_the_right_kind_of_logo():
 
 
 def test_no_old_card_gets_todays_logo():
+    """Only eras marked as still wearing today's logo get it."""
+    today = {(t, y) for t, a, b, logo in logos.CARD_LOGO_ERAS if logo == logos.TODAY for y in range(a, b + 1)}
     for team, start, end, *_ in CARD_COLOR_ERAS:
         for year in range(start, (end or 2026) + 1):
-            assert logos.source(TEAMS[team]["id"], year)[0] != "mlb", f"{team} {year} would show today's logo"
+            if (team, year) not in today:
+                assert logos.source(TEAMS[team]["id"], year)[0] != "mlb", f"{team} {year} would show today's logo"
+
+
+def test_eras_that_still_wear_todays_logo():
+    for abbr, year in (("ANA", 2003), ("LAA", 2010), ("OAK", 2001), ("MIL", 1982), ("WSH", 2008)):
+        assert logos.source(tid(abbr, year), year) == ("mlb", tid(abbr, year)), (abbr, year)
+    for abbr, year in (("ANA", 2000), ("OAK", 1990), ("MIL", 1975), ("MIL", 1996), ("HOU", 1986), ("MON", 1985)):
+        assert logos.source(tid(abbr, year), year)[0] != "mlb", (abbr, year)
 
 
 def test_logo_eras_are_tidy():
     seen = {}
     for team, start, end, title in logos.CARD_LOGO_ERAS:
-        assert team in TEAMS and start <= end and title.endswith(".svg")
+        assert team in TEAMS and start <= end and (title == logos.TODAY or title.endswith(".svg"))
         for s2, e2 in seen.get(team, []):
             assert end < s2 or start > e2, f"{team} {start}-{end} overlaps {s2}-{e2}"
         seen.setdefault(team, []).append((start, end))
