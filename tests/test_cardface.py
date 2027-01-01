@@ -27,8 +27,9 @@ def test_team_map_covers_thirty_clubs():
             "HOU", "KC", "LAA", "LAD", "MIA", "MIL", "MIN", "NYM", "NYY", "ATH",
             "PHI", "PIT", "SD", "SF", "SEA", "STL", "TB", "TEX", "TOR", "WSH"]}
     assert None not in ids and len(ids) == 30
-    unk = team_info("MON")
+    unk = team_info("XYZ")                      # a code no club ever used
     assert unk["id"] is None and unk["banner"]
+    assert team_info("MON")["name"] == "Montreal Expos"
 
 
 def test_hitter_face_layout():
