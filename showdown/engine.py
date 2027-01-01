@@ -20,6 +20,9 @@ from .regress import regress
 from . import running as RUN
 from .closecall import process_targets, settle
 
+# Pitcher charts carry no triples: see config.PITCHER_TRIPLES_FROM_HITTERS.
+PITCHER_LOCKED = ("3B",) if C.PITCHER_TRIPLES_FROM_HITTERS else ()
+
 W = {"AVG": 1, "OBP": 3, "SLG": 2, "K%": 1, "BB%": 1, "HR/650": 4 / 650 ** 2,
      "wOBA": 3, "ROE%": 1}
 
@@ -28,8 +31,9 @@ def _err(got, want):
     return sum(w * (got[k] - want[k]) ** 2 for k, w in W.items() if k in want and k in got)
 
 
-def polish(chart, err_fn, moves=10):
-    """Shift single slots while it improves accuracy (fixes rounding losses)."""
+def polish(chart, err_fn, moves=10, locked=()):
+    """Shift single slots while it improves accuracy (fixes rounding losses).
+    Nothing moves into a locked result."""
     c, best = OrderedDict(chart), err_fn(chart)
     for _ in range(moves):
         move = None
@@ -37,7 +41,7 @@ def polish(chart, err_fn, moves=10):
             if not c[a]:
                 continue
             for b in c:
-                if a == b:
+                if a == b or b in locked:
                     continue
                 c[a] -= 1; c[b] += 1
                 e = err_fn(c)
@@ -87,13 +91,16 @@ def _woba(r, w):
 
 def _fip_core(r):
     outs = 1 - (r["BB"] + r["HBP"] + r["1B"] + r["2B"] + r["3B"] + r["HR"])
+    outs = max(outs, 0.01)        # everyone he faced reached base: FIP is sky-high, not a crash
     return (13 * r["HR"] + 3 * (r["BB"] + r["HBP"]) - 2 * r["SO"]) / (outs / 3)
 
 
 def _prepare(line, mix, park, baseline, mode, ref, regression, kind, is_reliever=False):
     raw = park_neutral(per_pa(line), park)
-    mix = mix_park_neutral(mix, park)
     lg_mix = vars(baseline.league.batted_ball)
+    if sum(mix.values()) <= 0:                   # never put a ball in play (3 PA, 3 strikeouts)
+        mix = dict(lg_mix)
+    mix = mix_park_neutral(mix, park)
     rates, note = regress(raw, line.PA, baseline.league_rates, kind, regression,
                           is_reliever=is_reliever, mix=mix, lg_mix=lg_mix)
     B = baseline
@@ -274,6 +281,10 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None)
         P = p_hitter(C.BASE_ONBASE, ctrl)
         Tp = OrderedDict(T)
         take_out_from(Tp, P * b_eff.get("E", 0.0), "E")   # hitters bring their own E results
+        if C.PITCHER_TRIPLES_FROM_HITTERS:                 # his triples above (or below) what
+            extra = Tp.get("3B", 0.0) - P * b_eff.get("3B", 0.0)   # hitters bring become doubles
+            Tp["3B"] = Tp.get("3B", 0.0) - extra
+            Tp["2B"] = Tp.get("2B", 0.0) + extra
         sol, neg = _solve(Tp, b_eff, P, cut, "P")
         sol["E"] = 0.0
         tries.append((neg > C.INFEASIBLE_TOLERANCE, abs(shift), neg, ctrl, sol))
@@ -293,7 +304,7 @@ def build_pitcher_card(s, baseline, mode="as_played", ref=None, regression=None)
         got = stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, None, mods), B.weights)
         return _err(got, want)
 
-    chart = polish(chart, err)
+    chart = polish(chart, err, locked=PITCHER_LOCKED)
     tg, used = process_targets(real, s.allowed, s.xstats, B.weights, "pitcher", mix,
                                B.league_rates, vars(B.league.batted_ball))
     stat_fn = lambda c: stats(expected(B.hitter_chart, c, C.BASE_ONBASE, ctrl, None, mods), B.weights)

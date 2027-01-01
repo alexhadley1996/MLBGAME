@@ -235,7 +235,9 @@ def pitcher(card, s, B, regression):
     out.append({"rating": "Chart", "steps": [
         "Solved so that against an average hitter, the card reproduces the average, on-base, slugging, "
         "strikeout and walk rates and wOBA he really allowed, after adjusting for his park. Full-count "
-        "(3-2) slots are then taken equally from his SO and BB ranges."]})
+        "(3-2) slots are then taken equally from his SO and BB ranges.",
+        "Triples stay on hitters' charts: any triples he allowed beyond what hitters bring are counted "
+        "as doubles here, since they mostly reflect his park and outfielders."]})
     per, how = R.innings_per(s.G, s.GS, s.IP, getattr(s, "start_IP", None), getattr(s, "relief_IP", None))
     relief_g = max(s.G - s.GS, 0)
     if how == "starts":

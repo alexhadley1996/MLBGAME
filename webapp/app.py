@@ -347,7 +347,9 @@ def resume_prebuild():
 AUTO_EVERYONE = [(2026, "auto_everyone_2026"), (2001, "auto_everyone_2001"),
                  # Dec 30 2026: swingmen's IP fixed. Hitter cards carry forward
                  # (cardstore.CARRY_OVER), so these runs only rebuild the pitchers.
-                 (2026, "auto_pitchers_ip_2026"), (2001, "auto_pitchers_ip_2001")]
+                 (2026, "auto_pitchers_ip_2026"), (2001, "auto_pitchers_ip_2001"),
+                 # Dec 31 2026: pitcher charts no longer carry triples (pitchers only again).
+                 (2026, "auto_pitchers_triples_2026"), (2001, "auto_pitchers_triples_2001")]
 
 
 

@@ -106,6 +106,13 @@ PROCESS_WEIGHTS = {"AVG": 1, "SLG": 2, "wOBA": 3, "HR/650": 4 / 650 ** 2}
 # Natural 1 = the hit plus an error: batter and every runner take an extra base.
 STAR_OUT_TARGET = 11
 # Against average defense (Range 0): 50% hit (5 points of it with an error), 50% out.
+# Triples belong to the hitter's chart. A pitcher's triples allowed are mostly
+# his park and outfielders, and when both charts carried them, whole-slot
+# rounding (no chart can go below 0) made real 2026 matchups produce 75% more
+# triples than really happened. A pitcher's triples above or below what hitters
+# bring are counted as doubles on his chart instead.
+PITCHER_TRIPLES_FROM_HITTERS = True
+
 STAR_HIT_SHARE = 0.50
 STAR_ERROR_SHARE = 0.05
 # Share of each batted-ball type's hits that are "contested" (become stars).

@@ -113,7 +113,8 @@ def _ip(v):
 # fixture card, in every stat version, under both versions of the code.
 CARRY_OVER = {
     "86143f9c370f": ("hitter",),      # 2026-12-30: only pitchers' IP changed (swingmen)
-}
+    "578b8ea8e8a9": ("hitter",),      # 2026-12-31: pitcher charts stop carrying triples;
+}                                     # cards that used to crash (no balls in play) now build
 
 
 def carry_over():

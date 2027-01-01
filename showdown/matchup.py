@@ -73,7 +73,7 @@ def stats(dist, weights=None):
     pa = sum(dist.values())
     d = {k: v / pa for k, v in dist.items()}
     h = d.get("1B", 0) + d.get("2B", 0) + d.get("3B", 0) + d.get("HR", 0)
-    ab = 1 - d.get("BB", 0) - d.get("HBP", 0)
+    ab = max(1 - d.get("BB", 0) - d.get("HBP", 0), 1e-9)     # all walks: no at-bats, AVG and SLG 0
     tb = d.get("1B", 0) + 2 * d.get("2B", 0) + 3 * d.get("3B", 0) + 4 * d.get("HR", 0)
     s = {"AVG": h / ab, "OBP": h + d.get("BB", 0) + d.get("HBP", 0), "SLG": tb / ab,
          "K%": d.get("SO", 0), "BB%": d.get("BB", 0), "HR/650": d.get("HR", 0) * 650,

@@ -471,3 +471,35 @@ def test_swingman_innings_per_start():
     assert R.innings_per(50, 5, 60.0, start_ip=5.0, relief_ip=55.0) == (55.0 / 45, "relief_log")
     assert R.innings_per(50, 5, 60.0)[1] == "games"
 
+
+
+def test_card_for_a_player_who_never_put_a_ball_in_play():
+    """Three trips, three strikeouts: no batted balls, so the league mix stands in."""
+    from showdown.models import HitterSeason, PitcherSeason, BattingLine, BattedBall
+    from showdown import fixtures
+    from showdown.baseline import build_baseline
+    from showdown.engine import build_hitter_card, build_pitcher_card
+    league, _, _ = fixtures.load(2026)
+    BASE = build_baseline(league)
+    line = BattingLine(PA=3, H=0, D=0, T=0, HR=0, BB=0, SO=3)
+    card = build_hitter_card(HitterSeason("K Only", 2026, "", "R", line, BattedBall(0, 0, 0, 0)), BASE)
+    assert sum(card["chart"].values()) == 100
+    walk = BattingLine(PA=1, H=0, D=0, T=0, HR=0, BB=1, SO=0)
+    pc = build_pitcher_card(PitcherSeason("One Walk", 2026, "", "R", walk, BattedBall(0, 0, 0, 0), G=1, IP=0), BASE)
+    assert sum(pc["chart"].values()) == 100
+
+
+def test_pitcher_charts_carry_no_triples():
+    """Triples live on hitter charts; a pitcher's extra triples allowed become doubles."""
+    import dataclasses
+    from showdown import fixtures
+    from showdown.baseline import build_baseline
+    from showdown.engine import build_pitcher_card
+    league, _, pitchers = fixtures.load(2026)
+    B = build_baseline(league)
+    p = pitchers[0]
+    heavy = dataclasses.replace(p, allowed=dataclasses.replace(p.allowed, T=p.allowed.T + 12, D=max(0, p.allowed.D - 12)))
+    for s in (p, heavy):
+        for reg in ("small_sample", "as_happened", "true_talent"):
+            card = build_pitcher_card(s, B, regression=reg)
+            assert card["chart"].get("3B", 0) == 0 and sum(card["chart"].values()) == 100
